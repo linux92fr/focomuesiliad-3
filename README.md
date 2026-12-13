@@ -22,7 +22,9 @@ Voir [`public/maquette-accueil-focom.png`](public/maquette-accueil-focom.png). C
 
 ## Source fonctionnelle
 
-Le projet de référence est [`linux92fr/focom-ues-iliad2`](https://github.com/linux92fr/focom-ues-iliad2). La nouvelle application doit reprendre les parcours, contenus et capacités utiles, tout en réévaluant leur organisation. Elle partagera à terme la même source Supabase lorsque cela sera validé, sans recopier de secrets ni modifier la base de production pendant cette phase de cadrage.
+Le projet de référence est [`linux92fr/focom-ues-iliad2`](https://github.com/linux92fr/focom-ues-iliad2). La nouvelle application reprend ses parcours, contenus et capacités utiles, tout en réévaluant leur organisation. Elle utilisera le même projet Supabase (`qinekdmyycyujsrcsfbe`) afin que les deux sites accèdent aux mêmes données.
+
+Pour configurer l’application, définir `VITE_SUPABASE_URL=https://qinekdmyycyujsrcsfbe.supabase.co` et `VITE_SUPABASE_ANON_KEY` avec la clé anon/publishable du projet, en la reprenant depuis la configuration du déploiement actuel. Ne jamais utiliser ni publier la clé `service_role`. Le branchement de l’interface commence en lecture seule ; vérifier les policies RLS avant d’activer de nouvelles écritures. Les migrations ne doivent pas être appliquées aveuglément à la base partagée.
 
 Voir [`docs/INVENTAIRE_FONCTIONNEL.md`](docs/INVENTAIRE_FONCTIONNEL.md), [`docs/IDENTITE_VISUELLE.md`](docs/IDENTITE_VISUELLE.md) et [`docs/PLAN_DE_REPRISE.md`](docs/PLAN_DE_REPRISE.md).
 

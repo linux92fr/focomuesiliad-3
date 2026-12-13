@@ -31,7 +31,7 @@ Les noms ci-dessus sont ceux trouvés dans le code ou les migrations ; certains 
 - RPC principales repérées : `unsubscribe_newsletter`, `pv_document_chunk_counts`, `avent_state`, `avent_leaderboard`, `avent_my_rank`, `avent_play`, `avent_reset`, `avent_set_pseudo`, `avent_login`, `get_survey_results`.
 - Edge Functions couvrent notamment création/gestion admin, adhésion/PDF, envoi newsletter et emails, contact, WhatsApp, codage/vote de sondage, documents et K-Drive, import XLSX, recherche juridique Légifrance/Judilibre, chat IA, rappels Avent et indexation de PV.
 - Storage comprend des fichiers publics et des fichiers personnels/sensibles ; certaines opérations emploient des URL signées. Vérifier politiques `storage.objects`, durée des URL et contrôle serveur avant de reprendre les flux.
-- Le client référence le projet Supabase `qinekdmyycyujsrcsfbe` en fallback pour l’URL. Cette valeur n’est pas une clé secrète, mais elle lie la nouvelle application au projet existant. Ne pas configurer le nouveau site vers la production par défaut pendant le cadrage.
+- Le client référence le projet Supabase `qinekdmyycyujsrcsfbe` en fallback pour l’URL. Le choix est confirmé : le nouveau site partagera ce projet avec `focom-ues-iliad2`. L’URL est publique ; la clé anon/publishable reste à configurer dans l’environnement de déploiement. Commencer par des lectures et vérifier RLS avant d’autoriser de nouveaux flux d’écriture.
 
 ## Sécurité et cohérence
 
@@ -50,7 +50,7 @@ Les noms ci-dessus sont ceux trouvés dans le code ou les migrations ; certains 
 3. Faire correspondre chaque requête front, RPC et Edge Function à son usage, son propriétaire et son niveau d’exposition.
 4. Réconcilier `articles`/`news`, buckets, données de représentants et indicateurs du dashboard avec l’autre site FOCOM.
 5. Valider les variables d’environnement et secrets dans préproduction. Utiliser un projet/branche Supabase isolé pour les essais destructifs et les migrations.
-6. Prévoir sauvegarde, procédure de retour arrière et vérifications de droits avant partage de la source Supabase avec le nouveau site.
+6. Prévoir sauvegarde, procédure de retour arrière et vérifications de droits avant d’activer les écritures du nouveau site sur la base partagée.
 
 ## Critères d’organisation du nouveau site
 
