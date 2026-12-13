@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "mistral-ai-design-skill": {
+      "source": "Hey-Viswa/-claude-design-system-skills",
+      "commit": "9cd2d50f1411f58d94186ea418d264ff8b93bb39",
+      "sourceType": "github",
+      "skillPath": "design_system_skills/mistral-ai-design-skill/SKILL.md",
+      "computedHash": "cf350d0c33c42b1cd590677f07ef2406bdd77d1f695f6bddce8e1e631bca2ef7"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+/*
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://docs.focomues-iliad.fr https://conversations-widget.brevo.com https://*.brevo.com https://*.sibautomation.com https://cdnjs.cloudflare.com https://forge.butterfly-effect.dev https://maps.googleapis.com https://www.paypal.com https://*.paypal.com https://clientcdn.pushengage.com https://*.pushengage.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://clientcdn.pushengage.com https://*.pushengage.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://docs.focomues-iliad.fr https://api.focomues-iliad.fr https://conversations-widget.brevo.com https://*.brevo.com https://*.sibautomation.com https://forge.butterfly-effect.dev https://maps.googleapis.com https://*.googleapis.com https://www.paypal.com https://*.paypal.com https://*.pushengage.com wss://*.pushengage.com https://cdn.jsdelivr.net https://unpkg.com https://tessdata.projectnaptha.com; frame-src 'self' blob: https://*.supabase.co https://docs.focomues-iliad.fr https://www.youtube.com https://www.youtube-nocookie.com https://www.paypal.com https://*.paypal.com; worker-src 'self' blob: https://clientcdn.pushengage.com https://cdn.jsdelivr.net https://unpkg.com; manifest-src 'self'; form-action 'self' https://www.paypal.com https://*.paypal.com; frame-ancestors 'none'; upgrade-insecure-requests
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/images/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/candidats/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.webp
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.avif
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.woff2
+  Cache-Control: public, max-age=31536000, immutable

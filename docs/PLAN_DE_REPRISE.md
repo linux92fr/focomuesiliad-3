@@ -1,0 +1,50 @@
+# Plan de reprise
+
+## Principes
+
+- Repartir des fonctionnalités utiles de `focom-ues-iliad2`, sans casser ni modifier le site existant.
+- Conserver les identifiants des contenus et relations lorsque le partage des mêmes tables est retenu.
+- Ne jamais copier de clé `service_role`, secrets de déploiement ou données personnelles dans Git.
+- Les écritures éventuelles sur Supabase partagé sont reportées jusqu’à validation explicite de l’architecture, des migrations et des politiques d’accès.
+- Distinguer les données réelles, les exemples et les valeurs statiques de démonstration.
+
+## Étapes
+
+### 0 — Cadrage (en cours)
+- [x] Confirmer le dépôt source et sa stack générale.
+- [x] Capturer l’inventaire initial des modules et routes.
+- [x] Définir la direction de marque et sauvegarder la maquette.
+- [ ] Confirmer les périmètres qui doivent être disponibles au lancement public.
+
+### 1 — Audit des données
+- [ ] Cartographier tables, vues, RPC, Storage et Edge Functions réellement consommés.
+- [ ] Relier chaque écran au modèle de données et au rôle correspondant.
+- [ ] Vérifier RLS en lecture/écriture et les flux de fichiers.
+- [ ] Identifier les données codées en dur, obsolètes et sensibles.
+- [ ] Établir une matrice de compatibilité de schéma avec le site source.
+
+### 2 — Fondation produit
+- [ ] Initialiser React/TypeScript/Tailwind et définir le système de design.
+- [ ] Construire navigation desktop/mobile, recherche, layouts public/adhérent/admin.
+- [ ] Ajouter états de chargement, erreur, vide, succès et hors-ligne quand applicable.
+- [ ] Mettre en place accessibilité, journalisation et stratégie de performance.
+
+### 3 — Tranche verticale
+- [ ] Réaliser l’accueil dynamique : articles publiés, événements et accès adaptés au rôle.
+- [ ] Brancher d’abord une lecture Supabase non destructive.
+- [ ] Comparer résultats et droits avec le site source.
+
+### 4 — Modules, par priorité d’usage
+- [ ] Actualités et publications
+- [ ] Documents et recherche
+- [ ] Profil et authentification
+- [ ] Réclamations et permanences
+- [ ] Agenda et sondages
+- [ ] Administration et indicateurs fiables
+- [ ] Newsletter, campagnes et modules secondaires
+
+### 5 — Migration et lancement
+- [ ] Décider partage Supabase ou migration isolée, avec sauvegarde et plan de retour.
+- [ ] Faire revue des accès RLS et des contenus personnels.
+- [ ] Vérifier parcours mobile, claviers, lecteurs d’écran et performances.
+- [ ] Déployer sur environnement de préproduction avant toute bascule.

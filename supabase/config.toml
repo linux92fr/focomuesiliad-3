@@ -1,0 +1,6 @@
+project_id = "qinekdmyycyujsrcsfbe"
+
+# The function validates the caller JWT and administrator role itself.
+# Disable gateway JWT validation so OPTIONS preflight can reach its CORS handler.
+[functions.smart-users-admin]
+verify_jwt = false
