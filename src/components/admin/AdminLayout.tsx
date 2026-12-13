@@ -7,7 +7,7 @@ import {
   KeyRound
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import { type AdminRole, useAdminAuth } from "@/contexts/AdminAuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { adminPath, ADMIN_BASE } from "@/lib/adminPath";
 import logoFocom from "@/assets/logo-focom.png";
@@ -267,11 +267,13 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
   );
 }
 
-export function AdminAuthGuard({ children }: { children: ReactNode }) {
-  const { isAuthenticated, ready } = useAdminAuth();
+export function AdminAuthGuard({ children, allowedRoles }: { children: ReactNode; allowedRoles?: readonly AdminRole[] }) {
+  const { user, isAuthenticated, ready } = useAdminAuth();
   const navigate = useNavigate();
   useEffect(() => { if (ready && !isAuthenticated) navigate(adminPath("/login"), { replace: true }); }, [ready, isAuthenticated, navigate]);
+  const hasAllowedRole = !allowedRoles || (!!user && allowedRoles.includes(user.role));
+  useEffect(() => { if (ready && isAuthenticated && !hasAllowedRole) navigate(adminPath(), { replace: true }); }, [ready, isAuthenticated, hasAllowedRole, navigate]);
   if (!ready) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="flex flex-col items-center gap-3 text-slate-400"><div className="w-8 h-8 border-2 border-slate-300 border-t-red-600 rounded-full animate-spin" /><p className="text-sm">Vérification en cours…</p></div></div>;
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated || !hasAllowedRole) return null;
   return <>{children}</>;
 }

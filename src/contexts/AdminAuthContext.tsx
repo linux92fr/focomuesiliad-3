@@ -2,9 +2,12 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
 
+export const ADMIN_ROLES = ["admin", "secretaire", "representant", "redacteur", "tresorier", "gestionnaire_documents"] as const;
+export type AdminRole = typeof ADMIN_ROLES[number];
+
 interface AdminUser {
   username: string;
-  role: "admin" | "editor";
+  role: AdminRole;
   supabaseUser: User;
 }
 
@@ -20,7 +23,6 @@ interface AdminAuthContextType {
 
 const AdminAuthContext = createContext<AdminAuthContextType | null>(null);
 
-const ADMIN_ROLES = ["admin", "secretaire", "representant", "redacteur", "tresorier", "gestionnaire_documents"];
 const ADMIN_AUTH_TIMEOUT_MS = 12000;
 
 const withTimeout = async <T,>(
@@ -57,10 +59,10 @@ async function fetchUserRole(userId: string): Promise<string | null> {
   }
 }
 
-function buildAdminUser(supabaseUser: User, role: string): AdminUser {
+function buildAdminUser(supabaseUser: User, role: AdminRole): AdminUser {
   return {
     username: supabaseUser.email?.split("@")[0] ?? "admin",
-    role: role === "admin" ? "admin" : "editor",
+    role,
     supabaseUser,
   };
 }
@@ -79,8 +81,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       try {
         const role = await fetchUserRole(supabaseUser.id);
         if (!active) return;
-        if (role && ADMIN_ROLES.includes(role)) {
-          setUser(buildAdminUser(supabaseUser, role));
+        if (role && ADMIN_ROLES.includes(role as AdminRole)) {
+          setUser(buildAdminUser(supabaseUser, role as AdminRole));
         } else {
           setUser(null);
         }
@@ -139,12 +141,12 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       if (error || !data.user) return { ok: false, reason: "invalid_credentials" };
 
       const role = await fetchUserRole(data.user.id);
-      if (!role || !ADMIN_ROLES.includes(role)) {
+      if (!role || !ADMIN_ROLES.includes(role as AdminRole)) {
         await supabase.auth.signOut();
         return { ok: false, reason: "no_admin_role" };
       }
 
-      setUser(buildAdminUser(data.user, role));
+      setUser(buildAdminUser(data.user, role as AdminRole));
       setReady(true);
       return { ok: true };
     } catch {

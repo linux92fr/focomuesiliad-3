@@ -9,6 +9,7 @@ import { AdminAuthProvider } from "./contexts/AdminAuthContext";
 import { SupabaseAuthProvider } from "./contexts/SupabaseAuthContext";
 import { AuthProvider } from "./hooks/useAuth";
 import PublicLayout from "./components/PublicLayout";
+import AdminLayout, { AdminAuthGuard } from "./components/admin/AdminLayout";
 import { ADMIN_BASE } from "./lib/adminPath";
 
 const Home = lazy(() => import("./pages/Home"));
@@ -120,9 +121,9 @@ function App() {
                 <AdminAuthProvider>
                   <Suspense fallback={<PageLoader />}>
                   <Routes>
-                    <Route path="/nouvel-espace-preview" element={<FocomWorkspacePreview />} />
-                    <Route path="/" element={<FocomWorkspacePreview />} />
                     <Route element={<PublicLayout />}>
+                      <Route path="/nouvel-espace-preview" element={<FocomWorkspacePreview />} />
+                      <Route path="/" element={<FocomWorkspacePreview />} />
                       <Route path="/accueil-historique" element={<Home />} />
                       <Route path="/le-syndicat" element={<LeSyndicat />} />
                       <Route path="/bilan-mandat" element={<BilanMandat />} />
@@ -166,8 +167,6 @@ function App() {
                       <Route path="/reset-password" element={<ResetPassword />} />
                       <Route path="/auth" element={<Navigate to="/" replace />} />
                       <Route path="/mes-reclamations" element={<MesReclamations />} />
-                      <Route path={`/${ADMIN_BASE}/nao2026`} element={<AdminNao2026 />} />
-                      <Route path={`/${ADMIN_BASE}/participation`} element={<AdminParticipation />} />
                     </Route>
 
                     <Route path="/smart" element={<SmartPortal />} />
@@ -196,6 +195,8 @@ function App() {
                     <Route path={`/${ADMIN_BASE}/newsletter`} element={<AdminNewsletter />} />
                     <Route path={`/${ADMIN_BASE}/reclamations`} element={<AdminReclamations />} />
                     <Route path={`/${ADMIN_BASE}/agenda`} element={<AdminAgenda />} />
+                    <Route path={`/${ADMIN_BASE}/nao2026`} element={<AdminAuthGuard allowedRoles={["admin"]}><AdminLayout title="Analyse NAO 2026" breadcrumb={["Administration", "NAO 2026"]}><AdminNao2026 /></AdminLayout></AdminAuthGuard>} />
+                    <Route path={`/${ADMIN_BASE}/participation`} element={<AdminAuthGuard allowedRoles={["admin"]}><AdminLayout title="Participation" breadcrumb={["Administration", "Participation"]}><AdminParticipation /></AdminLayout></AdminAuthGuard>} />
                     <Route path={`/${ADMIN_BASE}/pv`} element={<AdminPVDepot />} />
                     <Route path={`/${ADMIN_BASE}/avent`} element={<AdminAvent />} />
                     <Route path="/recherche" element={<PVSearchPage />} />

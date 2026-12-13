@@ -192,7 +192,7 @@ export default function AdminPermanences() {
 
   return (
     <AdminAuthGuard>
-      <AdminLayout>
+      <AdminLayout title="Permanences" breadcrumb={["Administration", "Permanences"]}>
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>

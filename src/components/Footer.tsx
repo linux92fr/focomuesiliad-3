@@ -6,8 +6,8 @@ import { PLAY_STORE_URL, PLAY_STORE_BADGE_URL } from "@/lib/play-store";
 const Footer = () => {
   const footerLinks = {
     "Syndicat": [
-      { label: "Qui sommes-nous ?", href: "/a-propos" },
-      { label: "Nos valeurs", href: "/a-propos" },
+      { label: "Qui sommes-nous ?", href: "/le-syndicat" },
+      { label: "Nos valeurs", href: "/le-syndicat" },
       { label: "Contact", href: "/contact" },
     ],
     "Ressources": [
@@ -24,10 +24,7 @@ const Footer = () => {
   };
 
   const socialLinks = [
-    { icon: FacebookIcon, href: "#", label: "Facebook" },
-    { icon: TwitterIcon, href: "#", label: "Twitter" },
-    { icon: LinkedinIcon, href: "#", label: "LinkedIn" },
-    { icon: YoutubeIcon, href: "#", label: "YouTube" },
+    { icon: FacebookIcon, href: "https://www.facebook.com/FOCOMUESIliad", label: "Facebook" },
   ];
 
   return (
@@ -44,7 +41,7 @@ const Footer = () => {
               />
               <div>
                 <h3 className="font-serif text-xl font-bold">FOCOM</h3>
-                <p className="text-xs text-accent-foreground/70">Actu Espace</p>
+                <p className="text-xs text-accent-foreground/70">UES ILIAD</p>
               </div>
             </div>
             <p className="text-sm text-accent-foreground/70 mb-4">
@@ -109,11 +106,11 @@ const Footer = () => {
         {/* Contact info */}
         <div className="border-t border-accent-foreground/10 mt-10 pt-8">
           <div className="flex flex-wrap gap-6 justify-center text-sm text-accent-foreground/70">
-            <a href="tel:+33123456789" className="flex items-center gap-2 hover:text-primary transition-colors">
+            <a href="/contact" className="flex items-center gap-2 hover:text-primary transition-colors">
               <Phone className="h-4 w-4" />
-              01 23 45 67 89
+              Contacter FO COM
             </a>
-            <a href="mailto:contact@focom-actu.fr" className="flex items-center gap-2 hover:text-primary transition-colors">
+            <a href="mailto:contact@focomues-iliad.fr" className="flex items-center gap-2 hover:text-primary transition-colors">
               <Mail className="h-4 w-4" />
               contact@focomues-iliad.fr
             </a>
@@ -127,12 +124,12 @@ const Footer = () => {
         {/* Copyright */}
         <div className="border-t border-accent-foreground/10 mt-8 pt-8 text-center">
           <p className="text-sm text-accent-foreground/50">
-            © {new Date().getFullYear()} FOCOM UES ILIAD Actu Espace. Tous droits réservés.
+            © {new Date().getFullYear()} FOCOM UES ILIAD. Tous droits réservés.
           </p>
           <div className="flex justify-center gap-4 mt-2 text-xs text-accent-foreground/40">
             <a href="/mentions-legales" className="hover:text-accent-foreground transition-colors">Mentions légales</a>
             <a href="/rgpd" className="hover:text-accent-foreground transition-colors">Politique de confidentialité</a>
-            <a href="#" className="hover:text-accent-foreground transition-colors">CGU</a>
+            <a href="/mentions-legales" className="hover:text-accent-foreground transition-colors">Conditions d’utilisation</a>
           </div>
         </div>
       </div>

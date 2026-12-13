@@ -39,7 +39,8 @@
    red mark, and restrained teal states keep the interface in FO COM territory. */
 .focom-preview__sidebar { position: sticky; top: 0; display: flex; flex-direction: column; min-height: 100vh; padding: 25px 15px 14px; background: var(--fp-navy); color: #e7edf5; }
 .focom-preview__brand { display: flex; align-items: center; gap: 11px; min-height: 48px; margin: 0 8px 41px; }
-.focom-preview__brand-mark { display: grid; width: 33px; height: 30px; place-items: center; border-radius: 8px 3px 8px 3px; background: var(--fp-red); color: white; font-size: 13px; font-weight: 900; letter-spacing: -.08em; }
+.focom-preview__brand-mark { display: grid; width: 43px; height: 43px; flex: 0 0 43px; place-items: center; overflow: hidden; border: 1px solid rgb(255 255 255 / 28%); border-radius: 12px; background: white; padding: 3px; }
+.focom-preview__brand-mark img { width: 100%; height: 100%; object-fit: contain; }
 .focom-preview__brand-copy { display: grid; line-height: 1; }
 .focom-preview__brand-copy strong { color: #fff; font-size: 19px; font-weight: 800; letter-spacing: .045em; }
 .focom-preview__brand-copy small { margin-top: 5px; color: #9eacbf; font-size: 9px; font-weight: 700; letter-spacing: .23em; }

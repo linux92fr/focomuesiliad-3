@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import logoFocom from "@/assets/logo-focom.png";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -53,36 +55,41 @@ const categoryLabels: Record<string, string> = { actualite: "Actualité", commun
 const stripHtml = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 const formatDate = (date: string | null) => date ? new Date(date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
 
-function NavigationLinks({ items }: { items: NavItem[] }) {
+function NavigationLinks({ items, activePath }: { items: NavItem[]; activePath: string }) {
   return (
     <ul className="focom-preview__nav-list">
-      {items.map(({ label, href, icon: Icon, badge }) => (
+      {items.map(({ label, href, icon: Icon, badge }) => {
+        const active = href === "/" ? activePath === "/" : activePath === href || activePath.startsWith(`${href}/`);
+        return (
         <li key={label}>
           <Link
-            className={`focom-preview__nav-link${label === "Accueil" ? " is-active" : ""}`}
+            className={`focom-preview__nav-link${active ? " is-active" : ""}`}
             to={href}
-            aria-current={label === "Accueil" ? "page" : undefined}
+            aria-current={active ? "page" : undefined}
           >
             <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
             <span>{label}</span>
             {badge && <span className="focom-preview__nav-badge" aria-label={`${badge} demandes à suivre`}>{badge}</span>}
           </Link>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
 
 /**
- * A self-contained, data-free presentation of the proposed FOCOM member portal.
- * Static sample content is intentionally visible so the visual direction can be
- * reviewed before any live Supabase data or authorization rules are connected.
+ * Shared FO COM workspace shell and data-driven home dashboard. Public routes
+ * render inside the same shell so navigation and identity stay consistent.
  */
-export default function FocomWorkspacePreview() {
+export default function FocomWorkspacePreview({ children, pageTitle }: { children?: ReactNode; pageTitle?: string } = {}) {
+  const location = useLocation();
+  const currentPageTitle = pageTitle || primaryNavigation.concat(memberNavigation).find(({ href }) => href !== "/" && (location.pathname === href || location.pathname.startsWith(`${href}/`)))?.label || (location.pathname === "/" ? "Accueil" : "Services FO COM");
   const [articles, setArticles] = useState<Article[]>([]);
   const [articlesLoading, setArticlesLoading] = useState(true);
 
   useEffect(() => {
+    if (children) return;
     let active = true;
     supabase.from("articles")
       .select("id,title,slug,excerpt,content,category,published_at,created_at")
@@ -101,30 +108,30 @@ export default function FocomWorkspacePreview() {
         setArticlesLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [children]);
   const featuredArticle = articles[0];
   const displayDate = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
   return (
-    <main className="focom-preview" id="focom-accueil" aria-label="Accueil FO COM UES ILIAD">
+    <main className="focom-preview" id="focom-accueil" aria-label="Espace FO COM UES ILIAD">
       <a className="focom-preview__skip-link" href="#focom-contenu">Aller au contenu</a>
 
       <aside className="focom-preview__sidebar" aria-label="Navigation principale">
         <Link className="focom-preview__brand" to="/" aria-label="FO COM UES ILIAD, accueil">
-          <span className="focom-preview__brand-mark" aria-hidden="true">FO</span>
+          <span className="focom-preview__brand-mark"><img src={logoFocom} alt="" /></span>
           <span className="focom-preview__brand-copy"><strong>FOCOM</strong><small>UES ILIAD</small></span>
         </Link>
 
         <div className="focom-preview__sidebar-group">
           <p className="focom-preview__eyebrow">Mon espace</p>
-          <NavigationLinks items={primaryNavigation} />
+          <NavigationLinks items={primaryNavigation} activePath={location.pathname} />
         </div>
 
         <div className="focom-preview__sidebar-separator" />
 
         <div className="focom-preview__sidebar-group">
           <p className="focom-preview__eyebrow">Mes services</p>
-          <NavigationLinks items={memberNavigation} />
+          <NavigationLinks items={memberNavigation} activePath={location.pathname} />
         </div>
 
         <Link className="focom-preview__help-link" to="/contact">
@@ -134,8 +141,8 @@ export default function FocomWorkspacePreview() {
         </Link>
 
         <Link className="focom-preview__profile" id="focom-profil" to="/profil">
-          <span className="focom-preview__avatar" aria-hidden="true">FO</span>
-          <span className="focom-preview__profile-copy"><strong>Mon espace</strong><small>Profil adhérent</small></span>
+            <span className="focom-preview__avatar" aria-hidden="true">FO</span>
+          <span className="focom-preview__profile-copy"><strong>Mon espace</strong><small>Espace adhérent</small></span>
           <span className="focom-preview__profile-dot" aria-hidden="true" />
         </Link>
       </aside>
@@ -143,7 +150,7 @@ export default function FocomWorkspacePreview() {
       <div className="focom-preview__workspace">
         <header className="focom-preview__topbar">
           <div className="focom-preview__breadcrumb" aria-label="Fil d’Ariane">
-            <span>FOCOM</span><ChevronRight aria-hidden="true" size={15} /><strong>Accueil</strong>
+            <span>FOCOM</span><ChevronRight aria-hidden="true" size={15} /><strong>{currentPageTitle}</strong>
           </div>
           <div className="focom-preview__topbar-actions">
             <Link to="/actualites" className="focom-preview__search" aria-label="Rechercher dans les actualités">
@@ -153,6 +160,7 @@ export default function FocomWorkspacePreview() {
         </header>
 
         <div className="focom-preview__content" id="focom-contenu">
+          {children ? children : <>
           <section className="focom-preview__welcome" aria-labelledby="focom-welcome-title">
             <div className="focom-preview__welcome-copy">
               <p className="focom-preview__date">{displayDate} <span>·</span> FO COM UES ILIAD</p>
@@ -255,11 +263,12 @@ export default function FocomWorkspacePreview() {
             <span><span className="focom-preview__footer-mark">FO</span> FO COM UES ILIAD <span>·</span> À vos côtés, concrètement.</span>
             <Link to="/contact">Une question ? Contactez vos élus <ArrowRight aria-hidden="true" size={14} /></Link>
           </footer>
+          </>}
         </div>
 
         <nav className="focom-preview__mobile-nav" aria-label="Navigation mobile">
           {primaryNavigation.slice(0, 4).map(({ label, href, icon: Icon }) => (
-            <Link key={label} to={href} aria-current={label === "Accueil" ? "page" : undefined}>
+            <Link key={label} to={href} aria-current={href === "/" ? location.pathname === "/" ? "page" : undefined : location.pathname === href ? "page" : undefined}>
               <Icon aria-hidden="true" size={19} strokeWidth={1.8} /><span>{label === "Documents" ? "Docs" : label}</span>
             </Link>
           ))}
