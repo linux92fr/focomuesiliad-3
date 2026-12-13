@@ -18,8 +18,6 @@ import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { adminPath } from "@/lib/adminPath";
 
-type TableQuery = ReturnType<typeof supabase.from>;
-
 interface DashboardStats {
   activeMembers: number;
   activeAdhesions: number;
@@ -89,10 +87,9 @@ function formatEventDate(iso: string) {
   });
 }
 
-async function countFrom(table: string, apply?: (query: TableQuery) => TableQuery) {
+async function countFrom(query: PromiseLike<{ count: number | null; error: { message: string } | null }>) {
   try {
-    const query = (supabase as any).from(table).select("*", { count: "exact", head: true });
-    const { count, error } = await (apply ? apply(query) : query);
+    const { count, error } = await query;
     if (error) return 0;
     return count ?? 0;
   } catch {
@@ -114,16 +111,16 @@ async function fetchStats(): Promise<DashboardStats> {
     upcomingEvents,
     activeSurveys,
   ] = await Promise.all([
-    countFrom("profiles", q => q.eq("status", "actif")),
-    countFrom("adhesions", q => q.eq("status", "validee")),
-    countFrom("articles", q => q.eq("is_published", true)),
-    countFrom("articles", q => q.neq("status", "publie")),
-    countFrom("documents"),
-    countFrom("contact_messages", q => q.eq("status", "non-lu")),
-    countFrom("newsletter_subscribers", q => q.eq("is_active", true)),
-    countFrom("reclamations", q => q.in("status", ["nouveau", "en_cours"])),
-    countFrom("events", q => q.gte("start_date", now)),
-    countFrom("surveys", q => q.eq("is_active", true)),
+    countFrom(supabase.from("profiles").select("*", { count: "exact", head: true }).eq("status", "actif")),
+    countFrom(supabase.from("adhesions").select("*", { count: "exact", head: true }).eq("status", "validee")),
+    countFrom(supabase.from("articles").select("*", { count: "exact", head: true }).eq("is_published", true)),
+    countFrom(supabase.from("articles").select("*", { count: "exact", head: true }).neq("status", "publie")),
+    countFrom(supabase.from("documents").select("*", { count: "exact", head: true })),
+    countFrom(supabase.from("contact_messages").select("*", { count: "exact", head: true }).eq("status", "non-lu")),
+    countFrom(supabase.from("newsletter_subscribers").select("*", { count: "exact", head: true }).eq("is_active", true)),
+    countFrom(supabase.from("reclamations").select("*", { count: "exact", head: true }).in("status", ["nouveau", "en_cours"])),
+    countFrom(supabase.from("events").select("*", { count: "exact", head: true }).gte("start_date", now)),
+    countFrom(supabase.from("surveys").select("*", { count: "exact", head: true }).eq("is_active", true)),
   ]);
 
   return {
@@ -142,28 +139,28 @@ async function fetchStats(): Promise<DashboardStats> {
 
 async function fetchRecentActivity(): Promise<ActivityItem[]> {
   const [articles, messages, documents, events, surveys] = await Promise.all([
-    (supabase as any).from("articles").select("id, title, slug, created_at, published_at, is_published").order("created_at", { ascending: false }).limit(4),
-    (supabase as any).from("contact_messages").select("id, name, subject, created_at, status").order("created_at", { ascending: false }).limit(4),
-    (supabase as any).from("documents").select("id, title, created_at").order("created_at", { ascending: false }).limit(4),
-    (supabase as any).from("events").select("id, title, created_at, start_date").order("created_at", { ascending: false }).limit(3),
-    (supabase as any).from("surveys").select("id, title, created_at, is_active").order("created_at", { ascending: false }).limit(3),
+    supabase.from("articles").select("id, title, slug, created_at, published_at, is_published").order("created_at", { ascending: false }).limit(4),
+    supabase.from("contact_messages").select("id, name, subject, created_at, status").order("created_at", { ascending: false }).limit(4),
+    supabase.from("documents").select("id, title, created_at").order("created_at", { ascending: false }).limit(4),
+    supabase.from("events").select("id, title, created_at, start_date").order("created_at", { ascending: false }).limit(3),
+    supabase.from("surveys").select("id, title, created_at, is_active").order("created_at", { ascending: false }).limit(3),
   ]);
 
   const items: ActivityItem[] = [];
 
   if (!articles.error) {
-    items.push(...(articles.data || []).map((item: any) => ({
+    items.push(...(articles.data || []).map((item) => ({
       id: `article-${item.id}`,
       type: "Article",
-      title: item.title,
+      title: item.title || "Actualité sans titre",
       description: item.is_published ? "Article publié" : "Article en préparation",
       created_at: item.published_at || item.created_at,
-      href: item.is_published ? `/actualites/${item.slug}` : adminPath("/actualites"),
+      href: item.is_published && item.slug ? `/actualites/${item.slug}` : adminPath("/actualites"),
     })));
   }
 
   if (!messages.error) {
-    items.push(...(messages.data || []).map((item: any) => ({
+    items.push(...(messages.data || []).map((item) => ({
       id: `message-${item.id}`,
       type: "Message",
       title: item.subject || "Nouveau message",
@@ -174,10 +171,10 @@ async function fetchRecentActivity(): Promise<ActivityItem[]> {
   }
 
   if (!documents.error) {
-    items.push(...(documents.data || []).map((item: any) => ({
+    items.push(...(documents.data || []).map((item) => ({
       id: `document-${item.id}`,
       type: "Document",
-      title: item.title,
+      title: item.title || "Document sans titre",
       description: "Document ajouté ou mis à jour",
       created_at: item.created_at,
       href: adminPath("/documents"),
@@ -185,10 +182,10 @@ async function fetchRecentActivity(): Promise<ActivityItem[]> {
   }
 
   if (!events.error) {
-    items.push(...(events.data || []).map((item: any) => ({
+    items.push(...(events.data || []).map((item) => ({
       id: `event-${item.id}`,
       type: "Agenda",
-      title: item.title,
+      title: item.title || "Événement sans titre",
       description: `Événement prévu le ${formatEventDate(item.start_date)}`,
       created_at: item.created_at,
       href: "/agenda",
@@ -196,10 +193,10 @@ async function fetchRecentActivity(): Promise<ActivityItem[]> {
   }
 
   if (!surveys.error) {
-    items.push(...(surveys.data || []).map((item: any) => ({
+    items.push(...(surveys.data || []).map((item) => ({
       id: `survey-${item.id}`,
       type: "Sondage",
-      title: item.title,
+      title: item.title || "Sondage sans titre",
       description: item.is_active ? "Sondage actif" : "Sondage archivé",
       created_at: item.created_at,
       href: adminPath("/sondages"),
@@ -213,7 +210,7 @@ async function fetchRecentActivity(): Promise<ActivityItem[]> {
 
 async function fetchUpcomingEvents(): Promise<UpcomingEvent[]> {
   try {
-    const { data, error } = await (supabase as any)
+    const { data, error } = await supabase
       .from("events")
       .select("id, title, start_date, event_type, location")
       .gte("start_date", new Date().toISOString())
@@ -238,36 +235,40 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats>(emptyStats);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [upcomingEvents, setUpcomingEvents] = useState<UpcomingEvent[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
   const refreshDashboard = useCallback(async () => {
     setRefreshing(true);
-    const [nextStats, nextActivity, nextEvents] = await Promise.all([
-      fetchStats(),
-      fetchRecentActivity(),
-      fetchUpcomingEvents(),
-    ]);
-    setStats(nextStats);
-    setActivity(nextActivity);
-    setUpcomingEvents(nextEvents);
-    setLastRefresh(new Date());
-    setRefreshing(false);
+    try {
+      const [nextStats, nextActivity, nextEvents] = await Promise.all([
+        fetchStats(),
+        fetchRecentActivity(),
+        fetchUpcomingEvents(),
+      ]);
+      setStats(nextStats);
+      setActivity(nextActivity);
+      setUpcomingEvents(nextEvents);
+      setLastRefresh(new Date());
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
-    refreshDashboard();
+    const timer = window.setTimeout(() => { void refreshDashboard(); }, 0);
+    return () => window.clearTimeout(timer);
   }, [refreshDashboard]);
 
   const statCards = useMemo(() => [
-    { title: "Profils actifs", value: stats.activeMembers, detail: `${stats.activeAdhesions} adhésion(s) validée(s)`, icon: Users, color: "text-teal-600 bg-teal-50", href: adminPath("/adherents") },
-    { title: "Articles publiés", value: stats.publishedArticles, detail: `${stats.draftArticles} brouillon(s) / en préparation`, icon: Newspaper, color: "text-red-600 bg-red-50", href: adminPath("/actualites") },
-    { title: "Documents", value: stats.documents, detail: "Documents disponibles", icon: FileText, color: "text-teal-600 bg-teal-50", href: adminPath("/documents") },
-    { title: "Messages non lus", value: stats.unreadMessages, detail: stats.unreadMessages === 0 ? "Aucun message à traiter" : "À traiter rapidement", icon: MessageSquare, color: "text-red-600 bg-red-50", href: adminPath("/messages") },
-    { title: "Réclamations ouvertes", value: stats.openReclamations, detail: "Nouveau / en cours", icon: ClipboardList, color: "text-amber-600 bg-amber-50", href: adminPath("/reclamations") },
-    { title: "Abonnés newsletter", value: stats.newsletterSubscribers, detail: "Abonnés actifs", icon: Mail, color: "text-blue-600 bg-blue-50", href: adminPath("/newsletter") },
-    { title: "Événements à venir", value: stats.upcomingEvents, detail: "Agenda syndical", icon: CalendarDays, color: "text-purple-600 bg-purple-50", href: "/agenda" },
-    { title: "Sondages actifs", value: stats.activeSurveys, detail: "Consultations en cours", icon: Vote, color: "text-indigo-600 bg-indigo-50", href: adminPath("/sondages") },
+    { title: "Profils actifs", value: stats.activeMembers, detail: `${stats.activeAdhesions} adhésion(s) validée(s)`, icon: Users, color: "text-teal-700 bg-teal-50", href: adminPath("/adherents") },
+    { title: "Articles publiés", value: stats.publishedArticles, detail: `${stats.draftArticles} brouillon(s) / en préparation`, icon: Newspaper, color: "text-rose-700 bg-rose-50", href: adminPath("/actualites") },
+    { title: "Documents", value: stats.documents, detail: "Documents disponibles", icon: FileText, color: "text-cyan-700 bg-cyan-50", href: adminPath("/documents") },
+    { title: "Messages non lus", value: stats.unreadMessages, detail: stats.unreadMessages === 0 ? "Aucun message à traiter" : "À traiter rapidement", icon: MessageSquare, color: "text-rose-700 bg-rose-50", href: adminPath("/messages") },
+    { title: "Réclamations ouvertes", value: stats.openReclamations, detail: "Nouveau / en cours", icon: ClipboardList, color: "text-amber-700 bg-amber-50", href: adminPath("/reclamations") },
+    { title: "Abonnés newsletter", value: stats.newsletterSubscribers, detail: "Abonnés actifs", icon: Mail, color: "text-sky-700 bg-sky-50", href: adminPath("/newsletter") },
+    { title: "Événements à venir", value: stats.upcomingEvents, detail: "Agenda syndical", icon: CalendarDays, color: "text-violet-700 bg-violet-50", href: "/agenda" },
+    { title: "Sondages actifs", value: stats.activeSurveys, detail: "Consultations en cours", icon: Vote, color: "text-indigo-700 bg-indigo-50", href: adminPath("/sondages") },
   ], [stats]);
 
   return (
@@ -275,43 +276,43 @@ export default function AdminDashboard() {
       <AdminLayout title="Tableau de bord" breadcrumb={["Administration", "Tableau de bord"]}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
           <div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs font-medium text-slate-500">
               Dernière mise à jour : {lastRefresh.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
             </p>
             <p className="text-sm text-slate-500 mt-1">
               Données issues de Supabase : articles, documents, messages, adhérents, newsletter, agenda et sondages.
             </p>
           </div>
-          <Button variant="outline" size="sm" className="gap-2 h-8 text-xs border-slate-200" onClick={refreshDashboard} disabled={refreshing}>
+          <Button variant="outline" size="sm" className="h-9 gap-2 rounded-lg border-slate-200 bg-white px-3 text-xs shadow-sm hover:bg-slate-50" onClick={refreshDashboard} disabled={refreshing}>
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
             {refreshing ? "Chargement…" : "Actualiser"}
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {statCards.map((stat) => (
             <Link key={stat.title} to={stat.href}>
-              <Card className="border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all cursor-pointer group h-full">
+              <Card className="group h-full cursor-pointer rounded-2xl border-slate-200/90 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
                 <CardContent className="p-5">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className={`w-10 h-10 rounded-xl ${stat.color} flex items-center justify-center group-hover:scale-110 transition-transform`}>
+                  <div className="mb-5 flex items-center justify-between">
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.color} transition-transform group-hover:scale-105`}>
                       <stat.icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Live</span>
+                    <span className="text-slate-300 transition-colors group-hover:text-teal-600"><Activity className="h-4 w-4" /></span>
                   </div>
-                  <p className="text-2xl font-bold text-slate-900 tabular-nums">{stat.value.toLocaleString("fr-FR")}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{stat.title}</p>
-                  <p className="text-[11px] text-slate-400 mt-2 line-clamp-1">{stat.detail}</p>
+                  <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{stat.value.toLocaleString("fr-FR")}</p>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-600">{stat.title}</p>
+                  <p className="mt-2 line-clamp-1 text-[11px] text-slate-400">{stat.detail}</p>
                 </CardContent>
               </Card>
             </Link>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          <Card className="xl:col-span-2 border-slate-200 shadow-sm">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+          <Card className="rounded-2xl border-slate-200/90 bg-white shadow-sm xl:col-span-2">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900">
                 <Activity className="w-4 h-4 text-teal-600" />
                 Activité récente
               </CardTitle>
@@ -324,7 +325,7 @@ export default function AdminDashboard() {
                 </div>
               ) : (
                 activity.map((item) => (
-                  <Link key={item.id} to={item.href} className="flex items-start gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors">
+                  <Link key={item.id} to={item.href} className="flex items-start gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-slate-100 hover:bg-slate-50">
                     <div className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase flex-shrink-0 mt-0.5 ${badgeColors[item.type] || "bg-slate-100 text-slate-700"}`}>
                       {item.type}
                     </div>
@@ -340,7 +341,7 @@ export default function AdminDashboard() {
           </Card>
 
           <div className="space-y-4">
-            <Card className="border-slate-200 shadow-sm">
+            <Card className="rounded-2xl border-slate-200/90 bg-white shadow-sm">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
                   <CalendarDays className="w-4 h-4 text-teal-600" />
@@ -352,7 +353,7 @@ export default function AdminDashboard() {
                   <p className="text-sm text-slate-500 py-4">Aucun événement à venir.</p>
                 ) : (
                   upcomingEvents.map((event) => (
-                    <Link key={event.id} to="/agenda" className="block rounded-lg border border-slate-100 p-3 hover:bg-slate-50 transition-colors">
+                    <Link key={event.id} to="/agenda" className="block rounded-xl border border-slate-100 p-3 transition-colors hover:border-teal-200 hover:bg-teal-50/50">
                       <p className="text-sm font-semibold text-slate-900 line-clamp-1">{event.title}</p>
                       <p className="text-xs text-teal-700 font-medium mt-1">{formatEventDate(event.start_date)}</p>
                       <p className="text-xs text-slate-400 mt-1 line-clamp-1">{event.location || event.event_type || "Agenda"}</p>
@@ -362,7 +363,7 @@ export default function AdminDashboard() {
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200 shadow-sm">
+            <Card className="rounded-2xl border-slate-200/90 bg-white shadow-sm">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base font-semibold text-slate-900">Actions rapides</CardTitle>
               </CardHeader>

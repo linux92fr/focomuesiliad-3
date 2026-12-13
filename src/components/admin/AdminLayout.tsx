@@ -117,9 +117,9 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
   const isActive = (item: (typeof navItems)[0]) => item.exact ? location.pathname === item.path : location.pathname.startsWith(item.path);
 
   return (
-    <div className="admin-shell min-h-screen bg-[#f5f7fb] lg:flex">
+    <div className="admin-shell min-h-screen bg-[#f5f7fa] text-slate-900 lg:flex">
       <aside
-        className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed left-0 top-0 z-40 flex h-screen w-72 flex-col overflow-hidden border-r border-white/10 bg-gradient-to-b from-[#101c2f] via-[#13233A] to-[#0b1525] text-white transition-transform duration-300 ease-in-out lg:sticky`}
+        className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed left-0 top-0 z-40 flex h-screen w-[248px] flex-col overflow-hidden border-r border-white/10 bg-[#101a2b] text-white transition-transform duration-300 ease-in-out lg:sticky`}
       >
         <div className="h-1 shrink-0 bg-gradient-to-r from-red-600 via-red-500 to-teal-500" />
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
@@ -145,11 +145,11 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
                 onClick={() => setSidebarOpen(false)}
                 className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
                   active
-                    ? 'bg-gradient-to-r from-red-600 to-red-500 text-white shadow-lg shadow-red-950/30'
-                    : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                    ? 'border-l-2 border-teal-300 bg-teal-500/15 text-white'
+                    : 'border-l-2 border-transparent text-slate-300 hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
-                <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-teal-300'}`} />
+                  <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-teal-200' : 'text-slate-400 group-hover:text-teal-300'}`} />
                 <span>{item.label}</span>
                 {active && <ChevronRight className="ml-auto h-3.5 w-3.5" />}
               </Link>
@@ -158,8 +158,8 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
         </nav>
 
         <div className="border-t border-white/10 p-3">
-          <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-3 py-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-red-500 to-red-700 text-xs font-extrabold shadow-sm">
+            <div className="mb-2 flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-xs font-extrabold shadow-sm">
               {user?.username?.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
@@ -181,7 +181,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
       {sidebarOpen && <div className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-sm lg:hidden" onClick={() => setSidebarOpen(false)} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 shadow-sm backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -191,7 +191,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
               {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-red-600">Console de gestion</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-teal-700">Console de gestion</p>
               <p className="truncate text-sm font-bold text-slate-900">{breadcrumb?.join(' / ') ?? title}</p>
             </div>
           </div>
@@ -225,7 +225,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
                     ))}
                   </div>
                   <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">
-                    <Link to={adminPath("/messages")} onClick={() => setBellOpen(false)} className="flex items-center justify-center gap-2 text-xs font-bold text-red-600 hover:text-red-700">
+                    <Link to={adminPath("/messages")} onClick={() => setBellOpen(false)} className="flex items-center justify-center gap-2 text-xs font-bold text-teal-700 hover:text-teal-800">
                       <ExternalLink className="h-3.5 w-3.5" /> Voir tous les messages
                     </Link>
                   </div>
@@ -238,24 +238,24 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-auto p-3 sm:p-5 lg:p-7">
+        <main className="min-w-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
           <div className="mx-auto w-full max-w-[1600px]">
-            <section className="relative overflow-hidden rounded-3xl bg-[#13233A] px-5 py-6 text-white shadow-xl shadow-slate-900/10 sm:px-7 sm:py-7">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border-[52px] border-white/[0.04]" />
-              <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-red-600/15 blur-3xl" />
+            <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm sm:px-7 sm:py-6">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full border-[42px] border-slate-50" />
+              <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-teal-500/[0.06] blur-3xl" />
               <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-teal-300">
-                    <ShieldCheck className="h-3.5 w-3.5" /> Administration sécurisée
+                  <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-teal-700">
+                    <ShieldCheck className="h-3.5 w-3.5" /> FO COM · Administration
                   </p>
-                  <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
-                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/60">
+                  <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
                     Pilotez les contenus, les adhérents et les services FO COM depuis cet espace centralisé.
                   </p>
                 </div>
-                <div className="flex w-fit items-center gap-2 rounded-full border border-white/10 bg-white/[0.08] px-3 py-1.5 text-xs font-semibold text-white/75 backdrop-blur-sm">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
-                  Système opérationnel
+                <div className="flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                  <span className="h-2 w-2 rounded-full bg-teal-500" />
+                  Espace de gestion
                 </div>
               </div>
             </section>
