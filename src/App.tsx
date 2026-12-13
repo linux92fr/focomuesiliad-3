@@ -12,6 +12,7 @@ import PublicLayout from "./components/PublicLayout";
 import { ADMIN_BASE } from "./lib/adminPath";
 
 const Home = lazy(() => import("./pages/Home"));
+const FocomWorkspacePreview = lazy(() => import("./components/v3/FocomWorkspacePreview"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const BilanMandat = lazy(() => import("./pages/BilanMandat"));
 const LeSyndicat = lazy(() => import("./pages/LeSyndicat"));
@@ -119,6 +120,7 @@ function App() {
                 <AdminAuthProvider>
                   <Suspense fallback={<PageLoader />}>
                   <Routes>
+                    <Route path="/nouvel-espace-preview" element={<FocomWorkspacePreview />} />
                     <Route element={<PublicLayout />}>
                       <Route path="/" element={<Home />} />
                       <Route path="/le-syndicat" element={<LeSyndicat />} />
