@@ -121,8 +121,9 @@ function App() {
                   <Suspense fallback={<PageLoader />}>
                   <Routes>
                     <Route path="/nouvel-espace-preview" element={<FocomWorkspacePreview />} />
+                    <Route path="/" element={<FocomWorkspacePreview />} />
                     <Route element={<PublicLayout />}>
-                      <Route path="/" element={<Home />} />
+                      <Route path="/accueil-historique" element={<Home />} />
                       <Route path="/le-syndicat" element={<LeSyndicat />} />
                       <Route path="/bilan-mandat" element={<BilanMandat />} />
                       <Route path="/vos-droits" element={<VosDroits />} />

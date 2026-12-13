@@ -70,6 +70,8 @@
 .focom-preview__search { display: flex; align-items: center; gap: 9px; width: min(390px, 38vw); min-height: 36px; padding: 0 9px 0 11px; border: 1px solid #e5eaf0; border-radius: 8px; background: #f9fafb; color: #8793a3; }
 .focom-preview__search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--fp-ink); font-size: 11px; }
 .focom-preview__search input::placeholder { color: #8995a5; opacity: 1; }
+.focom-preview__search { color: #8995a5; text-decoration: none; }
+.focom-preview__search:hover { border-color: #9fb3c5; color: #334155; }
 .focom-preview__search kbd { flex: 0 0 auto; padding: 2px 5px; border: 1px solid #e5eaf0; border-radius: 5px; background: white; color: #7d8999; font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .focom-preview__icon-button,
 .focom-preview__mobile-menu { position: relative; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #526174; }

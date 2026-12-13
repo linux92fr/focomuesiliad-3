@@ -1,7 +1,11 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import {
   ArrowDownRight,
   ArrowRight,
-  Bell,
+  Search,
   CalendarDays,
   ChevronRight,
   CircleHelp,
@@ -9,10 +13,8 @@ import {
   FolderOpen,
   Handshake,
   Home,
-  Menu,
   MessageCircle,
   Newspaper,
-  Search,
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
@@ -26,46 +28,45 @@ type NavItem = {
 };
 
 const primaryNavigation: NavItem[] = [
-  { label: "Accueil", href: "#focom-accueil", icon: Home },
-  { label: "Actualités", href: "#focom-actualites", icon: Newspaper },
-  { label: "Documents", href: "#focom-documents", icon: FolderOpen },
-  { label: "Agenda", href: "#focom-agenda", icon: CalendarDays },
-  { label: "Vos droits", href: "#focom-droits", icon: ShieldCheck },
+  { label: "Accueil", href: "/", icon: Home },
+  { label: "Actualités", href: "/actualites", icon: Newspaper },
+  { label: "Documents", href: "/documents-utiles", icon: FolderOpen },
+  { label: "Agenda", href: "/agenda", icon: CalendarDays },
+  { label: "Vos droits", href: "/vos-droits", icon: ShieldCheck },
 ];
 
 const memberNavigation: NavItem[] = [
-  { label: "Mes demandes", href: "#focom-demandes", icon: MessageCircle, badge: "2" },
-  { label: "Permanences", href: "#focom-agenda", icon: CalendarDays },
-  { label: "Espace adhérent", href: "#focom-espace", icon: UsersRound },
+  { label: "Mes demandes", href: "/mes-reclamations", icon: MessageCircle },
+  { label: "Permanences", href: "/permanences", icon: CalendarDays },
+  { label: "Espace adhérent", href: "/profil", icon: UsersRound },
 ];
 
 const quickLinks = [
-  { label: "Faire une demande", detail: "Créer ou suivre un dossier", href: "#focom-demandes", icon: MessageCircle, tone: "teal" },
-  { label: "Trouver un document", detail: "Accords, modèles et PV", href: "#focom-documents", icon: FileText, tone: "teal" },
-  { label: "Consulter mes droits", detail: "Des réponses pour agir", href: "#focom-droits", icon: ShieldCheck, tone: "navy" },
-  { label: "Adhérer à FO COM", detail: "Rejoindre le collectif", href: "#focom-espace", icon: Handshake, tone: "red" },
+  { label: "Faire une demande", detail: "Créer ou suivre un dossier", href: "/mes-reclamations", icon: MessageCircle, tone: "teal" },
+  { label: "Trouver un document", detail: "Accords, modèles et PV", href: "/documents-utiles", icon: FileText, tone: "teal" },
+  { label: "Consulter mes droits", detail: "Des réponses pour agir", href: "/vos-droits", icon: ShieldCheck, tone: "navy" },
+  { label: "Adhérer à FO COM", detail: "Rejoindre le collectif", href: "/adhesion", icon: Handshake, tone: "red" },
 ];
 
-const latestNews = [
-  { category: "Négociations", title: "Pouvoir d’achat : les priorités portées par FO COM", date: "12 déc. 2026", tone: "red" },
-  { category: "Vie de l’entreprise", title: "Organisation du temps de travail : vos questions, nos réponses", date: "10 déc. 2026", tone: "teal" },
-  { category: "Vos droits", title: "Égalité professionnelle : les avancées et les prochaines actions", date: "6 déc. 2026", tone: "navy" },
-];
+type Article = Pick<Tables<"articles">, "id" | "title" | "slug" | "excerpt" | "content" | "category" | "published_at" | "created_at">;
+const categoryLabels: Record<string, string> = { actualite: "Actualité", communique: "Communiqué", evenement: "Événement", victoire: "Victoire syndicale" };
+const stripHtml = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const formatDate = (date: string | null) => date ? new Date(date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
 
 function NavigationLinks({ items }: { items: NavItem[] }) {
   return (
     <ul className="focom-preview__nav-list">
       {items.map(({ label, href, icon: Icon, badge }) => (
         <li key={label}>
-          <a
+          <Link
             className={`focom-preview__nav-link${label === "Accueil" ? " is-active" : ""}`}
-            href={href}
+            to={href}
             aria-current={label === "Accueil" ? "page" : undefined}
           >
             <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
             <span>{label}</span>
             {badge && <span className="focom-preview__nav-badge" aria-label={`${badge} demandes à suivre`}>{badge}</span>}
-          </a>
+          </Link>
         </li>
       ))}
     </ul>
@@ -78,15 +79,41 @@ function NavigationLinks({ items }: { items: NavItem[] }) {
  * reviewed before any live Supabase data or authorization rules are connected.
  */
 export default function FocomWorkspacePreview() {
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [articlesLoading, setArticlesLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    supabase.from("articles")
+      .select("id,title,slug,excerpt,content,category,published_at,created_at")
+      .eq("is_published", true)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(4)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) console.error("Chargement des actualités impossible", error);
+        setArticles(data ?? []);
+        setArticlesLoading(false);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Chargement des actualités impossible", error);
+        setArticlesLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+  const featuredArticle = articles[0];
+  const displayDate = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+
   return (
-    <main className="focom-preview" id="focom-accueil" aria-label="Aperçu du nouvel espace FO COM">
+    <main className="focom-preview" id="focom-accueil" aria-label="Accueil FO COM UES ILIAD">
       <a className="focom-preview__skip-link" href="#focom-contenu">Aller au contenu</a>
 
       <aside className="focom-preview__sidebar" aria-label="Navigation principale">
-        <a className="focom-preview__brand" href="#focom-accueil" aria-label="FO COM UES ILIAD, accueil">
+        <Link className="focom-preview__brand" to="/" aria-label="FO COM UES ILIAD, accueil">
           <span className="focom-preview__brand-mark" aria-hidden="true">FO</span>
           <span className="focom-preview__brand-copy"><strong>FOCOM</strong><small>UES ILIAD</small></span>
-        </a>
+        </Link>
 
         <div className="focom-preview__sidebar-group">
           <p className="focom-preview__eyebrow">Mon espace</p>
@@ -100,17 +127,17 @@ export default function FocomWorkspacePreview() {
           <NavigationLinks items={memberNavigation} />
         </div>
 
-        <a className="focom-preview__help-link" href="#focom-aide">
+        <Link className="focom-preview__help-link" to="/contact">
           <CircleHelp aria-hidden="true" size={18} />
           <span>Aide &amp; contact</span>
           <ArrowDownRight aria-hidden="true" size={15} />
-        </a>
+        </Link>
 
-        <div className="focom-preview__profile" id="focom-profil">
-          <span className="focom-preview__avatar" aria-hidden="true">MV</span>
-          <span className="focom-preview__profile-copy"><strong>Marie Vasseur</strong><small>Espace adhérent</small></span>
-          <span className="focom-preview__profile-dot" aria-label="Connectée" />
-        </div>
+        <Link className="focom-preview__profile" id="focom-profil" to="/profil">
+          <span className="focom-preview__avatar" aria-hidden="true">FO</span>
+          <span className="focom-preview__profile-copy"><strong>Mon espace</strong><small>Profil adhérent</small></span>
+          <span className="focom-preview__profile-dot" aria-hidden="true" />
+        </Link>
       </aside>
 
       <div className="focom-preview__workspace">
@@ -119,32 +146,18 @@ export default function FocomWorkspacePreview() {
             <span>FOCOM</span><ChevronRight aria-hidden="true" size={15} /><strong>Accueil</strong>
           </div>
           <div className="focom-preview__topbar-actions">
-            <label className="focom-preview__search">
-              <Search aria-hidden="true" size={17} />
-              <span className="focom-preview__sr-only">Recherche (aperçu statique)</span>
-              <input type="search" placeholder="Rechercher une info, un document…" readOnly aria-readonly="true" />
-              <kbd aria-hidden="true">⌘ K</kbd>
-            </label>
-            <button type="button" className="focom-preview__icon-button" aria-label="Notifications (exemple)">
-              <Bell aria-hidden="true" size={18} /><span className="focom-preview__notification-dot" />
-            </button>
-            <button type="button" className="focom-preview__mobile-menu" aria-label="Ouvrir le menu (aperçu)">
-              <Menu aria-hidden="true" size={20} />
-            </button>
+            <Link to="/actualites" className="focom-preview__search" aria-label="Rechercher dans les actualités">
+              <Search aria-hidden="true" size={17} /><span>Actualités et informations</span><ArrowRight aria-hidden="true" size={15} />
+            </Link>
           </div>
         </header>
 
         <div className="focom-preview__content" id="focom-contenu">
-          <div className="focom-preview__demo-note" role="note">
-            <span className="focom-preview__demo-dot" />
-            Aperçu de la nouvelle identité · données fictives
-          </div>
-
           <section className="focom-preview__welcome" aria-labelledby="focom-welcome-title">
             <div className="focom-preview__welcome-copy">
-              <p className="focom-preview__date">VENDREDI 13 DÉCEMBRE 2026 <span>·</span> VOTRE ESPACE FO COM</p>
-              <h1 id="focom-welcome-title">Bonjour, Marie<span>.</span></h1>
-              <p className="focom-preview__welcome-intro">Les informations et les démarches utiles, réunies au même endroit.</p>
+              <p className="focom-preview__date">{displayDate} <span>·</span> FO COM UES ILIAD</p>
+              <h1 id="focom-welcome-title">Informer. Défendre.<br />Agir ensemble<span>.</span></h1>
+              <p className="focom-preview__welcome-intro">Les informations et démarches utiles aux salariés du groupe, réunies au même endroit.</p>
             </div>
             <div className="focom-preview__solidarity-card" aria-label="À vos côtés, chaque jour">
               <div className="focom-preview__solidarity-orbit focom-preview__solidarity-orbit--one" />
@@ -156,31 +169,19 @@ export default function FocomWorkspacePreview() {
             </div>
           </section>
 
-          <section className="focom-preview__summary-grid" aria-label="Votre activité récente">
-            <article className="focom-preview__summary-card">
-              <span className="focom-preview__summary-icon is-teal"><Newspaper aria-hidden="true" size={20} /></span>
-              <div><strong>3</strong><span>Actualités récentes</span></div>
-              <span className="focom-preview__summary-trend">À lire</span>
-            </article>
-            <article className="focom-preview__summary-card" id="focom-demandes">
-              <span className="focom-preview__summary-icon is-amber"><MessageCircle aria-hidden="true" size={20} /></span>
-              <div><strong>2</strong><span>Demandes suivies</span></div>
-              <span className="focom-preview__status-pill">En cours</span>
-            </article>
-            <article className="focom-preview__summary-card" id="focom-agenda">
-              <span className="focom-preview__summary-icon is-teal"><CalendarDays aria-hidden="true" size={20} /></span>
-              <div><strong>1</strong><span>Prochain rendez-vous</span></div>
-              <span className="focom-preview__summary-trend">18 déc.</span>
-            </article>
+          <section className="focom-preview__summary-grid" aria-label="Accès essentiels">
+            <Link to="/actualites" className="focom-preview__summary-card"><span className="focom-preview__summary-icon is-teal"><Newspaper aria-hidden="true" size={20} /></span><div><strong>Actualités</strong><span>Les dernières informations</span></div><span className="focom-preview__summary-trend">Lire</span></Link>
+            <Link to="/mes-reclamations" className="focom-preview__summary-card"><span className="focom-preview__summary-icon is-amber"><MessageCircle aria-hidden="true" size={20} /></span><div><strong>Mes demandes</strong><span>Déposer ou suivre un dossier</span></div><span className="focom-preview__status-pill">Accéder</span></Link>
+            <Link to="/agenda" className="focom-preview__summary-card"><span className="focom-preview__summary-icon is-teal"><CalendarDays aria-hidden="true" size={20} /></span><div><strong>Agenda</strong><span>Dates et rendez-vous FO COM</span></div><span className="focom-preview__summary-trend">Voir</span></Link>
           </section>
 
           <section className="focom-preview__feature-grid" aria-label="À la une et rendez-vous">
             <article className="focom-preview__feature-card focom-preview__news-feature" id="focom-actualites">
               <div className="focom-preview__section-heading">
                 <div><p className="focom-preview__eyebrow focom-preview__eyebrow--light">LE POINT FO COM</p><h2>À la une</h2></div>
-                <a className="focom-preview__text-link" href="#focom-actualites-liste">Toutes les actualités <ArrowRight aria-hidden="true" size={15} /></a>
+                <Link className="focom-preview__text-link" to="/actualites">Toutes les actualités <ArrowRight aria-hidden="true" size={15} /></Link>
               </div>
-              <div className="focom-preview__featured-story">
+              {featuredArticle ? <div className="focom-preview__featured-story">
                 <div className="focom-preview__story-art" aria-hidden="true">
                   <div className="focom-preview__story-art-glow" />
                   <div className="focom-preview__story-signal signal-one" />
@@ -189,25 +190,25 @@ export default function FocomWorkspacePreview() {
                   <span className="focom-preview__story-caption">LE COLLECTIF EN ACTION</span>
                 </div>
                 <div className="focom-preview__story-copy">
-                  <span className="focom-preview__category"><span />NÉGOCIATIONS</span>
-                  <h3>Pouvoir d’achat : les priorités portées par FO COM</h3>
-                  <p>Les points essentiels à retenir et les prochaines étapes du dialogue social.</p>
-                  <div className="focom-preview__story-meta"><time dateTime="2026-12-13">13 décembre 2026</time><a href="#focom-actualites-liste" aria-label="Lire l’article sur le pouvoir d’achat">Lire l’article <ArrowRight aria-hidden="true" size={14} /></a></div>
+                  <span className="focom-preview__category"><span />{categoryLabels[featuredArticle.category ?? ""] ?? "FO COM"}</span>
+                  <h3>{featuredArticle.title || "Actualité FO COM"}</h3>
+                  <p>{stripHtml(featuredArticle.excerpt || featuredArticle.content || "Consultez cette actualité pour en savoir plus.").slice(0, 180)}</p>
+                  <div className="focom-preview__story-meta"><time>{formatDate(featuredArticle.published_at || featuredArticle.created_at)}</time><Link to={featuredArticle.slug ? `/actualites/${featuredArticle.slug}` : "/actualites"} aria-label={`Lire ${featuredArticle.title ?? "l’actualité"}`}>Lire l’article <ArrowRight aria-hidden="true" size={14} /></Link></div>
                 </div>
-              </div>
+              </div> : <div className="focom-preview__empty-news" role="status">{articlesLoading ? "Chargement des actualités…" : "Aucune actualité publiée pour le moment."}</div>}
             </article>
 
             <article className="focom-preview__feature-card focom-preview__appointment-card">
               <div className="focom-preview__section-heading">
-                <div><p className="focom-preview__eyebrow focom-preview__eyebrow--light">À NOTER</p><h2>Prochain rendez-vous</h2></div>
+                <div><p className="focom-preview__eyebrow focom-preview__eyebrow--light">RESTER EN LIEN</p><h2>Agenda &amp; permanences</h2></div>
                 <span className="focom-preview__calendar-icon"><CalendarDays aria-hidden="true" size={17} /></span>
               </div>
               <div className="focom-preview__appointment">
-                <div className="focom-preview__date-tile"><strong>18</strong><span>DÉC</span></div>
-                <div><span className="focom-preview__appointment-type">PERMANENCE EN LIGNE</span><h3>Permanence juridique</h3><p>Jeudi · 12:30 <span>·</span> 30 min</p></div>
+                <div className="focom-preview__date-tile"><CalendarDays aria-hidden="true" size={24} /></div>
+                <div><span className="focom-preview__appointment-type">VOS RENDEZ-VOUS FO COM</span><h3>Consultez les dates à venir</h3><p>Agenda social et permanences syndicales</p></div>
               </div>
-              <a className="focom-preview__appointment-link" href="#focom-agenda">Voir l’agenda <ArrowRight aria-hidden="true" size={16} /></a>
-              <p className="focom-preview__appointment-hint">Réservation et horaires à confirmer dans l’espace adhérent.</p>
+              <Link className="focom-preview__appointment-link" to="/agenda">Voir l’agenda <ArrowRight aria-hidden="true" size={16} /></Link>
+              <p className="focom-preview__appointment-hint">Les informations sont actualisées dans les rubriques dédiées.</p>
             </article>
           </section>
 
@@ -218,16 +219,15 @@ export default function FocomWorkspacePreview() {
             </div>
             <div className="focom-preview__quick-grid">
               {quickLinks.map(({ label, detail, href, icon: Icon, tone }) => (
-                <a
+                <Link
                   key={label}
-                  id={label === "Trouver un document" ? "focom-documents" : label === "Consulter mes droits" ? "focom-droits" : label === "Adhérer à FO COM" ? "focom-espace" : undefined}
                   className="focom-preview__quick-link"
-                  href={href}
+                  to={href}
                 >
                   <span className={`focom-preview__quick-icon is-${tone}`}><Icon aria-hidden="true" size={19} strokeWidth={1.8} /></span>
                   <span className="focom-preview__quick-copy"><strong>{label}</strong><small>{detail}</small></span>
                   <ChevronRight className="focom-preview__quick-chevron" aria-hidden="true" size={17} />
-                </a>
+                </Link>
               ))}
             </div>
           </section>
@@ -235,32 +235,33 @@ export default function FocomWorkspacePreview() {
           <section className="focom-preview__latest" id="focom-actualites-liste" aria-labelledby="focom-latest-title">
             <div className="focom-preview__section-heading focom-preview__latest-heading">
               <div><p className="focom-preview__eyebrow focom-preview__eyebrow--light">RESTER INFORMÉE</p><h2 id="focom-latest-title">Dernières actualités</h2></div>
-              <a className="focom-preview__text-link" href="#focom-actualites">Voir tout <ArrowRight aria-hidden="true" size={15} /></a>
+              <Link className="focom-preview__text-link" to="/actualites">Voir tout <ArrowRight aria-hidden="true" size={15} /></Link>
             </div>
             <ul className="focom-preview__news-list">
-              {latestNews.map((item) => (
-                <li key={item.title}>
-                  <a className="focom-preview__news-row" href="#focom-actualites">
-                    <span className={`focom-preview__news-marker is-${item.tone}`}><FileText aria-hidden="true" size={16} /></span>
-                    <span className="focom-preview__news-copy"><small>{item.category}</small><strong>{item.title}</strong></span>
-                    <time>{item.date}</time><ChevronRight className="focom-preview__news-chevron" aria-hidden="true" size={16} />
-                  </a>
+              {articles.slice(1).map((item, index) => (
+                <li key={item.id}>
+                  <Link className="focom-preview__news-row" to={item.slug ? `/actualites/${item.slug}` : "/actualites"}>
+                    <span className={`focom-preview__news-marker is-${["red", "teal", "navy"][index % 3]}`}><FileText aria-hidden="true" size={16} /></span>
+                    <span className="focom-preview__news-copy"><small>{categoryLabels[item.category ?? ""] ?? "FO COM"}</small><strong>{item.title}</strong></span>
+                    <time>{formatDate(item.published_at || item.created_at)}</time><ChevronRight className="focom-preview__news-chevron" aria-hidden="true" size={16} />
+                  </Link>
                 </li>
               ))}
+              {!articlesLoading && articles.length === 0 && <li className="focom-preview__empty-news">Les prochaines actualités apparaîtront ici.</li>}
             </ul>
           </section>
 
           <footer className="focom-preview__footer" id="focom-aide">
             <span><span className="focom-preview__footer-mark">FO</span> FO COM UES ILIAD <span>·</span> À vos côtés, concrètement.</span>
-            <a href="#focom-aide">Une question ? Contactez vos élus <ArrowRight aria-hidden="true" size={14} /></a>
+            <Link to="/contact">Une question ? Contactez vos élus <ArrowRight aria-hidden="true" size={14} /></Link>
           </footer>
         </div>
 
         <nav className="focom-preview__mobile-nav" aria-label="Navigation mobile">
           {primaryNavigation.slice(0, 4).map(({ label, href, icon: Icon }) => (
-            <a key={label} href={href} aria-current={label === "Accueil" ? "page" : undefined}>
+            <Link key={label} to={href} aria-current={label === "Accueil" ? "page" : undefined}>
               <Icon aria-hidden="true" size={19} strokeWidth={1.8} /><span>{label === "Documents" ? "Docs" : label}</span>
-            </a>
+            </Link>
           ))}
         </nav>
       </div>
