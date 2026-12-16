@@ -128,9 +128,13 @@ export default function PublicLayout() {
       className="flex h-screen max-h-screen overflow-hidden bg-background"
       data-maquette-preview={isMaquettePreview || undefined}
     >
-      <FocomWorkspacePreview>
+      {isMaquettePreview ? (
+        <FocomWorkspacePreview>
+          <Outlet />
+        </FocomWorkspacePreview>
+      ) : (
         <Outlet />
-      </FocomWorkspacePreview>
+      )}
       <ProfileHelpShortcuts />
       {isMaquettePreview && (
         <div
