@@ -110,7 +110,7 @@ export default function AdminParametres() {
   ];
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Paramètres" breadcrumb={["Administration", "Paramètres"]}>
         {/* ── Header ───────────────────────────────────────── */}
         <div className="flex items-center gap-3 mb-6">
