@@ -147,7 +147,7 @@ export default function AdminHomeEdit() {
   }
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "representant"]}>
       <AdminLayout title="Édition Home" breadcrumb={["Administration", "Édition Home"]}>
 
         <div className="flex items-center gap-3 mb-6">
