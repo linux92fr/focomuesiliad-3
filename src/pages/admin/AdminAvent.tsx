@@ -176,7 +176,7 @@ export default function AdminAvent() {
   ];
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "secretaire"]}>
       <AdminLayout title="Calendrier de l'Avent" breadcrumb={["Administration", "Calendrier de l'Avent"]}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
           <div>
