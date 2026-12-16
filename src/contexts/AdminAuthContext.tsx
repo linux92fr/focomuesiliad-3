@@ -8,6 +8,7 @@ export type AdminRole = typeof ADMIN_ROLES[number];
 interface AdminUser {
   username: string;
   role: AdminRole;
+  roles: AdminRole[];
   supabaseUser: User;
 }
 
@@ -42,27 +43,30 @@ const withTimeout = async <T,>(
   }
 };
 
-async function fetchUserRole(userId: string): Promise<string | null> {
+async function fetchUserRoles(userId: string): Promise<AdminRole[]> {
   try {
     const { data, error } = await withTimeout(
       supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", userId)
-        .limit(1)
         .then((result) => result),
     );
-    if (error || !data || data.length === 0) return null;
-    return data[0].role as string;
+    if (error || !data) return [];
+    const assigned = new Set(data.map((row) => row.role as string));
+    // Conserve un rôle principal stable pour les composants historiques,
+    // tout en exposant tous les rôles pour les guards et la navigation.
+    return ADMIN_ROLES.filter((role) => assigned.has(role));
   } catch {
-    return null;
+    return [];
   }
 }
 
-function buildAdminUser(supabaseUser: User, role: AdminRole): AdminUser {
+function buildAdminUser(supabaseUser: User, roles: AdminRole[]): AdminUser {
   return {
     username: supabaseUser.email?.split("@")[0] ?? "admin",
-    role,
+    role: roles[0],
+    roles,
     supabaseUser,
   };
 }
@@ -79,10 +83,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
     const applyAdminAccess = async (supabaseUser: User) => {
       try {
-        const role = await fetchUserRole(supabaseUser.id);
+        const roles = await fetchUserRoles(supabaseUser.id);
         if (!active) return;
-        if (role && ADMIN_ROLES.includes(role as AdminRole)) {
-          setUser(buildAdminUser(supabaseUser, role as AdminRole));
+        if (roles.length > 0) {
+          setUser(buildAdminUser(supabaseUser, roles));
         } else {
           setUser(null);
         }
@@ -140,13 +144,13 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       );
       if (error || !data.user) return { ok: false, reason: "invalid_credentials" };
 
-      const role = await fetchUserRole(data.user.id);
-      if (!role || !ADMIN_ROLES.includes(role as AdminRole)) {
+      const roles = await fetchUserRoles(data.user.id);
+      if (roles.length === 0) {
         await supabase.auth.signOut();
         return { ok: false, reason: "no_admin_role" };
       }
 
-      setUser(buildAdminUser(data.user, role as AdminRole));
+      setUser(buildAdminUser(data.user, roles));
       setReady(true);
       return { ok: true };
     } catch {

@@ -136,7 +136,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
 
         <nav className="admin-scrollbar flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Navigation administration">
           <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-white/35">Gestion du site</p>
-          {navItems.filter((item) => !("roles" in item) || item.roles.includes(user?.role ?? "")).map((item) => {
+          {navItems.filter((item) => !("roles" in item) || item.roles.some((role) => user?.roles.includes(role as AdminRole))).map((item) => {
             const active = isActive(item);
             return (
               <Link
@@ -271,7 +271,7 @@ export function AdminAuthGuard({ children, allowedRoles }: { children: ReactNode
   const { user, isAuthenticated, ready } = useAdminAuth();
   const navigate = useNavigate();
   useEffect(() => { if (ready && !isAuthenticated) navigate(adminPath("/login"), { replace: true }); }, [ready, isAuthenticated, navigate]);
-  const hasAllowedRole = !allowedRoles || (!!user && allowedRoles.includes(user.role));
+  const hasAllowedRole = !allowedRoles || (!!user && allowedRoles.some((role) => user.roles.includes(role)));
   useEffect(() => { if (ready && isAuthenticated && !hasAllowedRole) navigate(adminPath(), { replace: true }); }, [ready, isAuthenticated, hasAllowedRole, navigate]);
   if (!ready) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="flex flex-col items-center gap-3 text-slate-400"><div className="w-8 h-8 border-2 border-slate-300 border-t-red-600 rounded-full animate-spin" /><p className="text-sm">Vérification en cours…</p></div></div>;
   if (!isAuthenticated || !hasAllowedRole) return null;

@@ -136,7 +136,7 @@ export default function AdminHomeEdit() {
 
   if (loading) {
     return (
-      <AdminAuthGuard>
+      <AdminAuthGuard allowedRoles={["admin", "representant"]}>
         <AdminLayout title="Édition Home" breadcrumb={["Administration", "Édition Home"]}>
           <div className="flex items-center justify-center h-64">
             <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
