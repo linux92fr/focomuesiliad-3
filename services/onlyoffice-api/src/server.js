@@ -44,7 +44,12 @@ function decodeBearerPayload(token) {
 
 function verifyGuestToken(token) {
   const verified = jwt.verify(token, ONLYOFFICE_JWT_SECRET, { algorithms: ["HS256"] });
-  if (!verified || verified.kind !== "guest" || !verified.name) {
+  if (
+    !verified ||
+    verified.kind !== "guest" ||
+    !verified.name ||
+    !/^[0-9a-f-]{36}$/i.test(String(verified.codeId || ""))
+  ) {
     throw new HttpError(401, "Session invitée invalide.");
   }
   return verified;
@@ -167,6 +172,7 @@ async function requireEditorUser(request) {
     const guest = verifyGuestToken(token);
     return {
       token: null,
+      guest,
       user: { id: `guest-${guest.codeId}`, user_metadata: { display_name: guest.name } },
       permissions: GUEST_PERMISSIONS,
     };
@@ -195,6 +201,36 @@ async function loadDocument(documentId, token) {
   if (!Array.isArray(rows) || rows.length !== 1) throw new HttpError(404, "Document introuvable.");
   if (rows[0].storage_provider !== "supabase") {
     throw new HttpError(400, "Ce document doit être modifié dans son stockage d'origine.");
+  }
+  return rows[0];
+}
+
+async function validateGuestCode(guest) {
+  const rows = await serviceRoleRows(
+    "document_access_codes",
+    `select=id,full_name,revoked_at&id=eq.${encodeURIComponent(guest.codeId)}`,
+  );
+  const invite = rows[0];
+  const normalize = (value) => String(value ?? "").toLowerCase().replace(/\\s+/g, " ").trim();
+  if (!invite || invite.revoked_at || normalize(invite.full_name) !== normalize(guest.name)) {
+    throw new HttpError(403, "Le code d'accès a été révoqué ou n'est plus valide.");
+  }
+}
+
+async function loadGuestDocument(documentId) {
+  const response = await fetch(
+    `${SUPABASE_URL}/rest/v1/documents?id=eq.${encodeURIComponent(documentId)}&is_archived=eq.false&storage_provider=eq.supabase&select=id,file_name,file_path,file_type,file_size,storage_provider,updated_at`,
+    {
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+    },
+  );
+  if (!response.ok) throw new HttpError(503, "Impossible de vérifier l'accès au document.");
+  const rows = await response.json();
+  if (!Array.isArray(rows) || rows.length !== 1) {
+    throw new HttpError(404, "Document introuvable ou non accessible avec un code invité.");
   }
   return rows[0];
 }
@@ -369,7 +405,7 @@ app.post("/api/onlyoffice/guest-session", async (request, response, next) => {
 
 app.post("/api/onlyoffice/config", async (request, response, next) => {
   try {
-    const { token, user, permissions } = await requireEditorUser(request);
+    const { token, user, permissions, guest } = await requireEditorUser(request);
     const documentId = String(request.body?.documentId || "").trim();
     const requestedMode = request.body?.mode === "view" ? "view" : "edit";
     // Sur mobile, l'édition communautaire de ONLYOFFICE Docs n'autorise que la
@@ -390,7 +426,10 @@ app.post("/api/onlyoffice/config", async (request, response, next) => {
 
     const document = token
       ? await loadDocument(documentId, token)
-      : await loadDocumentWithServiceRole(documentId);
+      : await (async () => {
+          await validateGuestCode(guest);
+          return loadGuestDocument(documentId);
+        })();
     const extension = fileExtension(document.file_name);
     const documentType = EDITOR_TYPES[extension];
     if (!documentType) throw new HttpError(415, "Ce format n'est pas pris en charge par ONLYOFFICE.");
