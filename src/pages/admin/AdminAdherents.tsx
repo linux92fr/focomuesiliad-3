@@ -226,7 +226,7 @@ export default function AdminAdherents() {
   const statusCounts = { actif: profiles.filter((p) => p.status === "actif").length, inactif: profiles.filter((p) => p.status === "inactif").length, suspendu: profiles.filter((p) => p.status === "suspendu").length };
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Adhérents" breadcrumb={["Administration", "Adhérents"]}>
         {/* Modale création utilisateur */}
         {createModal && (
