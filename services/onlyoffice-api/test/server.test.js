@@ -15,6 +15,8 @@ process.env.CORS_ORIGINS = "https://focomues-iliad.fr";
 const realFetch = globalThis.fetch;
 const uploads = [];
 const updates = [];
+let guestCodeRevoked = false;
+const guestDocumentQueries = [];
 const documentRow = {
   id: "11111111-1111-4111-8111-111111111111",
   file_name: "document.docx",
@@ -47,8 +49,12 @@ globalThis.fetch = async (input, init = {}) => {
     return jsonResponse([{
       id: "33333333-3333-4333-8333-333333333333",
       full_name: "Invité Test",
-      revoked_at: null,
+      revoked_at: guestCodeRevoked ? "2026-12-17T00:00:00.000Z" : null,
     }]);
+  }
+  if (url.includes("&is_archived=eq.false&storage_provider=eq.supabase")) {
+    guestDocumentQueries.push(url);
+    return jsonResponse([documentRow]);
   }
   if (url.startsWith("https://project.supabase.co/rest/v1/documents?id=eq.")) {
     if (method === "PATCH") {
@@ -147,6 +153,33 @@ test("guest sessions are revalidated and limited to non-archived Supabase docume
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.config.document.permissions.edit, false);
+  assert.equal(guestDocumentQueries.length, 1);
+  assert.match(guestDocumentQueries[0], /is_archived=eq\.false/);
+  assert.match(guestDocumentQueries[0], /storage_provider=eq\.supabase/);
+});
+
+test("revoked guest codes cannot obtain a new ONLYOFFICE configuration", async () => {
+  guestCodeRevoked = true;
+  const guestToken = jwt.sign(
+    {
+      kind: "guest",
+      codeId: "33333333-3333-4333-8333-333333333333",
+      name: "Invité Test",
+    },
+    process.env.ONLYOFFICE_JWT_SECRET,
+    { algorithm: "HS256", expiresIn: "12h" },
+  );
+  const response = await realFetch(`${baseUrl}/api/onlyoffice/config`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${guestToken}`,
+      "content-type": "application/json",
+      origin: "https://focomues-iliad.fr",
+    },
+    body: JSON.stringify({ documentId: documentRow.id, mode: "view" }),
+  });
+  assert.equal(response.status, 403);
+  guestCodeRevoked = false;
 });
 
 test("callback token is verified and the edited file is saved", async () => {
