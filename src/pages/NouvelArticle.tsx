@@ -165,7 +165,7 @@ export default function NouvelArticle() {
   const previewUrl = safeImageUrl(imageFile ? URL.createObjectURL(imageFile) : imageUrl);
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
       <AdminLayout title="Nouvel article" breadcrumb={["Actualités", "Nouvel article"]}>
         <div className="max-w-[860px] mx-auto bg-white rounded-xl border border-slate-200 shadow-sm p-6 lg:p-8 space-y-6">
           <div>
