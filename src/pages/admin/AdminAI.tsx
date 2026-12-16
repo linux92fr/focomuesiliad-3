@@ -324,5 +324,5 @@ function AIStudio() {
 }
 
 export default function AdminAI() {
-  return <AdminAuthGuard><AdminLayout title='Studio IA' breadcrumb={['Administration', 'Studio IA']}><AIStudio /></AdminLayout></AdminAuthGuard>;
+  return <AdminAuthGuard allowedRoles={["admin"]}><AdminLayout title='Studio IA' breadcrumb={['Administration', 'Studio IA']}><AIStudio /></AdminLayout></AdminAuthGuard>;
 }

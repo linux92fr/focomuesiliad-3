@@ -77,7 +77,7 @@ const fmtSize = (bytes: number | null) => {
 
 export default function AdminReclamations() {
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "secretaire", "representant"]}>
       <AdminLayout title="Réclamations" breadcrumb={["Admin", "Réclamations"]}>
         <ReclamationsContent />
       </AdminLayout>

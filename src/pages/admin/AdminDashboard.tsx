@@ -272,7 +272,7 @@ export default function AdminDashboard() {
   ], [stats]);
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Tableau de bord" breadcrumb={["Administration", "Tableau de bord"]}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-5">
           <div>
