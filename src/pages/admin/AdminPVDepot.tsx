@@ -943,7 +943,7 @@ function AdminPVDepotContent() {
 
 export default function AdminPVDepot() {
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "representant", "gestionnaire_documents"]}>
       <AdminPVDepotContent />
     </AdminAuthGuard>
   );
