@@ -90,7 +90,7 @@ export default function AdminBilan() {
   const setField = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Bilan de Mandat" breadcrumb={["Administration", "Bilan"]}>
 
         {/* ── Modal ────────────────────────────────────────── */}
