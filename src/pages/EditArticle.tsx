@@ -200,7 +200,7 @@ export default function EditArticle() {
 
   if (isLoading) {
     return (
-      <AdminAuthGuard>
+      <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
         <AdminLayout title="Modifier l'article" breadcrumb={["Actualités", "Modifier l'article"]}>
           <div className="flex items-center justify-center py-16">
             <Loader2 className="w-8 h-8 animate-spin text-red-600" />
@@ -213,7 +213,7 @@ export default function EditArticle() {
   const previewUrl = safeImageUrl(imageFile ? URL.createObjectURL(imageFile) : form.image_url);
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
       <AdminLayout title="Modifier l'article" breadcrumb={["Actualités", "Modifier l'article"]}>
         <div className="max-w-[860px] mx-auto bg-white rounded-xl border border-slate-200 shadow-sm p-6 lg:p-8 space-y-6">
           <div className="flex items-center justify-between">
