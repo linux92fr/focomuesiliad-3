@@ -345,7 +345,7 @@ export default function AdminNewsletter() {
   });
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Newsletter" breadcrumb={["Administration", "Newsletter"]}>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
           {[
