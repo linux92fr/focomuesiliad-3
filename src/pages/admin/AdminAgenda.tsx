@@ -184,7 +184,7 @@ export default function AdminAgenda() {
   const upcomingCount = events.filter((event) => new Date(event.start_date) >= new Date()).length;
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "representant"]}>
       <AdminLayout title="Agenda" breadcrumb={["Administration", "Agenda"]}>
         {modal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setModal(null)}>
