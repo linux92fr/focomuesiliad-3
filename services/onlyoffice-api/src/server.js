@@ -211,7 +211,7 @@ async function validateGuestCode(guest) {
     `select=id,full_name,revoked_at&id=eq.${encodeURIComponent(guest.codeId)}`,
   );
   const invite = rows[0];
-  const normalize = (value) => String(value ?? "").toLowerCase().replace(/\\s+/g, " ").trim();
+  const normalize = (value) => String(value ?? "").toLowerCase().replace(/\s+/g, " ").trim();
   if (!invite || invite.revoked_at || normalize(invite.full_name) !== normalize(guest.name)) {
     throw new HttpError(403, "Le code d'accès a été révoqué ou n'est plus valide.");
   }
