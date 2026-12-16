@@ -72,7 +72,7 @@ export default function AdminFAQ() {
   const setField = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="FAQ" breadcrumb={["Administration", "FAQ"]}>
 
         {/* ── Modal ────────────────────────────────────────── */}
