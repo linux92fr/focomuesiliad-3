@@ -101,7 +101,7 @@ export default function AdminAccessCodes() {
   };
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Codes d'accès documents" breadcrumb={["Administration", "Codes d'accès"]}>
         <div className="space-y-6">
           <Card className="border-slate-200 shadow-sm">
