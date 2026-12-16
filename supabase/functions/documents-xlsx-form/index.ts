@@ -740,6 +740,12 @@ Deno.serve(async (req) => {
 
   try {
     if (req.method === "GET" && action === "diag") {
+      // Le diagnostic expose la structure et les identifiants des documents :
+      // il est réservé aux administrateurs authentifiés.
+      const identity = await resolveIdentity(authHeader, {});
+      if (identity.kind !== "member" || !identity.isAdmin) {
+        throw new HttpError(403, "Accès réservé aux administrateurs.");
+      }
       return json({ ok: true, ...(await diag()) });
     }
     if (req.method !== "POST") return json({ ok: false, error: "Méthode non autorisée" }, 405);
