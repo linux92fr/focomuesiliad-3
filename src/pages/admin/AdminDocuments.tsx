@@ -210,7 +210,7 @@ export default function AdminDocuments() {
   };
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "representant", "gestionnaire_documents"]}>
       {onlyOfficeDoc && (
         <OnlyOfficeEditor
           documentId={onlyOfficeDoc.id}

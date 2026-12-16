@@ -209,8 +209,8 @@ function AdminCampaignsContent() {
     if (error) toast.error(error.message); else { toast.success("Popup supprimée."); await loadData(); }
   };
 
-  if (user?.role !== "admin") {
-    return <AdminAuthGuard><AdminLayout title="Campagnes & popups" breadcrumb={["Administration", "Campagnes & popups"]}>
+  if (!user?.roles.includes("admin")) {
+    return <AdminAuthGuard allowedRoles={["admin"]}><AdminLayout title="Campagnes & popups" breadcrumb={["Administration", "Campagnes & popups"]}>
       <Card className="mx-auto mt-12 max-w-xl"><CardContent className="p-8 text-center">
         <ShieldCheck className="mx-auto mb-3 h-10 w-10 text-red-600" />
         <h2 className="text-lg font-bold text-slate-900">Accès réservé aux administrateurs</h2>
@@ -220,7 +220,7 @@ function AdminCampaignsContent() {
   }
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Campagnes & popups" breadcrumb={["Administration", "Communication", "Campagnes & popups"]}>
         <div className="mx-auto max-w-6xl space-y-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

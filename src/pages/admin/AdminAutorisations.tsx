@@ -206,6 +206,6 @@ function PermissionsContent() {
 
 export default function AdminAutorisations() {
   const { user } = useAdminAuth();
-  if (user?.role !== "admin") return <AdminAuthGuard><AdminLayout title="Gestion des autorisations"><AdminOnlyNotice /></AdminLayout></AdminAuthGuard>;
-  return <AdminAuthGuard><PermissionsContent /></AdminAuthGuard>;
+  if (!user?.roles.includes("admin")) return <AdminAuthGuard allowedRoles={["admin"]}><AdminLayout title="Gestion des autorisations"><AdminOnlyNotice /></AdminLayout></AdminAuthGuard>;
+  return <AdminAuthGuard allowedRoles={["admin"]}><PermissionsContent /></AdminAuthGuard>;
 }

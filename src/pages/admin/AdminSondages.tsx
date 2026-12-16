@@ -290,7 +290,7 @@ export default function AdminSondages() {
     });
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "representant"]}>
       <AdminLayout title="Sondages" breadcrumb={["Administration", "Sondages"]}>
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
