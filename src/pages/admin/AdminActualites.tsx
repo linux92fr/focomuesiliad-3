@@ -97,7 +97,7 @@ export default function AdminActualites() {
   );
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
       <AdminLayout title="Actualités" breadcrumb={["Administration", "Actualités"]}>
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">

@@ -164,7 +164,7 @@ export default function AdminMessages() {
     name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "secretaire", "representant", "redacteur", "tresorier"]}>
       <AdminLayout title="Messages" breadcrumb={["Administration", "Messages"]}>
         {modal && (
           <div
