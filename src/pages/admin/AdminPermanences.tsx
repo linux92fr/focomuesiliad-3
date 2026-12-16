@@ -191,7 +191,7 @@ export default function AdminPermanences() {
     new Date(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
 
   return (
-    <AdminAuthGuard>
+    <AdminAuthGuard allowedRoles={["admin", "secretaire", "representant", "redacteur", "tresorier"]}>
       <AdminLayout title="Permanences" breadcrumb={["Administration", "Permanences"]}>
         <div className="space-y-6">
           <div className="flex items-center justify-between">
