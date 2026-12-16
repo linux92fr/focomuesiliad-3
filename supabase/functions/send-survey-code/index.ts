@@ -25,7 +25,7 @@ async function sha256(value: string) {
 
 function normalizeEmail(email: string) { return email.trim().toLowerCase(); }
 function getDomain(email: string) { return email.split("@").pop()?.toLowerCase() ?? ""; }
-function generateCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+function generateCode() { const values = new Uint32Array(1); const limit = Math.floor(0x100000000 / 900000) * 900000; do { crypto.getRandomValues(values); } while (values[0] >= limit); return String(100000 + (values[0] % 900000)); }
 function json(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }); }
 
 serve(async (req) => {
@@ -37,7 +37,9 @@ serve(async (req) => {
     if (!survey_id || !email) return json({ error: "survey_id et email sont requis" }, 400);
     if (!RESEND_API_KEY) return json({ error: "RESEND_API_KEY manquant" }, 500);
 
+    if (typeof email !== "string") return json({ error: "Adresse email invalide" }, 400);
     const normalizedEmail = normalizeEmail(email);
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return json({ error: "Adresse email invalide" }, 400);
     const { data: survey, error: surveyError } = await supabase
       .from("surveys")
       .select("id, title, is_active, starts_at, ends_at, participation_mode, allowed_email_domain")
