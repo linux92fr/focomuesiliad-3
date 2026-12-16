@@ -25,6 +25,8 @@ const navItems = [
   { path: adminPath("/autorisations"), label: "Gestion des autorisations", icon: ShieldCheck, roles: ["admin"] },
   { path: adminPath("/utilisateurs-smart"), label: "Utilisateurs Smart", icon: UserCog, roles: ["admin"] },
   { path: adminPath("/agenda"),       label: "Agenda",          icon: CalendarDays, roles: ["admin", "representant"] },
+  { path: adminPath("/permanences"), label: "Permanences", icon: Clock, roles: ["admin", "secretaire", "representant", "redacteur", "tresorier"] },
+  { path: adminPath("/pv"), label: "Dépôt des PV", icon: ClipboardList, roles: ["admin", "representant", "gestionnaire_documents"] },
   { path: adminPath("/bilan"),        label: "Bilan",           icon: BarChart3, roles: ["admin"] },
   { path: adminPath("/droits"),       label: "Droits",          icon: Shield, roles: ["admin"] },
   { path: adminPath("/faq"),          label: "FAQ",             icon: Eye, roles: ["admin"] },
