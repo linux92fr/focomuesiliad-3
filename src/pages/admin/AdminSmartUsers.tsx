@@ -139,5 +139,5 @@ function SmartUsersContent() {
 }
 
 export default function AdminSmartUsers() {
-  return <AdminAuthGuard><AdminLayout title="Utilisateurs Smart" breadcrumb={["Administration", "Utilisateurs Smart"]}><SmartUsersContent /></AdminLayout></AdminAuthGuard>;
+  return <AdminAuthGuard allowedRoles={["admin"]}><AdminLayout title="Utilisateurs Smart" breadcrumb={["Administration", "Utilisateurs Smart"]}><SmartUsersContent /></AdminLayout></AdminAuthGuard>;
 }
