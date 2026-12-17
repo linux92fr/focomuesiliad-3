@@ -99,7 +99,7 @@ export default function AdminPermanences() {
           <div className="space-y-4 py-2">
             <div><Label>Titre *</Label><Input maxLength={150} value={form.titre} onChange={e=>setForm(f=>({...f,titre:e.target.value}))}/></div>
             <div><Label>Type de permanence</Label><Select value={form.type} onValueChange={type=>setForm(f=>({...f,type}))}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="individuelle">Individuelle</SelectItem><SelectItem value="collective">Collective</SelectItem></SelectContent></Select></div>
-            <div><Label>Date *</Label><Input type="date" min={new Date().toISOString().slice(0,10)} value={form.date_permanence} onChange={e=>setForm(f=>({...f,date_permanence:e.target.value}))}/></div>
+            <div><Label>Date *</Label><Input type="date" min={`${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,"0")}-${String(new Date().getDate()).padStart(2,"0")}`} value={form.date_permanence} onChange={e=>setForm(f=>({...f,date_permanence:e.target.value}))}/></div>
             <div className="grid grid-cols-2 gap-3"><div><Label>Heure de début *</Label><Input type="time" value={form.heure_debut} onChange={e=>setForm(f=>({...f,heure_debut:e.target.value}))}/></div><div><Label>Heure de fin *</Label><Input type="time" value={form.heure_fin} onChange={e=>setForm(f=>({...f,heure_fin:e.target.value}))}/></div></div>
             <div><Label>Délégué (facultatif)</Label><Input maxLength={120} value={form.delegue_nom||""} onChange={e=>setForm(f=>({...f,delegue_nom:e.target.value}))}/></div>
             <div><Label>Lieu</Label><Input maxLength={200} value={form.lieu||""} onChange={e=>setForm(f=>({...f,lieu:e.target.value}))}/></div>
