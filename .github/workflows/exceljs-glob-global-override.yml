@@ -1,12 +1,12 @@
-name: ExcelJS global glob override compatibility
+name: ExcelJS dependency security
 
 on:
-  push:
+  pull_request:
     branches:
-      - test/exceljs-glob-global-override
+      - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -17,17 +17,6 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - name: Regenerate lockfile
-        run: npm install --package-lock-only --ignore-scripts
-      - name: Commit regenerated lockfile to this test branch
-        run: |
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "fix(deps): lock ExcelJS glob security override"
-            git push origin HEAD:test/exceljs-glob-global-override
-          fi
       - name: Install exact lockfile
         run: npm ci
       - name: Verify dependency APIs from ExcelJS
@@ -41,10 +30,9 @@ jobs:
           const glob = exceljsRequire("glob");
           assert.equal(typeof unzipper.Parse, "function");
           assert.equal(typeof glob.glob, "function");
-          console.log("ExcelJS dependency versions", {
-            unzipper: exceljsRequire("unzipper/package.json").version,
-            glob: exceljsRequire("glob/package.json").version
-          });
+          assert.equal(exceljsRequire("unzipper/package.json").version, "0.12.5");
+          assert.equal(exceljsRequire("glob/package.json").version, "14.0.8");
+          console.log("ExcelJS dependency compatibility passed");
           NODE
       - name: Test XLSX read/write and streaming reader
         run: |
@@ -70,20 +58,13 @@ jobs:
               if (row.getCell(1).value === "clé") found = true;
             }
             assert.equal(found, true);
-          } finally { await rm(dir, {recursive:true,force:true}); }
+          } finally {
+            await rm(dir, { recursive: true, force: true });
+          }
           console.log("ExcelJS XLSX read/write + streaming passed");
           NODE
-      - name: Audit dependencies
-        run: |
-          npm audit --json > npm-audit.json || true
-          node --input-type=module <<'NODE'
-          import fs from "node:fs";
-          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
-          const v = report.metadata?.vulnerabilities ?? {};
-          console.log("NPM_AUDIT_SUMMARY", JSON.stringify(v));
-          console.log("NPM_AUDIT_FINDINGS", Object.keys(report.vulnerabilities ?? {}));
-          if ((v.high ?? 0) > 0 || (v.critical ?? 0) > 0) process.exit(1);
-          NODE
+      - name: Audit dependencies (including moderate vulnerabilities)
+        run: npm audit --audit-level=moderate
       - name: Production build
         run: npm run build
         env:
