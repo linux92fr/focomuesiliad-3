@@ -42,3 +42,7 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Aucun changement de schéma, RLS, droits ou données Supabase ; aucune donnée personnelle consultée ni modifiée.
 - Tests build/lint, revue de la PR et contrôle navigateur : à faire.
 - Point à vérifier : la colonne `type` est textuelle sans CHECK confirmé ; le code conserve les valeurs fonctionnelles `individuelle` et `collective` convenues.
+
+- Revue complémentaire : correction du typage TypeScript de la table `permanence_demandes` (non déclarée dans les types générés, cast limité à cette insertion) et calcul des dates minimales en date locale plutôt qu'en UTC.
+- Limite fonctionnelle confirmée : le schéma actuel de `permanence_demandes` ne contient ni `permanence_id` ni heure ; seule `date_souhaitee` est persistée. Si plusieurs créneaux existent le même jour, l'écran de suivi ne permet donc pas d'identifier le créneau exact. Aucun changement de schéma n'est inclus.
+- CI GitHub sur le commit initial de la PR : les 4 workflows remontés (Frontend CI, CodeQL, ExcelJS dependency security, Deno) sont terminés avec succès. Après les corrections complémentaires, la CI doit être relancée/vérifiée sur le nouveau HEAD.
