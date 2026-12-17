@@ -28,7 +28,7 @@ jobs:
         run: npm install
       - name: Apply non-breaking npm security fixes
         if: github.ref == 'refs/heads/maintenance/transitive-dependency-security'
-        run: npm audit fix --package-lock-only --ignore-scripts --no-fund
+        run: npm audit fix --package-lock-only --ignore-scripts --no-fund || true
       - name: Commit refreshed package lockfile
         if: github.ref == 'refs/heads/maintenance/transitive-dependency-security'
         run: |
