@@ -35,3 +35,13 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Objectif : remplacer les lieux « A définir » et reconnaître les variantes de types CSE/CSSCT.
 - Étape suivante : contrôler la CI et l'affichage sur la prévisualisation après ouverture de la PR.
 - Aucun changement Supabase ni déploiement sans autorisation explicite.
+
+
+## Refonte des permanences — en cours sur feat/rebuild-permanences-workflow
+- [x] Refaire l’administration des créneaux selon le schéma distant existant.
+- [x] Faire dépendre le formulaire public des créneaux publiés.
+- [x] Conserver le suivi des demandes dans permanence_demandes, sans les convertir en réservations authentifiées.
+- [ ] Vérifier les types TypeScript, build et lint.
+- [ ] Ouvrir une PR et examiner la CI.
+- [ ] Contrôle fonctionnel navigateur (création/publication, sélection du créneau, soumission, suivi admin).
+- Aucun merge, déploiement ou changement Supabase autorisé à ce stade.
