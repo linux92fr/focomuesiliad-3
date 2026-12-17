@@ -1,0 +1,46 @@
+# Configuration et sécurité — FOCOM UES ILIAD 3
+
+Dernière vérification : 17 décembre 2026.
+
+## Variables documentées dans .env.example
+- VITE_SUPABASE_URL : URL publique du projet Supabase.
+- VITE_SUPABASE_ANON_KEY : clé anon/publishable du client.
+- VITE_ONLYOFFICE_API_URL : URL publique du service de signature ONLYOFFICE.
+- VITE_ONLYOFFICE_DOCUMENT_SERVER_URL : URL publique ONLYOFFICE Docs.
+- VITE_ADMIN_PREFIX : préfixe des routes admin, défaut admin.
+
+Valeurs ONLYOFFICE actuellement documentées :
+- https://api.focomues-iliad.fr
+- https://docs.focomues-iliad.fr
+
+Le dépôt ne montre pas de déploiement v3 configuré. Ne pas recopier ces variables dans un hébergeur avant validation de l'environnement cible.
+
+## Supabase partagé
+La v3 est conçue pour utiliser le même projet Supabase que focom-ues-iliad2 : qinekdmyycyujsrcsfbe.
+
+Règles :
+1. Commencer en lecture seule.
+2. Vérifier RLS pour les tables et buckets nécessaires.
+3. Vérifier chaque rôle et chaque action select/insert/update/delete.
+4. Les contrôles UI ne constituent pas une frontière de sécurité.
+5. Ne pas appliquer de migration sans comparaison au schéma distant, sauvegarde vérifiée et plan de retour.
+6. Ne jamais utiliser service_role dans le navigateur, une variable VITE_* ou le dépôt.
+7. Toute modification des données ou du schéma peut affecter le site source.
+
+## Secrets interdits dans Git / chats / logs
+Clés service_role, tokens, secrets OAuth, mots de passe SQL et SMTP, clés privées, certificats, clés de signature, secrets Cloudflare/hébergement/GitHub Actions/ONLYOFFICE et données personnelles.
+
+La clé anon/publishable est conçue pour le client public ; la sécurité des données repose sur RLS et les contrôles côté serveur.
+
+## Hébergement
+Le README de v3 indique qu'aucun déploiement n'est configuré à la date de sa rédaction. Hébergeur cible, domaine, branche, commande de build, répertoire publié, variables et préproduction restent à confirmer.
+
+## Contrôles avant lancement
+- [ ] Auditer RLS et rôles pour tables, vues et RPC utilisées.
+- [ ] Auditer Storage et URL signées.
+- [ ] Auditer Edge Functions : JWT, autorisations, validations et secrets.
+- [ ] Vérifier absence de clés privées dans le bundle frontend et le dépôt.
+- [ ] Tester parcours public, authentifié, adhérent et admin.
+- [ ] Tester accès directs aux routes et changements de rôle.
+- [ ] Prévoir sauvegarde et retour arrière avant migration.
+- [ ] Préproduction avant mise en service.
