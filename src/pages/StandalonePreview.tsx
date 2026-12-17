@@ -46,15 +46,21 @@ type PreviewPermanence = { id: string; titre: string; type: string; date_permane
 const formatDate = (value: string, options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fr-FR", options ?? { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
 const getEventDetails = (event: PreviewEvent) => {
   const location = event.location?.trim();
-  const hasUsefulLocation = Boolean(location) && !/^(?:a|à)\\s*d[eé]finir$/i.test(location ?? "");
-  const eventTypeLabels: Record<string, string> = {
-    reunion: "Réunion",
-    cse: "Réunion CSE",
-    cssct: "Réunion CSSCT",
-  };
-  const eventType = event.event_type?.trim().toLocaleLowerCase("fr");
+  const normalizedLocation = location?.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("fr");
+  const hasUsefulLocation = Boolean(location) && !/^(?:a\\s*definir|non defini|lieu a definir)$/i.test(normalizedLocation ?? "");
+  const normalizedType = `${event.event_type ?? ""} ${event.title ?? ""}`
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("fr");
+  const eventTypeLabel = normalizedType.includes("cssct")
+    ? "Réunion CSSCT"
+    : normalizedType.includes("cse")
+      ? "Réunion CSE"
+      : normalizedType.includes("reunion")
+        ? "Réunion"
+        : "Événement public";
   return [
-    hasUsefulLocation ? location : eventTypeLabels[eventType] ?? "Événement public",
+    hasUsefulLocation ? location : eventTypeLabel,
     event.all_day ? "Toute la journée" : null,
   ].filter(Boolean).join(" · ");
 };
