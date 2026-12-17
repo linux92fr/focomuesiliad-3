@@ -23,8 +23,52 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install dependencies
-        run: npm install
+      - name: Regenerate and validate lockfile
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Upload regenerated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: exceljs-lockfile-candidate
+          path: package-lock.json
+          retention-days: 7
+      - name: Install dependencies from lockfile
+        run: npm ci
+      - name: Test ExcelJS XLSX read/write and streaming reader
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+          import os from "node:os";
+          import path from "node:path";
+          import ExcelJS from "exceljs";
+
+          const source = new ExcelJS.Workbook();
+          source.addWorksheet("Validation").addRow(["clé", "valeur", 42]);
+          const buffer = await source.xlsx.writeBuffer();
+          const parsed = new ExcelJS.Workbook();
+          await parsed.xlsx.load(buffer);
+          assert.equal(parsed.getWorksheet("Validation").getCell("A1").value, "clé");
+          assert.equal(parsed.getWorksheet("Validation").getCell("C1").value, 42);
+
+          const directory = await mkdtemp(path.join(os.tmpdir(), "exceljs-security-"));
+          try {
+            const file = path.join(directory, "validation.xlsx");
+            await writeFile(file, Buffer.from(buffer));
+            const reader = new ExcelJS.stream.xlsx.WorkbookReader(file, {
+              entries: "emit", worksheets: "emit", sharedStrings: "cache", styles: "cache"
+            });
+            let found = false;
+            for await (const sheet of reader) {
+              for await (const row of sheet) {
+                if (row.getCell(1).value === "clé") found = true;
+              }
+            }
+            assert.equal(found, true, "streaming reader must read generated workbook");
+          } finally {
+            await rm(directory, { recursive: true, force: true });
+          }
+          console.log("ExcelJS XLSX read/write and streaming reader passed");
+          NODE
       - name: Audit npm dependencies
         run: |
           npm audit --json > npm-audit.json || true
