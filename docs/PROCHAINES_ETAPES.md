@@ -53,5 +53,6 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [x] Afficher un état explicite et conserver le contact téléphonique dans ces trois situations.
 - [x] Conserver le formulaire existant lorsque des créneaux sont disponibles, ainsi que les blocs confidentialité et calendrier de l'Avent.
 - [ ] Vérifier la CI et le build sur la PR.
-- [ ] Contrôler le rendu et le comportement de la page sur la prévisualisation ; le problème de défilement signalé par l'utilisateur reste à investiguer séparément.
+- [x] Cause du problème de défilement identifiée dans `PublicLayout` : le conteneur public était limité à `h-screen`/`overflow-hidden` sans zone de scroll pour les routes classiques.
+- [ ] Correctif de défilement sur branche dédiée : encapsuler le contenu public classique dans une zone `overflow-y-auto` avec `min-h-0` et `flex-1` ; vérifier build/CI et comportement sur aperçu desktop/mobile.
 - Aucun changement Supabase ni déploiement ; ne pas fusionner sans confirmation explicite.

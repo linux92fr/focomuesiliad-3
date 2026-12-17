@@ -54,3 +54,11 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Pendant le chargement, un état de chargement est affiché ; en cas d'erreur, le formulaire reste indisponible avec le numéro de téléphone ; sans créneau, seuls le message d'indisponibilité et le téléphone sont affichés.
 - Le formulaire et la confirmation de demande restent inchangés lorsqu'un créneau est disponible. Le bloc confidentialité et le calendrier de l'Avent sont conservés.
 - Aucun changement Supabase, aucune écriture de données, aucun déploiement. Contrôles build/CI et vérification navigateur à confirmer sur la PR.
+
+
+## 17 décembre 2026 — Correctif du défilement des pages publiques (en cours)
+- Branche dédiée : `fix/public-layout-vertical-scroll`, créée depuis `main`.
+- Constat confirmé par lecture du code et retour utilisateur : le shell `PublicLayout` utilise `h-screen max-h-screen overflow-hidden`, mais les routes publiques classiques rendaient directement `Outlet` sans conteneur scrollable ; le bas de page, dont le calendrier de l'Avent, devient inaccessible.
+- Correctif proposé dans `src/components/PublicLayout.tsx` : placer l'`Outlet` classique dans un élément `main#main-scroll-area` avec `min-h-0 flex-1 overflow-y-auto overscroll-y-contain`. La variante `FocomWorkspacePreview` reste inchangée.
+- Aucun changement dans `Permanences.tsx`, aucune modification Supabase, aucune écriture de données et aucun déploiement.
+- Build, lint, CI et test navigateur sur desktop/mobile : à confirmer.

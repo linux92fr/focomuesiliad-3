@@ -133,7 +133,9 @@ export default function PublicLayout() {
           <Outlet />
         </FocomWorkspacePreview>
       ) : (
-        <Outlet />
+        <main id="main-scroll-area" className="min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain">
+          <Outlet />
+        </main>
       )}
       <ProfileHelpShortcuts />
       {isMaquettePreview && (
