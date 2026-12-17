@@ -11,7 +11,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -25,26 +25,6 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
-      - name: Generate refreshed package lockfile
-        if: github.ref == 'refs/heads/maintenance/security-assets-optimization'
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Commit refreshed package lockfile
-        if: github.ref == 'refs/heads/maintenance/security-assets-optimization'
-        run: |
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "chore(deps): refresh package lockfile"
-            git push
-          fi
-      - name: Upload refreshed package lockfile
-        if: github.ref == 'refs/heads/maintenance/security-assets-optimization'
-        uses: actions/upload-artifact@v4
-        with:
-          name: refreshed-package-lock
-          path: package-lock.json
-          retention-days: 2
       - name: Audit npm dependencies
         run: |
           npm audit --json > npm-audit.json || true
