@@ -1,0 +1,30 @@
+name: Optimize FO COM logo
+on:
+  push:
+    branches:
+      - maintenance/optimize-focom-logo
+permissions:
+  contents: write
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: maintenance/optimize-focom-logo
+      - name: Install oxipng
+        run: cargo install oxipng --locked
+      - name: Optimize PNGs losslessly
+        run: |
+          oxipng -o 4 --strip safe src/assets/logo-focom.png public/logo-focom.png
+      - name: Commit optimized files
+        run: |
+          if git diff --quiet; then
+            echo "No optimization gain."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/assets/logo-focom.png public/logo-focom.png
+          git commit -m "perf: optimize FO COM logo PNGs losslessly"
+          git push
