@@ -31,3 +31,18 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Fichier applicatif : `src/pages/StandalonePreview.tsx`.
 - Vérifications : revue statique effectuée ; CI et contrôle visuel après PR à confirmer.
 - Aucun accès en écriture à Supabase, aucune modification de données, de droits, de déploiement ou de configuration d'hébergement.
+
+
+## 17 décembre 2026 — Refonte du parcours des permanences (en cours)
+- Branche dédiée : `feat/rebuild-permanences-workflow`, basée sur `main`.
+- Décision produit : conserver les types individuelle et collective ; utiliser les créneaux publiés comme source des dates proposées ; garder le formulaire public et le suivi séparé dans `permanence_demandes`.
+- `src/pages/admin/AdminPermanences.tsx` : réécriture de la gestion des créneaux en utilisant les colonnes réellement présentes (`places_total`, `delegue_nom`, `lieu`, `visio_lien`, `type`, `published`, `statut`), sans champs absents.
+- `src/pages/Permanences.tsx` : chargement des créneaux publiés à venir ; le salarié choisit un créneau et transmet toujours une demande dans `permanence_demandes`. Aucune écriture dans `permanence_rdv`.
+- `src/pages/StandalonePreview.tsx` : libellés lisibles pour les types de permanence.
+- Aucun changement de schéma, RLS, droits ou données Supabase ; aucune donnée personnelle consultée ni modifiée.
+- Tests build/lint, revue de la PR et contrôle navigateur : à faire.
+- Point à vérifier : la colonne `type` est textuelle sans CHECK confirmé ; le code conserve les valeurs fonctionnelles `individuelle` et `collective` convenues.
+
+- Revue complémentaire : correction du typage TypeScript de la table `permanence_demandes` (non déclarée dans les types générés, cast limité à cette insertion) et calcul des dates minimales en date locale plutôt qu'en UTC.
+- Limite fonctionnelle confirmée : le schéma actuel de `permanence_demandes` ne contient ni `permanence_id` ni heure ; seule `date_souhaitee` est persistée. Si plusieurs créneaux existent le même jour, l'écran de suivi ne permet donc pas d'identifier le créneau exact. Aucun changement de schéma n'est inclus.
+- CI GitHub sur le commit initial de la PR : les 4 workflows remontés (Frontend CI, CodeQL, ExcelJS dependency security, Deno) sont terminés avec succès. Après les corrections complémentaires, la CI doit être relancée/vérifiée sur le nouveau HEAD.
