@@ -41,7 +41,8 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [x] Refaire l’administration des créneaux selon le schéma distant existant.
 - [x] Faire dépendre le formulaire public des créneaux publiés.
 - [x] Conserver le suivi des demandes dans permanence_demandes, sans les convertir en réservations authentifiées.
-- [ ] Vérifier les types TypeScript, build et lint.
-- [ ] Ouvrir une PR et examiner la CI.
+- [x] Revue statique : correction du typage de permanence_demandes et des dates locales ; build/lint local restent à exécuter.
+- [x] PR #34 ouverte ; les workflows du premier HEAD ont réussi. Vérifier la CI après les commits de correction.
 - [ ] Contrôle fonctionnel navigateur (création/publication, sélection du créneau, soumission, suivi admin).
+- Limite connue : permanence_demandes ne stocke que la date souhaitée, pas l’ID ni l’heure du créneau ; deux créneaux le même jour ne sont pas distinguables dans le suivi admin sans évolution du schéma Supabase (hors périmètre et non autorisée).
 - Aucun merge, déploiement ou changement Supabase autorisé à ce stade.
