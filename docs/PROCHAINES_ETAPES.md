@@ -29,3 +29,9 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Le README précise qu'aucun déploiement n'est configuré.
 - Les maquettes utilisent des données fictives.
 - Recharger GitHub avant chaque intervention.
+
+## Correctif en cours — libellés des événements de l'aperçu
+- Branche dédiée : `fix/preview-event-type-labels`.
+- Objectif : remplacer les lieux « A définir » et reconnaître les variantes de types CSE/CSSCT.
+- Étape suivante : contrôler la CI et l'affichage sur la prévisualisation après ouverture de la PR.
+- Aucun changement Supabase ni déploiement sans autorisation explicite.
