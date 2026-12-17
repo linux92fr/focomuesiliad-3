@@ -37,6 +37,7 @@ import CampaignBanners from "@/components/CampaignBanners";
 import CampaignPopup from "@/components/CampaignPopup";
 import AppPlayStoreCard from "@/components/AppPlayStoreCard";
 import AppLaunchPopup from "@/components/AppLaunchPopup";
+import "./home-editorial.css";
 
 const HERO_IMAGE = "https://d2xsxph8kpxj0f.cloudfront.net/310519663612648040/CNuRjrgGqWcQ7xt7rtMbHT/hero-banner-VHxfVX6tjRfujGise9ibwf.webp";
 
@@ -203,7 +204,7 @@ export default function Home() {
     : fallbackArticles;
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-[1500px] overflow-x-hidden bg-[#f8fafc] p-4 sm:p-6 lg:p-10">
+    <main className="focom-home mx-auto min-h-screen w-full max-w-[1600px] overflow-x-hidden bg-[#f8fafc] p-4 sm:p-6 lg:p-10">
       {campaignEnabled && <CampaignPopup silent />}
       {campaignEnabled && <AppLaunchPopup />}
       <section className="relative mb-8 overflow-hidden rounded-[2rem] bg-[#13233A] shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-700">
