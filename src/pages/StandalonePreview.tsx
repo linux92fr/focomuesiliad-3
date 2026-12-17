@@ -44,6 +44,20 @@ type PreviewNews = { id: string; category: string | null; title: string; publish
 type PreviewEvent = { id: string; title: string; start_date: string; all_day: boolean | null; location: string | null; event_type: string };
 type PreviewPermanence = { id: string; titre: string; type: string; date_permanence: string; heure_debut: string; heure_fin: string; lieu: string | null; visio_lien: string | null };
 const formatDate = (value: string, options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fr-FR", options ?? { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
+const getEventDetails = (event: PreviewEvent) => {
+  const location = event.location?.trim();
+  const hasUsefulLocation = Boolean(location) && !/^(?:a|à)\\s*d[eé]finir$/i.test(location ?? "");
+  const eventTypeLabels: Record<string, string> = {
+    reunion: "Réunion",
+    cse: "Réunion CSE",
+    cssct: "Réunion CSSCT",
+  };
+  const eventType = event.event_type?.trim().toLocaleLowerCase("fr");
+  return [
+    hasUsefulLocation ? location : eventTypeLabels[eventType] ?? "Événement public",
+    event.all_day ? "Toute la journée" : null,
+  ].filter(Boolean).join(" · ");
+};
 
 export default function StandalonePreview() {
   const [query, setQuery] = useState("");
@@ -52,6 +66,7 @@ export default function StandalonePreview() {
   const [events, setEvents] = useState<PreviewEvent[]>([]);
   const [permanences, setPermanences] = useState<PreviewPermanence[]>([]);
   const [dataStatus, setDataStatus] = useState<"loading" | "live" | "fallback">("loading");
+  const [newsStatus, setNewsStatus] = useState<"loading" | "live" | "fallback">("loading");
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -62,15 +77,27 @@ export default function StandalonePreview() {
         supabase.from("permanences").select("id,titre,type,date_permanence,heure_debut,heure_fin,lieu,visio_lien").eq("published", true).neq("statut", "annulee").gte("date_permanence", today).order("date_permanence").limit(3),
       ]);
       if (!active) return;
-      if (!n.error) setLiveNews((n.data ?? []) as PreviewNews[]);
+      if (!n.error) {
+        setLiveNews((n.data ?? []) as PreviewNews[]);
+        setNewsStatus("live");
+      } else {
+        setNewsStatus("fallback");
+      }
       if (!e.error) setEvents((e.data ?? []) as PreviewEvent[]);
       if (!p.error) setPermanences((p.data ?? []) as PreviewPermanence[]);
       setDataStatus(!n.error && !e.error && !p.error ? "live" : "fallback");
     };
-    void load().catch(() => { if (active) setDataStatus("fallback"); });
+    void load().catch(() => {
+      if (active) {
+        setDataStatus("fallback");
+        setNewsStatus("fallback");
+      }
+    });
     return () => { active = false; };
   }, []);
-  const displayedNews = liveNews.length ? liveNews.map((item) => ({ category: item.category || "Actualité", title: item.title, date: item.published_at ? formatDate(item.published_at) : "Publication FO COM", href: "/actualites/" + item.slug })) : fallbackNews;
+  const displayedNews = newsStatus === "fallback"
+    ? fallbackNews
+    : liveNews.map((item) => ({ category: item.category || "Actualité", title: item.title, date: item.published_at ? formatDate(item.published_at) : "Publication FO COM", href: "/actualites/" + item.slug }));
   const filteredShortcuts = useMemo(() => shortcuts.filter((item) =>
     `${item.label} ${item.detail}`.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr"))
   ), [query]);
@@ -103,7 +130,7 @@ export default function StandalonePreview() {
         {mobileOpen && <div className="fp-demo-mobile-panel"><NavLinks items={navigation} active="Accueil"/><NavLinks items={memberNavigation}/></div>}
 
         <main className="fp-demo-content">
-          <div className="fp-demo-demo-banner"><span/> PRÉVISUALISATION — {dataStatus === "loading" ? "CHARGEMENT DES CONTENUS PUBLICS" : dataStatus === "live" ? "DONNÉES PUBLIQUES EN LECTURE SEULE" : "MODE DE SECOURS — CONTENUS DE DÉMONSTRATION"} <span className="fp-demo-demo-badge">{dataStatus === "live" ? "LECTURE SEULE" : "APERÇU"}</span></div>
+          <div className="fp-demo-demo-banner"><span/> PRÉVISUALISATION — {dataStatus === "loading" ? "CHARGEMENT DES CONTENUS PUBLICS" : dataStatus === "live" ? "DONNÉES PUBLIQUES EN LECTURE SEULE" : "DONNÉES PARTIELLES — CERTAINS CONTENUS DE SECOURS"} <span className="fp-demo-demo-badge">{dataStatus === "live" ? "LECTURE SEULE" : dataStatus === "loading" ? "APERÇU" : "APERÇU PARTIEL"}</span></div>
           <section className="fp-demo-welcome">
             <div><p className="fp-demo-eyebrow">FO COM UES ILIAD · À VOS CÔTÉS</p><h1>Bonjour,<br/><em>bienvenue dans votre espace.</em></h1><p>Vos informations, vos droits et les services FO COM réunis dans un espace plus simple.</p></div>
             <div className="fp-demo-welcome-art" aria-hidden="true"><div className="fp-demo-art-ring"/><div className="fp-demo-art-core"><UsersRound size={48}/></div><span className="fp-demo-art-dot dot-one"/><span className="fp-demo-art-dot dot-two"/></div>
@@ -125,7 +152,7 @@ export default function StandalonePreview() {
 
           <section className="fp-demo-public-grid" aria-label="Agenda et permanences publiques">
             <div className="fp-demo-public-card"><div className="fp-demo-section-heading"><div><p className="fp-demo-eyebrow">À VENIR</p><h2>Prochains événements</h2></div><Link to="/agenda">Agenda <ArrowRight size={14}/></Link></div>
-              {events.length ? events.map((event) => <article className="fp-demo-public-item" key={event.id}><time>{formatDate(event.start_date, { day: "numeric", month: "short" })}</time><span><strong>{event.title}</strong><small>{event.location || event.event_type}{event.all_day ? " · Toute la journée" : ""}</small></span></article>) : <p className="fp-demo-public-empty">{dataStatus === "loading" ? "Chargement…" : "Aucun événement public à venir."}</p>}
+              {events.length ? events.map((event) => <article className="fp-demo-public-item" key={event.id}><time>{formatDate(event.start_date, { day: "numeric", month: "short" })}</time><span><strong>{event.title}</strong><small>{getEventDetails(event)}</small></span></article>) : <p className="fp-demo-public-empty">{dataStatus === "loading" ? "Chargement…" : "Aucun événement public à venir."}</p>}
             </div>
             <div className="fp-demo-public-card"><div className="fp-demo-section-heading"><div><p className="fp-demo-eyebrow">RENDEZ-VOUS</p><h2>Permanences FO COM</h2></div><Link to="/permanences">Détails <ArrowRight size={14}/></Link></div>
               {permanences.length ? permanences.map((item) => <article className="fp-demo-public-item" key={item.id}><time>{formatDate(item.date_permanence, { day: "numeric", month: "short" })}</time><span><strong>{item.titre}</strong><small>{item.heure_debut.slice(0, 5)}–{item.heure_fin.slice(0, 5)} · {item.lieu || (item.visio_lien ? "Visioconférence" : item.type)}</small></span></article>) : <p className="fp-demo-public-empty">{dataStatus === "loading" ? "Chargement…" : "Aucune permanence publiée à venir."}</p>}
@@ -135,10 +162,12 @@ export default function StandalonePreview() {
             <div className="fp-demo-news-card">
               <div className="fp-demo-section-heading"><div><p className="fp-demo-eyebrow">À LA UNE</p><h2>Les dernières actualités</h2></div><Link to="/actualites">Tout voir <ArrowRight size={14}/></Link></div>
               {displayedNews.map((item) => <Link key={item.title} to={item.href} className="fp-demo-news"><span className="fp-demo-news-mark"><Newspaper size={18}/></span><span><small>{item.category}</small><strong>{item.title}</strong><time>{item.date}</time></span><ChevronRight size={16}/></Link>)}
+              {newsStatus === "loading" && <p className="fp-demo-news-empty">Chargement des actualités…</p>}
+              {newsStatus === "live" && displayedNews.length === 0 && <p className="fp-demo-news-empty">Aucune actualité publiée pour le moment.</p>}
             </div>
             <aside className="fp-demo-solidarity"><span className="fp-demo-solidarity-icon"><Handshake size={23}/></span><p className="fp-demo-eyebrow">COLLECTIF · PROXIMITÉ · ACTION</p><h2>Ensemble, faisons avancer vos droits.</h2><p>Écouter, informer et défendre chaque salarié : c'est l'engagement de FO COM au quotidien.</p><Link to="/le-syndicat">Découvrir FO COM <ArrowRight size={15}/></Link></aside>
           </section>
-          <footer className="fp-demo-footer"><span>© 2026 FO COM UES ILIAD</span><span>Maquette indépendante · Données fictives</span><Link to="/mentions-legales">Mentions légales</Link></footer>
+          <footer className="fp-demo-footer"><span>© 2026 FO COM UES ILIAD</span><span>Aperçu de la nouvelle interface · {dataStatus === "live" ? "Contenus publics en lecture seule" : dataStatus === "loading" ? "Chargement des contenus publics" : "Certains contenus de démonstration peuvent être affichés"}</span><Link to="/mentions-legales">Mentions légales</Link></footer>
         </main>
       </div>
       <nav className="fp-demo-mobile-nav" aria-label="Navigation mobile"><Link to="/nouvel-espace-preview"><Home size={18}/><span>Accueil</span></Link><Link to="/actualites"><Newspaper size={18}/><span>Actus</span></Link><Link to="/mes-reclamations"><MessageCircle size={18}/><span>Demandes</span></Link><Link to="/profil"><UsersRound size={18}/><span>Mon espace</span></Link></nav>
