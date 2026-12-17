@@ -13,9 +13,7 @@ jobs:
         with:
           ref: maintenance/optimize-focom-logo
       - name: Install oxipng
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y oxipng
+        run: cargo install oxipng --locked
       - name: Optimize PNGs losslessly
         run: |
           oxipng -o 4 --strip safe src/assets/logo-focom.png public/logo-focom.png
