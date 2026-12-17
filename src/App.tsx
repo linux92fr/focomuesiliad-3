@@ -13,6 +13,7 @@ import AdminLayout, { AdminAuthGuard } from "./components/admin/AdminLayout";
 import { ADMIN_BASE } from "./lib/adminPath";
 
 const Home = lazy(() => import("./pages/Home"));
+const StandalonePreview = lazy(() => import("./pages/StandalonePreview"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const BilanMandat = lazy(() => import("./pages/BilanMandat"));
 const LeSyndicat = lazy(() => import("./pages/LeSyndicat"));
@@ -120,8 +121,8 @@ function App() {
                 <AdminAuthProvider>
                   <Suspense fallback={<PageLoader />}>
                   <Routes>
+                    <Route path="/nouvel-espace-preview" element={<StandalonePreview />} />
                     <Route element={<PublicLayout />}>
-                      <Route path="/nouvel-espace-preview" element={<Home />} />
                       <Route path="/" element={<Home />} />
                       <Route path="/accueil-historique" element={<Home />} />
                       <Route path="/le-syndicat" element={<LeSyndicat />} />

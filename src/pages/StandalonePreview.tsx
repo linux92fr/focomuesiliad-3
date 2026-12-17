@@ -1,0 +1,110 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight, Bell, CalendarDays, ChevronRight, CircleHelp, FileText,
+  FolderOpen, Handshake, Home, Menu, MessageCircle, Newspaper, Search,
+  ShieldCheck, UsersRound, X,
+} from "lucide-react";
+import "./standalone-preview.css";
+
+const navigation = [
+  { label: "Accueil", href: "/nouvel-espace-preview", icon: Home },
+  { label: "Actualités", href: "/actualites", icon: Newspaper },
+  { label: "Documents utiles", href: "/documents-utiles", icon: FolderOpen },
+  { label: "Agenda", href: "/agenda", icon: CalendarDays },
+  { label: "Vos droits", href: "/vos-droits", icon: ShieldCheck },
+];
+const memberNavigation = [
+  { label: "Mes demandes", href: "/mes-reclamations", icon: MessageCircle },
+  { label: "Permanences", href: "/permanences", icon: CalendarDays },
+  { label: "Espace adhérent", href: "/profil", icon: UsersRound },
+];
+const shortcuts = [
+  { label: "Faire une demande", detail: "Créer ou suivre un dossier", href: "/mes-reclamations", icon: MessageCircle, tone: "teal" },
+  { label: "Trouver un document", detail: "Accords, modèles et procès-verbaux", href: "/documents-utiles", icon: FileText, tone: "blue" },
+  { label: "Consulter mes droits", detail: "Des repères pour agir", href: "/vos-droits", icon: ShieldCheck, tone: "navy" },
+  { label: "Adhérer à FO COM", detail: "Rejoindre le collectif", href: "/adhesion", icon: Handshake, tone: "red" },
+];
+const news = [
+  { category: "Négociations", title: "NAO 2026 : les revendications FO COM et la suite des échanges", date: "Exemple de publication", href: "/nao2026" },
+  { category: "Vie syndicale", title: "Élections CSE : retrouvez les résultats et vos élus", date: "Exemple de publication", href: "/elections" },
+  { category: "Droits", title: "Santé au travail : les ressources utiles pour vous accompagner", date: "Exemple de publication", href: "/vos-droits" },
+];
+
+function NavLinks({ items, active }: { items: typeof navigation; active?: string }) {
+  return <>{items.map(({ label, href, icon: Icon }) => (
+    <Link key={label} to={href} className={`fp-demo-navlink ${active === label ? "is-active" : ""}`}>
+      <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
+    </Link>
+  ))}</>;
+}
+
+export default function StandalonePreview() {
+  const [query, setQuery] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const filteredShortcuts = useMemo(() => shortcuts.filter((item) =>
+    `${item.label} ${item.detail}`.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr"))
+  ), [query]);
+
+  return (
+    <div className="fp-demo">
+      <aside className="fp-demo-sidebar">
+        <Link to="/nouvel-espace-preview" className="fp-demo-brand" aria-label="FO COM - accueil">
+          <span className="fp-demo-brand-mark">FO</span><span><strong>FO COM</strong><small>UES ILIAD</small></span>
+        </Link>
+        <div className="fp-demo-side-label">ESPACE SYNDICAL</div>
+        <nav aria-label="Navigation principale"><NavLinks items={navigation} active="Accueil" /></nav>
+        <div className="fp-demo-side-label fp-demo-member-label">MON ESPACE</div>
+        <nav aria-label="Espace adhérent"><NavLinks items={memberNavigation} /></nav>
+        <div className="fp-demo-sidebar-bottom">
+          <div className="fp-demo-help"><CircleHelp size={18}/><span><strong>Besoin d'aide ?</strong><small>Les élus FO COM vous accompagnent.</small></span></div>
+          <Link to="/contact" className="fp-demo-contact">Contacter FO COM <ArrowRight size={15}/></Link>
+        </div>
+      </aside>
+
+      <div className="fp-demo-main">
+        <header className="fp-demo-topbar">
+          <button className="fp-demo-mobile-toggle" onClick={() => setMobileOpen(!mobileOpen)} aria-label={mobileOpen ? "Fermer le menu" : "Ouvrir le menu"}>
+            {mobileOpen ? <X size={20}/> : <Menu size={20}/>}
+          </button>
+          <div className="fp-demo-breadcrumb">FO COM <ChevronRight size={14}/> <strong>Accueil</strong></div>
+          <label className="fp-demo-search"><Search size={16}/><input aria-label="Rechercher un accès rapide" placeholder="Rechercher un accès rapide…" value={query} onChange={(e) => setQuery(e.target.value)}/><kbd>⌘ K</kbd></label>
+          <Link to="/profil" className="fp-demo-avatar" aria-label="Espace adhérent">A</Link>
+        </header>
+        {mobileOpen && <div className="fp-demo-mobile-panel"><NavLinks items={navigation} active="Accueil"/><NavLinks items={memberNavigation}/></div>}
+
+        <main className="fp-demo-content">
+          <div className="fp-demo-demo-banner"><span/> PRÉVISUALISATION — CONTENUS DE DÉMONSTRATION UNIQUEMENT <span className="fp-demo-demo-badge">AUCUNE CONNEXION AUX DONNÉES</span></div>
+          <section className="fp-demo-welcome">
+            <div><p className="fp-demo-eyebrow">FO COM UES ILIAD · À VOS CÔTÉS</p><h1>Bonjour,<br/><em>bienvenue dans votre espace.</em></h1><p>Vos informations, vos droits et les services FO COM réunis dans un espace plus simple.</p></div>
+            <div className="fp-demo-welcome-art" aria-hidden="true"><div className="fp-demo-art-ring"/><div className="fp-demo-art-core"><UsersRound size={48}/></div><span className="fp-demo-art-dot dot-one"/><span className="fp-demo-art-dot dot-two"/></div>
+          </section>
+
+          <section className="fp-demo-stat-grid" aria-label="Services FO COM">
+            <article className="fp-demo-stat"><span className="fp-demo-stat-icon red"><ShieldCheck size={19}/></span><div><strong>Vos droits</strong><small>Des réponses fiables</small></div><ChevronRight size={17}/></article>
+            <article className="fp-demo-stat"><span className="fp-demo-stat-icon teal"><MessageCircle size={19}/></span><div><strong>Un accompagnement</strong><small>À chaque étape</small></div><ChevronRight size={17}/></article>
+            <article className="fp-demo-stat"><span className="fp-demo-stat-icon blue"><FileText size={19}/></span><div><strong>Vos ressources</strong><small>Documents et accords</small></div><ChevronRight size={17}/></article>
+          </section>
+
+          <section className="fp-demo-section">
+            <div className="fp-demo-section-heading"><div><p className="fp-demo-eyebrow">ACCÈS DIRECTS</p><h2>Comment pouvons-nous vous aider ?</h2></div><span>Services FO COM</span></div>
+            <div className="fp-demo-shortcuts">
+              {filteredShortcuts.map(({label,detail,href,icon:Icon,tone}) => <Link key={label} to={href} className="fp-demo-shortcut"><span className={`fp-demo-shortcut-icon ${tone}`}><Icon size={20}/></span><span><strong>{label}</strong><small>{detail}</small></span><ArrowRight size={17}/></Link>)}
+              {filteredShortcuts.length === 0 && <p className="fp-demo-empty">Aucun accès rapide ne correspond à « {query} ».</p>}
+            </div>
+          </section>
+
+          <section className="fp-demo-lower-grid">
+            <div className="fp-demo-news-card">
+              <div className="fp-demo-section-heading"><div><p className="fp-demo-eyebrow">À LA UNE</p><h2>Les dernières actualités</h2></div><Link to="/actualites">Tout voir <ArrowRight size={14}/></Link></div>
+              {news.map((item) => <Link key={item.title} to={item.href} className="fp-demo-news"><span className="fp-demo-news-mark"><Newspaper size={18}/></span><span><small>{item.category}</small><strong>{item.title}</strong><time>{item.date}</time></span><ChevronRight size={16}/></Link>)}
+            </div>
+            <aside className="fp-demo-solidarity"><span className="fp-demo-solidarity-icon"><Handshake size={23}/></span><p className="fp-demo-eyebrow">COLLECTIF · PROXIMITÉ · ACTION</p><h2>Ensemble, faisons avancer vos droits.</h2><p>Écouter, informer et défendre chaque salarié : c'est l'engagement de FO COM au quotidien.</p><Link to="/le-syndicat">Découvrir FO COM <ArrowRight size={15}/></Link></aside>
+          </section>
+          <footer className="fp-demo-footer"><span>© 2026 FO COM UES ILIAD</span><span>Maquette indépendante · Données fictives</span><Link to="/mentions-legales">Mentions légales</Link></footer>
+        </main>
+      </div>
+      <nav className="fp-demo-mobile-nav" aria-label="Navigation mobile"><Link to="/nouvel-espace-preview"><Home size={18}/><span>Accueil</span></Link><Link to="/actualites"><Newspaper size={18}/><span>Actus</span></Link><Link to="/mes-reclamations"><MessageCircle size={18}/><span>Demandes</span></Link><Link to="/profil"><UsersRound size={18}/><span>Mon espace</span></Link></nav>
+    </div>
+  );
+}
