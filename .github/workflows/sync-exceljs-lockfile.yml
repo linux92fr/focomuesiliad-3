@@ -1,9 +1,9 @@
-name: Test scoped glob override for ExcelJS
+name: Synchronize ExcelJS package lock
 
 on:
   push:
     branches:
-      - test/exceljs-glob-security
+      - fix/exceljs-lockfile-sync
   workflow_dispatch:
 
 permissions:
@@ -11,13 +11,13 @@ permissions:
 
 jobs:
   lockfile:
-    if: github.ref == 'refs/heads/test/exceljs-glob-security'
+    if: github.ref == 'refs/heads/fix/exceljs-lockfile-sync'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: test/exceljs-glob-security
+          ref: fix/exceljs-lockfile-sync
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -30,8 +30,8 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json
-            git commit -m "test(deps): evaluate scoped glob override for ExcelJS"
-            git push origin HEAD:test/exceljs-glob-security
+            git commit -m "fix(deps): synchronize ExcelJS package lock"
+            git push origin HEAD:fix/exceljs-lockfile-sync
           else
             echo "package-lock.json is already synchronized"
           fi
