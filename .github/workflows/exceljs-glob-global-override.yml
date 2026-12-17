@@ -6,7 +6,7 @@ on:
       - test/exceljs-glob-global-override
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -19,6 +19,15 @@ jobs:
           cache: npm
       - name: Regenerate lockfile
         run: npm install --package-lock-only --ignore-scripts
+      - name: Commit regenerated lockfile to this test branch
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "fix(deps): lock ExcelJS glob security override"
+            git push origin HEAD:test/exceljs-glob-global-override
+          fi
       - name: Install exact lockfile
         run: npm ci
       - name: Verify dependency APIs from ExcelJS
