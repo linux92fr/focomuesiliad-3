@@ -23,29 +23,40 @@ async function sha256(value: string) {
 
 function normalizeEmail(email: string) { return email.trim().toLowerCase(); }
 function getDomain(email: string) { return email.split("@").pop()?.toLowerCase() ?? ""; }
-function json(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }); }
-
-type AnswerPayload = {
-  question_id: string;
-  question_type: "single_choice" | "multiple_choice" | "text";
-  option_id?: string;
-  option_ids?: string[];
-  text_response?: string;
-};
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { survey_id, first_name, last_name, email, code, answers } = await req.json();
-    if (!survey_id || !first_name || !last_name || !email || !code) return json({ error: "Nom, prénom, email professionnel et code sont requis" }, 400);
-    if (!Array.isArray(answers) || answers.length === 0) return json({ error: "Aucune réponse à enregistrer" }, 400);
+    const payload = await req.json();
+    const { survey_id, first_name, last_name, email, code, answers } = payload ?? {};
 
+    if (typeof survey_id !== "string" || typeof first_name !== "string" ||
+        typeof last_name !== "string" || typeof email !== "string" ||
+        (typeof code !== "string" && typeof code !== "number")) {
+      return json({ error: "Nom, prénom, email professionnel et code sont requis" }, 400);
+    }
+    if (first_name.trim().length === 0 || first_name.length > 120 ||
+        last_name.trim().length === 0 || last_name.length > 120) {
+      return json({ error: "Nom ou prénom invalide" }, 400);
+    }
     const normalizedEmail = normalizeEmail(email);
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return json({ error: "Adresse email invalide" }, 400);
+    }
+    const normalizedCode = String(code).trim();
+    if (!/^\d{6}$/.test(normalizedCode)) return json({ error: "Code invalide" }, 400);
+    if (!Array.isArray(answers) || answers.length === 0 || answers.length > 100) {
+      return json({ error: "Nombre de réponses invalide" }, 400);
+    }
+
     const { data: survey, error: surveyError } = await supabase
       .from("surveys")
-      .select("id, is_active, starts_at, ends_at, allow_multiple_votes, participation_mode, allowed_email_domain")
+      .select("id, is_active, starts_at, ends_at, participation_mode, allowed_email_domain")
       .eq("id", survey_id)
       .maybeSingle();
 
@@ -59,68 +70,34 @@ serve(async (req) => {
     if (survey.ends_at && new Date(survey.ends_at) < now) return json({ error: "Ce sondage est clôturé" }, 400);
 
     const allowedDomain = (survey.allowed_email_domain || DEFAULT_DOMAIN).replace(/^@/, "").toLowerCase();
-    if (getDomain(normalizedEmail) !== allowedDomain) return json({ error: `Adresse professionnelle @${allowedDomain} requise` }, 400);
+    if (getDomain(normalizedEmail) !== allowedDomain) {
+      return json({ error: `Adresse professionnelle @${allowedDomain} requise` }, 400);
+    }
 
     const emailHash = await sha256(`${normalizedEmail}:${HASH_SECRET}`);
-    const codeHash = await sha256(`${normalizedEmail}:${String(code).trim()}:${HASH_SECRET}`);
+    const codeHash = await sha256(`${normalizedEmail}:${normalizedCode}:${HASH_SECRET}`);
 
-    const { data: verification, error: verificationError } = await supabase
-      .from("survey_email_verifications")
-      .select("id, expires_at, used_at")
-      .eq("survey_id", survey_id)
-      .eq("email_hash", emailHash)
-      .eq("code_hash", codeHash)
-      .is("used_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const { data: participantId, error: voteError } = await supabase.rpc("submit_external_survey_vote", {
+      p_survey_id: survey_id,
+      p_email_hash: emailHash,
+      p_code_hash: codeHash,
+      p_first_name: first_name.trim(),
+      p_last_name: last_name.trim(),
+      p_answers: answers,
+    });
 
-    if (verificationError) throw verificationError;
-    if (!verification) return json({ error: "Code invalide ou déjà utilisé" }, 400);
-    if (new Date(verification.expires_at) < now) return json({ error: "Code expiré" }, 400);
-
-    if (!survey.allow_multiple_votes) {
-      const { count, error: participantCheckError } = await supabase
-        .from("survey_external_participants")
-        .select("id", { count: "exact", head: true })
-        .eq("survey_id", survey_id)
-        .eq("email_hash", emailHash);
-      if (participantCheckError) throw participantCheckError;
-      if ((count ?? 0) > 0) return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
+    if (voteError) {
+      const message = voteError.message ?? "";
+      if (voteError.code === "23505" || message.includes("participation a déjà été enregistrée")) {
+        return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
+      }
+      if (voteError.code === "22023" || voteError.code === "P0002") {
+        return json({ error: message || "Code invalide ou sondage indisponible" }, 400);
+      }
+      throw voteError;
     }
 
-    const { data: participant, error: participantError } = await supabase
-      .from("survey_external_participants")
-      .insert({ survey_id, first_name: String(first_name).trim(), last_name: String(last_name).trim(), email_hash: emailHash })
-      .select("id")
-      .single();
-    if (participantError) throw participantError;
-
-    const responseRows = [];
-    for (const answer of answers as AnswerPayload[]) {
-      if (!answer.question_id || !answer.question_type) continue;
-      if (answer.question_type === "text") {
-        if (!answer.text_response?.trim()) return json({ error: "Une réponse libre est vide" }, 400);
-        responseRows.push({ survey_id, question_id: answer.question_id, text_response: answer.text_response.trim(), external_participant_id: participant.id, user_id: null });
-      }
-      if (answer.question_type === "single_choice") {
-        if (!answer.option_id) return json({ error: "Une question à choix unique est sans réponse" }, 400);
-        responseRows.push({ survey_id, question_id: answer.question_id, option_id: answer.option_id, external_participant_id: participant.id, user_id: null });
-      }
-      if (answer.question_type === "multiple_choice") {
-        if (!answer.option_ids?.length) return json({ error: "Une question à choix multiples est sans réponse" }, 400);
-        for (const optionId of answer.option_ids) responseRows.push({ survey_id, question_id: answer.question_id, option_id: optionId, external_participant_id: participant.id, user_id: null });
-      }
-    }
-
-    if (responseRows.length === 0) return json({ error: "Aucune réponse valide" }, 400);
-    const { error: responsesError } = await supabase.from("survey_responses").insert(responseRows);
-    if (responsesError) throw responsesError;
-
-    const { error: markUsedError } = await supabase.from("survey_email_verifications").update({ used_at: new Date().toISOString() }).eq("id", verification.id);
-    if (markUsedError) throw markUsedError;
-
-    return json({ success: true, participant_id: participant.id });
+    return json({ success: true, participant_id: participantId });
   } catch (error) {
     console.error("submit-external-survey-vote error", error);
     return json({ error: error instanceof Error ? error.message : "Erreur serveur" }, 500);
