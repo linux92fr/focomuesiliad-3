@@ -1,0 +1,82 @@
+name: ExcelJS glob override compatibility
+
+on:
+  push:
+    branches:
+      - test/exceljs-glob-security
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install exact lockfile
+        run: npm ci
+      - name: Verify ExcelJS transitive dependency resolution
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { createRequire } from "node:module";
+          const require = createRequire(import.meta.url);
+          const exceljsPath = require.resolve("exceljs");
+          const exceljsRequire = createRequire(exceljsPath);
+          const unzipper = exceljsRequire("unzipper");
+          const glob = exceljsRequire("glob");
+          assert.equal(typeof unzipper.Parse, "function");
+          assert.equal(typeof glob.glob, "function");
+          console.log("ExcelJS unzipper and glob APIs resolve", {
+            unzipper: exceljsRequire("unzipper/package.json").version,
+            glob: exceljsRequire("glob/package.json").version
+          });
+          NODE
+      - name: Test XLSX read/write and streaming reader
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { mkdtemp, rm, writeFile } from "node:fs/promises";
+          import os from "node:os";
+          import path from "node:path";
+          import ExcelJS from "exceljs";
+          const source = new ExcelJS.Workbook();
+          source.addWorksheet("Validation").addRow(["clé", "valeur", 42]);
+          const buffer = await source.xlsx.writeBuffer();
+          const parsed = new ExcelJS.Workbook();
+          await parsed.xlsx.load(buffer);
+          assert.equal(parsed.getWorksheet("Validation").getCell("A1").value, "clé");
+          const dir = await mkdtemp(path.join(os.tmpdir(), "exceljs-glob-"));
+          try {
+            const file = path.join(dir, "test.xlsx");
+            await writeFile(file, Buffer.from(buffer));
+            const reader = new ExcelJS.stream.xlsx.WorkbookReader(file);
+            let found = false;
+            for await (const sheet of reader) for await (const row of sheet) {
+              if (row.getCell(1).value === "clé") found = true;
+            }
+            assert.equal(found, true);
+          } finally { await rm(dir, {recursive:true,force:true}); }
+          console.log("ExcelJS XLSX read/write + streaming passed");
+          NODE
+      - name: Audit dependencies
+        run: |
+          npm audit --json > npm-audit.json || true
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          const v = report.metadata?.vulnerabilities ?? {};
+          console.log("NPM_AUDIT_SUMMARY", JSON.stringify(v));
+          console.log("NPM_AUDIT_FINDINGS", Object.keys(report.vulnerabilities ?? {}));
+          if ((v.high ?? 0) > 0 || (v.critical ?? 0) > 0) process.exit(1);
+          NODE
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://qinekdmyycyujsrcsfbe.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-build-placeholder
