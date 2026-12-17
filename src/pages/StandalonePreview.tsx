@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, Bell, CalendarDays, ChevronRight, CircleHelp, FileText,
+  ArrowRight, CalendarDays, ChevronRight, CircleHelp, FileText,
   FolderOpen, Handshake, Home, Menu, MessageCircle, Newspaper, Search,
   ShieldCheck, UsersRound, X,
 } from "lucide-react";
