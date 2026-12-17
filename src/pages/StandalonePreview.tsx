@@ -58,8 +58,8 @@ export default function StandalonePreview() {
       const now = new Date().toISOString(); const today = now.slice(0, 10);
       const [n, e, p] = await Promise.all([
         supabase.from("articles").select("id,title,slug,category,published_at").eq("is_published", true).eq("status", "publie").or("published_at.is.null,published_at.lte." + now).order("published_at", { ascending: false }).limit(3),
-        (supabase as any).from("events").select("id,title,start_date,all_day,location,event_type").eq("is_public", true).gte("start_date", now).order("start_date").limit(3),
-        (supabase as any).from("permanences").select("id,titre,type,date_permanence,heure_debut,heure_fin,lieu,visio_lien").eq("published", true).neq("statut", "annulee").gte("date_permanence", today).order("date_permanence").limit(3),
+        supabase.from("events").select("id,title,start_date,all_day,location,event_type").eq("is_public", true).gte("start_date", now).order("start_date").limit(3),
+        supabase.from("permanences").select("id,titre,type,date_permanence,heure_debut,heure_fin,lieu,visio_lien").eq("published", true).neq("statut", "annulee").gte("date_permanence", today).order("date_permanence").limit(3),
       ]);
       if (!active) return;
       if (!n.error) setLiveNews((n.data ?? []) as PreviewNews[]);
