@@ -108,8 +108,8 @@
       "postcss-selector-parser": "6.1.6"
     },
     "exceljs": {
-      "unzipper": "0.12.5",
-      "glob": "14.0.8"
-    }
+      "unzipper": "0.12.5"
+    },
+    "glob": "14.0.8"
   }
 }
