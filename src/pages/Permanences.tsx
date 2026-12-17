@@ -12,7 +12,8 @@ type Slot = { id: string; titre: string; type: string; date_permanence: string; 
 const formatDate = (value: string) => new Date(value + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 export default function Permanences() {
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   const { data: slots = [], isLoading, isError } = useQuery({
     queryKey: ["public-permanences"],
     queryFn: async () => {
@@ -36,7 +37,7 @@ export default function Permanences() {
     event.preventDefault();
     if (!activeSlot) return;
     setBusy(true); setError("");
-    const { error: insertError } = await supabase.from("permanence_demandes").insert({
+    const { error: insertError } = await (supabase as any).from("permanence_demandes").insert({
       ...form, date_souhaitee: activeSlot.date_permanence, nom: form.nom.trim(),
       prenom: form.prenom.trim(), email: form.email.trim().toLowerCase(),
       sujet: form.sujet.trim(), message: form.message.trim() || null,
