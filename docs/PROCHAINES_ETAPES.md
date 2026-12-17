@@ -46,3 +46,12 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [ ] Contrôle fonctionnel navigateur (création/publication, sélection du créneau, soumission, suivi admin).
 - Limite connue : permanence_demandes ne stocke que la date souhaitée, pas l’ID ni l’heure du créneau ; deux créneaux le même jour ne sont pas distinguables dans le suivi admin sans évolution du schéma Supabase (hors périmètre et non autorisée).
 - Aucun merge, déploiement ou changement Supabase autorisé à ce stade.
+
+
+## Correctif du formulaire public des permanences — branche dédiée
+- [x] Masquer les champs du formulaire pendant le chargement, en cas d'erreur de chargement et lorsqu'aucun créneau publié n'est disponible.
+- [x] Afficher un état explicite et conserver le contact téléphonique dans ces trois situations.
+- [x] Conserver le formulaire existant lorsque des créneaux sont disponibles, ainsi que les blocs confidentialité et calendrier de l'Avent.
+- [ ] Vérifier la CI et le build sur la PR.
+- [ ] Contrôler le rendu et le comportement de la page sur la prévisualisation ; le problème de défilement signalé par l'utilisateur reste à investiguer séparément.
+- Aucun changement Supabase ni déploiement ; ne pas fusionner sans confirmation explicite.

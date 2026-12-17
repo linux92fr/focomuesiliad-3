@@ -46,3 +46,11 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Revue complémentaire : correction du typage TypeScript de la table `permanence_demandes` (non déclarée dans les types générés, cast limité à cette insertion) et calcul des dates minimales en date locale plutôt qu'en UTC.
 - Limite fonctionnelle confirmée : le schéma actuel de `permanence_demandes` ne contient ni `permanence_id` ni heure ; seule `date_souhaitee` est persistée. Si plusieurs créneaux existent le même jour, l'écran de suivi ne permet donc pas d'identifier le créneau exact. Aucun changement de schéma n'est inclus.
 - CI GitHub sur le commit initial de la PR : les 4 workflows remontés (Frontend CI, CodeQL, ExcelJS dependency security, Deno) sont terminés avec succès. Après les corrections complémentaires, la CI doit être relancée/vérifiée sur le nouveau HEAD.
+
+
+## 17 décembre 2026 — Masquage du formulaire sans créneau publié
+- Correctif sur la branche `fix/hide-permanence-form-without-slots`, à partir de `main` après intégration de la refonte des permanences.
+- `src/pages/Permanences.tsx` : le formulaire n'est rendu que lorsque le chargement est terminé, sans erreur et qu'au moins un créneau publié est disponible.
+- Pendant le chargement, un état de chargement est affiché ; en cas d'erreur, le formulaire reste indisponible avec le numéro de téléphone ; sans créneau, seuls le message d'indisponibilité et le téléphone sont affichés.
+- Le formulaire et la confirmation de demande restent inchangés lorsqu'un créneau est disponible. Le bloc confidentialité et le calendrier de l'Avent sont conservés.
+- Aucun changement Supabase, aucune écriture de données, aucun déploiement. Contrôles build/CI et vérification navigateur à confirmer sur la PR.
