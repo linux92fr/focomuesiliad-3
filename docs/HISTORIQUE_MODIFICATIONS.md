@@ -22,3 +22,12 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Fichiers : `src/pages/StandalonePreview.tsx`, `src/pages/standalone-preview.css`, documentation de continuité.
 - Aucun changement Supabase, aucune écriture de données, aucun déploiement.
 - Tests automatisés : à exécuter par la CI de la PR ; vérification visuelle complémentaire à faire après publication de la branche sur la prévisualisation.
+
+
+## 17 décembre 2026 — Normalisation des libellés d'événements publics
+- Branche : `fix/preview-event-type-labels`, basée sur le commit fusionné de la PR #32 (`ec7df2907541bf94957e3b4e368f8e217acdee38`).
+- Constat : un événement réel affichait encore « A définir » et le type `event_type` n'était pas toujours exactement égal à `cse` ou `cssct`.
+- Correctif : normaliser les accents et la casse, reconnaître CSE/CSSCT à partir du type et du titre, et remplacer les lieux génériques « à définir » par un libellé de réunion lisible.
+- Fichier applicatif : `src/pages/StandalonePreview.tsx`.
+- Vérifications : revue statique effectuée ; CI et contrôle visuel après PR à confirmer.
+- Aucun accès en écriture à Supabase, aucune modification de données, de droits, de déploiement ou de configuration d'hébergement.
