@@ -46,17 +46,14 @@ type PreviewPermanence = { id: string; titre: string; type: string; date_permane
 const formatDate = (value: string, options?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fr-FR", options ?? { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
 const getEventDetails = (event: PreviewEvent) => {
   const location = event.location?.trim();
-  const normalizedLocation = location?.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("fr");
-  const hasUsefulLocation = Boolean(location) && !/^(?:a\\s*definir|non defini|lieu a definir)$/i.test(normalizedLocation ?? "");
-  const normalizedType = `${event.event_type ?? ""} ${event.title ?? ""}`
-    .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
-    .toLocaleLowerCase("fr");
+  const normalizedLocation = location?.toLocaleLowerCase("fr");
+  const hasUsefulLocation = Boolean(location) && !/^(?:a *definir|à *définir|non défini|lieu à définir)$/i.test(normalizedLocation ?? "");
+  const normalizedType = `${event.event_type ?? ""} ${event.title ?? ""}`.toLocaleLowerCase("fr");
   const eventTypeLabel = normalizedType.includes("cssct")
     ? "Réunion CSSCT"
     : normalizedType.includes("cse")
       ? "Réunion CSE"
-      : normalizedType.includes("reunion")
+      : normalizedType.includes("réunion") || normalizedType.includes("reunion")
         ? "Réunion"
         : "Événement public";
   return [
