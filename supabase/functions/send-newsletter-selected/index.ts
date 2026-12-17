@@ -120,15 +120,23 @@ Deno.serve(async (req) => {
   const { id: userId } = await userRes.json();
 
   const roleRes = await fetch(
-    `${supabaseUrl}/rest/v1/user_roles?user_id=eq.${userId}&role=in.(admin,secretaire,representant,redacteur)&select=role&limit=1`,
+    `${supabaseUrl}/rest/v1/user_roles?user_id=eq.${userId}&role=in.(admin,secretaire,representant,redacteur)&select=role`,
     { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } },
   );
+  if (!roleRes.ok) {
+    console.error("Newsletter role lookup failed", roleRes.status, await roleRes.text());
+    return json({ error: "Vérification des droits indisponible" }, 503);
+  }
   const roles = await roleRes.json();
   if (!Array.isArray(roles) || roles.length === 0) return json({ error: "Accès refusé" }, 403);
 
   const payload = await req.json();
   const newsletterId = payload?.newsletterId;
   const sendAll = payload?.sendAll === true;
+  const isAdmin = roles.some((entry: { role?: string }) => entry?.role === "admin");
+  if (sendAll && !isAdmin) {
+    return json({ error: "Seuls les administrateurs peuvent envoyer une newsletter à tous les abonnés." }, 403);
+  }
   const recipientEmails: string[] = Array.isArray(payload?.recipientEmails)
     ? Array.from(new Set(payload.recipientEmails
         .filter((email: unknown) => typeof email === "string" && email.includes("@"))
