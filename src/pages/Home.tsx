@@ -55,6 +55,17 @@ type LatestArticle = {
   created_at: string | null;
 };
 
+type UpcomingEvent = {
+  id: string;
+  title: string;
+  description: string | null;
+  location: string | null;
+  start_date: string;
+  end_date: string | null;
+  all_day: boolean;
+  event_type: string | null;
+};
+
 const categoryLabels: Record<string, string> = {
   actualite: "Actualité",
   communique: "Communiqué",
@@ -67,6 +78,14 @@ const formatDate = (dateString: string | null) => {
   if (!dateString) return "";
   return new Date(dateString).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 };
+const formatEventDate = (dateString: string) =>
+  new Date(dateString).toLocaleString("fr-FR", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 const ProgressBar = ({ label, value }: { label: string; value: number }) => (
   <div className="space-y-1.5">
@@ -85,6 +104,10 @@ export default function Home() {
   const [heroTitle, setHeroTitle] = useState(DEFAULT_HERO_TITLE);
   const [heroSubtitle, setHeroSubtitle] = useState(DEFAULT_HERO_SUBTITLE);
   const [latestArticles, setLatestArticles] = useState<LatestArticle[]>([]);
+  const [articlesLoading, setArticlesLoading] = useState(true);
+  const [upcomingEvents, setUpcomingEvents] = useState<UpcomingEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState(false);
   const [nlEmail, setNlEmail] = useState("");
   const [nlStatus, setNlStatus] = useState<"idle" | "loading" | "success" | "error" | "duplicate">("idle");
   const [campaignEnabled, setCampaignEnabled] = useState(false);
@@ -120,6 +143,25 @@ export default function Home() {
       .limit(3)
       .then(({ data, error }) => {
         if (!error && data) setLatestArticles(data as LatestArticle[]);
+        setArticlesLoading(false);
+      });
+
+    const today = new Date();
+    const todayLocal = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    supabase
+      .from("events")
+      .select("id,title,description,location,start_date,end_date,all_day,event_type")
+      .eq("is_public", true)
+      .gte("start_date", todayLocal)
+      .order("start_date", { ascending: true })
+      .limit(3)
+      .then(({ data, error }) => {
+        if (error) {
+          setEventsError(true);
+        } else if (data) {
+          setUpcomingEvents(data as UpcomingEvent[]);
+        }
+        setEventsLoading(false);
       });
   }, []);
 
@@ -187,21 +229,13 @@ export default function Home() {
     { icon: Users, title: "Le syndicat", desc: "Représentants, histoire, présence terrain et contacts FO COM.", href: "/le-syndicat", label: "FO COM" },
   ];
 
-  const fallbackArticles = [
-    { title: "NAO 2026 UES ILIAD : propositions insuffisantes face aux attentes des salariés", category: "Négociations", href: "/nao2026", date: "" },
-    { title: "Élections CSE 2026 : FO COM 1ère force syndicale", category: "CSE", href: "/elections", date: "" },
-    { title: "Bilan CSE 2022–2026 : un mandat d’actions concrètes", category: "Bilan", href: "/bilan-mandat", date: "" },
-  ];
-
-  const articlesToDisplay = latestArticles.length > 0
-    ? latestArticles.map((article) => ({
-        title: article.title || "Actualité FO COM",
-        category: article.category ? categoryLabels[article.category] || article.category : "Actualité",
-        href: article.slug ? `/actualites/${article.slug}` : "/actualites",
-        date: formatDate(article.published_at || article.created_at),
-        excerpt: article.excerpt || (article.content ? stripHtml(article.content).slice(0, 120) : ""),
-      }))
-    : fallbackArticles;
+  const articlesToDisplay = latestArticles.map((article) => ({
+    title: article.title || "Actualité FO COM",
+    category: article.category ? categoryLabels[article.category] || article.category : "Actualité",
+    href: article.slug ? `/actualites/${article.slug}` : "/actualites",
+    date: formatDate(article.published_at || article.created_at),
+    excerpt: article.excerpt || (article.content ? stripHtml(article.content).slice(0, 120) : ""),
+  }));
 
   return (
     <main className="focom-home mx-auto min-h-screen w-full max-w-[1600px] overflow-x-hidden bg-[#f8fafc] p-4 sm:p-6 lg:p-10">
@@ -321,14 +355,44 @@ export default function Home() {
           <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-900/[0.03] sm:p-6">
             <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-xl font-extrabold text-slate-900">Actualités récentes</h2><p className="text-sm text-slate-500">Les dernières publications FO COM.</p></div><Link to="/actualites" className="inline-flex items-center gap-1 text-sm font-semibold text-red-600 hover:text-red-700">Voir toutes les actualités <ChevronRight className="h-4 w-4" /></Link></div>
             <div className="space-y-3">
-              {articlesToDisplay.map((article) => (
-                <Link key={article.title} to={article.href} className="flex items-center gap-4 rounded-xl border border-slate-100 p-3 transition-colors hover:bg-slate-50">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><FileText className="h-5 w-5" /></div>
-                  <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-bold text-slate-900">{article.title}</p>{"excerpt" in article && article.excerpt && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{article.excerpt}</p>}<p className="mt-1 text-xs font-medium text-teal-600">{article.category}{article.date ? ` · ${article.date}` : ""}</p></div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-                </Link>
-              ))}
+              {articlesLoading ? (
+                <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Chargement des actualités…</p>
+              ) : articlesToDisplay.length > 0 ? (
+                articlesToDisplay.map((article) => (
+                  <Link key={article.title} to={article.href} className="flex items-center gap-4 rounded-xl border border-slate-100 p-3 transition-colors hover:bg-slate-50">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><FileText className="h-5 w-5" /></div>
+                    <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-bold text-slate-900">{article.title}</p>{article.excerpt && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{article.excerpt}</p>}<p className="mt-1 text-xs font-medium text-teal-600">{article.category}{article.date ? ` · ${article.date}` : ""}</p></div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+                  </Link>
+                ))
+              ) : (
+                <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Aucune actualité publiée pour le moment.</p>
+              )}
             </div>
+          </section>
+
+          <section className="mb-6 rounded-2xl border border-teal-100/80 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div><h2 className="text-xl font-extrabold text-slate-900">Prochains événements</h2><p className="text-sm text-slate-500">Les prochains rendez-vous publics FO COM.</p></div>
+              <Link to="/agenda" className="inline-flex items-center gap-1 text-sm font-semibold text-teal-700 hover:text-teal-800">Voir l’agenda <ChevronRight className="h-4 w-4" /></Link>
+            </div>
+            {eventsLoading ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Chargement des événements…</p>
+            ) : eventsError ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Les événements ne sont pas disponibles pour le moment. Consultez l’agenda.</p>
+            ) : upcomingEvents.length > 0 ? (
+              <div className="grid gap-3 md:grid-cols-3">
+                {upcomingEvents.map((event) => (
+                  <Link key={event.id} to="/agenda" className="rounded-xl border border-slate-100 p-4 transition-colors hover:border-teal-200 hover:bg-teal-50/40">
+                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-teal-700"><Calendar className="h-4 w-4" />{event.all_day ? new Date(event.start_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : formatEventDate(event.start_date)}</div>
+                    <p className="font-bold text-slate-900">{event.title}</p>
+                    {event.location && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{event.location}</p>}
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Aucun événement public à venir pour le moment.</p>
+            )}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
