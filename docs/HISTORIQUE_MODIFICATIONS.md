@@ -62,3 +62,15 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Correctif proposé dans `src/components/PublicLayout.tsx` : placer l'`Outlet` classique dans un élément `main#main-scroll-area` avec `min-h-0 flex-1 overflow-y-auto overscroll-y-contain`. La variante `FocomWorkspacePreview` reste inchangée.
 - Aucun changement dans `Permanences.tsx`, aucune modification Supabase, aucune écriture de données et aucun déploiement.
 - Build, lint, CI et test navigateur sur desktop/mobile : à confirmer.
+
+
+## 18 décembre 2026 — Validation de la refonte des permanences et du défilement public
+- Vérification GitHub : branche `main` sur `ea0fb134c615c24cc9efa543d9db07ed5a676872`.
+- PR #34 fusionnée : refonte de l'administration des créneaux et du parcours public des permanences. Le formulaire continue d'enregistrer les demandes dans `permanence_demandes` ; aucune écriture dans `permanence_rdv`.
+- PR #35 fusionnée : formulaire masqué pendant le chargement, en cas d'erreur et lorsqu'aucun créneau publié n'est disponible ; message d'état et contact téléphonique conservés.
+- PR #36 fusionnée : `src/components/PublicLayout.tsx` enveloppe le contenu des routes publiques classiques dans `main#main-scroll-area` avec `min-h-0 flex-1 overflow-y-auto overscroll-y-contain`. La variante `FocomWorkspacePreview` reste inchangée.
+- Validation fonctionnelle : l'utilisateur a testé la page Permanences sur l'URL de production et confirmé que le défilement jusqu'au calendrier de l'Avent fonctionne.
+- Déploiement de `main` signalé comme effectué avant ce test utilisateur.
+- Aucun changement de schéma, RLS, droits ou données Supabase dans ces interventions.
+- Point de revue non appliqué : Gitar a signalé un risque potentiel d'ordre des états (`sent`, erreur de refetch) dans `Permanences.tsx`. À traiter uniquement sur demande, dans une nouvelle branche/PR.
+- Prochaine priorité proposée : état des lieux du shell public et préparation d'une tranche d'accueil dynamique en lecture seule (actualités publiées et événements).
