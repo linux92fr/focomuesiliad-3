@@ -79,3 +79,11 @@ L'audit repose sur les fichiers du dépôt. Il ne confirme pas l'état du PC, le
 - Les remarques Gitar 1, 2 et 5 sont traitées dans une branche dédiée : état d'erreur distinct pour les actualités, clé React stable `article.id`, `catch` et `finally` sur les requêtes articles et événements.
 - Les remarques 3 et 4 (événements déjà commencés/terminés et dates `all_day`) ne sont pas modifiées : les types Supabase générés du dépôt décrivent `events` avec `event_date` et `event_type`, alors que `Home.tsx` interroge `start_date`, `end_date`, `all_day` et `is_public`. Ce décalage ne permet pas de déduire de façon fiable les types SQL ni la sémantique temporelle. Vérifier les migrations et le schéma réel avant de changer le filtre ou le formatage.
 - Aucun accès en écriture à Supabase et aucune modification de schéma/données.
+
+
+## Vérification du contrat réel de `public.events` et correctif temporel — 18 décembre 2026
+- Lecture seule du schéma distant Supabase `qinekdmyycyujsrcsfbe` : `start_date` et `end_date` sont des `timestamp with time zone`, `all_day` et `is_public` des booléens ; les autres colonnes fonctionnelles attendues par l'accueil et l'agenda existent.
+- Le décalage précédemment signalé avec `event_date`/`event_type` provenait de la confusion avec une autre table ; il ne décrit pas `public.events`.
+- Branche `fix/event-date-range-and-timezone` : `Home.tsx` inclut les événements en cours, exclut les événements terminés et formate les événements toute la journée en heure de Paris ; `Agenda.tsx` charge les événements chevauchant le mois et les affiche pour chaque jour couvert, avec bornes calendaires Europe/Paris.
+- La convention retenue pour un événement sans `end_date` est celle d'un événement ponctuel à `start_date`. Pour `all_day`, les dates de début et de fin sont traitées comme des jours calendaires inclusifs.
+- Aucun accès aux lignes de données, aucune modification Supabase, aucune migration, aucune écriture et aucun déploiement. Build/CI et revue de la PR : à vérifier.
