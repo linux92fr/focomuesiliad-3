@@ -86,6 +86,40 @@ const parisDateKey = (date: Date) =>
     day: "2-digit",
   }).format(date);
 
+const parisStartOfDayIso = (date: Date) => {
+  const dateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => dateParts.find((item) => item.type === type)?.value || "";
+  const year = Number(part("year"));
+  const month = Number(part("month"));
+  const day = Number(part("day"));
+  const utcMidnight = Date.UTC(year, month - 1, day);
+  const parisParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(utcMidnight));
+  const value = (type: string) => Number(parisParts.find((item) => item.type === type)?.value || 0);
+  const parisWallTimeAsUtc = Date.UTC(
+    value("year"),
+    value("month") - 1,
+    value("day"),
+    value("hour"),
+    value("minute"),
+    value("second")
+  );
+  return new Date(utcMidnight - (parisWallTimeAsUtc - utcMidnight)).toISOString();
+};
+
 const formatParisDate = (date: Date, withTime = false) =>
   new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Europe/Paris",
@@ -180,7 +214,7 @@ export default function Home() {
 
     const now = new Date();
     const nowIso = now.toISOString();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const todayStart = parisStartOfDayIso(now);
     supabase
       .from("events")
       .select("id,title,description,location,start_date,end_date,all_day,event_type")
