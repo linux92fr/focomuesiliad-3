@@ -21,6 +21,17 @@
 - Aucun changement Supabase, aucune écriture de données, aucun déploiement.
 - CI/build et revue de la PR : à vérifier.
 
+## 18 décembre 2026 — Fusion de la dynamisation de l'accueil (PR #38)
+- PR #38 fusionnée le 18 décembre 2026 à 08:46:08 UTC.
+- Branche : `feat/home-live-news-events`.
+- Merge commit : `6e888f3933ba94de28ee5d06f1750af7f1059c5d`.
+- `src/pages/Home.tsx` : suppression des actualités statiques de repli ; affichage des seuls articles publiés ; ajout d'un aperçu des trois prochains événements publics, avec états chargement/erreur/vide.
+- Newsletter, campagnes, bandeaux, popups, liens et parcours existants conservés.
+- Aucun changement Supabase, aucune nouvelle écriture, aucun déploiement manuel.
+- Le bot Sevalla a confirmé la prévisualisation de branche déployée avant la fusion ; le déploiement de `main` après fusion reste à vérifier.
+- Les cinq suggestions Gitar sont non bloquantes et restent à évaluer dans une branche corrective séparée : erreur de chargement des articles, clé React des articles, filtre des événements déjà terminés, format de date des événements toute la journée, gestion des promesses rejetées.
+- La consultation des workflows du SHA de fusion n'a pas renvoyé de runs ; CI de fusion non confirmée par cette vérification.
+
 ## Format des prochaines entrées
 Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de migration/déploiement (uniquement si exécuté), éléments à vérifier et risques.
 
