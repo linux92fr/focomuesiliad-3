@@ -455,7 +455,7 @@ export default function Home() {
               <div className="grid gap-3 md:grid-cols-3">
                 {upcomingEvents.map((event) => (
                   <Link key={event.id} to="/agenda" className="rounded-xl border border-slate-100 p-4 transition-colors hover:border-teal-200 hover:bg-teal-50/40">
-                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-teal-700"><Calendar className="h-4 w-4" />{event.all_day ? new Date(event.start_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : formatEventDate(event)}</div>
+                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-teal-700"><Calendar className="h-4 w-4" />{formatEventDate(event)}</div>
                     <p className="font-bold text-slate-900">{event.title}</p>
                     {event.location && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{event.location}</p>}
                   </Link>
