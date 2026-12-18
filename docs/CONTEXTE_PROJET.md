@@ -65,7 +65,7 @@ La base est partagée avec l'application existante. Toute modification de schém
 - PR #34 à #38 sont fusionnées.
 - PR #38 : actualités réellement publiées et aperçu des trois prochains événements publics sur l'accueil, avec états de chargement/erreur/vide.
 - La prévisualisation de branche Sevalla/Kinsta a été signalée comme déployée par le bot Sevalla ; cela ne confirme pas à lui seul le déploiement de `main`.
-- Les suggestions Gitar de PR #38 restent à évaluer dans une PR corrective distincte : état d'erreur des actualités, clé React basée sur l'ID, filtrage temporel des événements (y compris les événements terminés le jour même), date des événements toute la journée, et nettoyage des états de chargement en cas de promesse rejetée.
+- Les suggestions Gitar de PR #38 : état d'erreur des actualités, clé React basée sur l'ID et nettoyage des états de chargement en cas de rejet sont traités dans la PR #40 (CI confirmée verte sur son HEAD consulté). Les points de filtrage temporel et de date des événements toute la journée restent différés, le contrat réel `events` n'étant pas établi.
 - Aucun changement Supabase n'a été effectué dans la PR #38.
 - Correctif ciblé en préparation sur `fix/home-query-error-handling` : erreurs de chargement des actualités distinguées d'une liste vide, clés React basées sur `article.id`, et finalisation des états de chargement même si les requêtes articles/événements rejettent. Les remarques temporelles sur les événements restent en attente de vérification du contrat réel.
 
