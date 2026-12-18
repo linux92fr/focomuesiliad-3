@@ -1,6 +1,6 @@
 # Contexte du projet — FOCOM UES ILIAD 3
 
-Dernière vérification GitHub : 17 décembre 2026.
+Dernière vérification GitHub : 18 décembre 2026.
 
 ## Identification
 - Dépôt : https://github.com/linux92fr/focomuesiliad-3
@@ -59,11 +59,19 @@ La base est partagée avec l'application existante. Toute modification de schém
 - docs/IDENTITE_VISUELLE.md : direction de marque.
 - AUDIT_EVOLUTION_SITE.md : audit de départ ; certaines parties sont anciennes ou contradictoires, lire avec les documents v3 et vérifier les faits.
 
-## État GitHub au 17 décembre 2026
-- Dernier commit consulté sur main : 0e70f9f469559380faff36c1bcb13ceb8f3a3bd4, « Synchroniser le lockfile après le correctif ExcelJS (#26) ».
-- PR #27 « Sécuriser la chaîne ExcelJS avec glob 14 » était ouverte.
-- PR #26 était fusionnée ; PR #25, #24, #23, #22, #21, #20, #19, #18 et #17 étaient fusionnées au moment de l'audit.
-Toujours recharger GitHub avant de travailler : état susceptible de changer.
+## État GitHub et produit au 18 décembre 2026
+- Branche par défaut : `main`.
+- Dernier commit vérifié sur `main` : `ea0fb134c615c24cc9efa543d9db07ed5a676872`, merge de la PR #36 (« Rétablir le défilement vertical des pages publiques »).
+- PR #34, #35 et #36 : fermées et fusionnées.
+- PR #34 : refonte du parcours des permanences, merge commit `dcf809019f07d138878aaa67730ac3b09a91329e`.
+- PR #35 : masquage du formulaire de permanence lorsqu'aucun créneau n'est disponible ou que le chargement échoue, merge commit `23da6e3237ea0b1249ce3becace54093e0691619`.
+- PR #36 : ajout d'une zone scrollable pour les routes publiques classiques dans `PublicLayout`, merge commit `ea0fb134c615c24cc9efa543d9db07ed5a676872`.
+- Aucune PR ouverte détectée lors de la vérification du 18 décembre.
+- Retour utilisateur : le défilement jusqu'au calendrier de l'Avent fonctionne sur la page Permanences de production. Validation fonctionnelle utilisateur acquise.
+- Déploiement de `main` signalé comme effectué le 18 décembre ; la page de production a ensuite été testée par l'utilisateur avec succès.
+- La proposition de revue Gitar sur la priorité de l'état `sent` et le traitement d'une erreur de refetch dans `Permanences.tsx` n'a pas été appliquée ; ne pas la traiter sans demande explicite.
+
+Recharger GitHub et vérifier les environnements avant toute nouvelle intervention : cet état est un instantané au 18 décembre 2026.
 
 ## Limites de l'audit
 L'audit repose sur les fichiers du dépôt. Il ne confirme pas l'état du PC, le schéma Supabase distant, les variables d'hébergement, la configuration réelle RLS, un déploiement v3, ni la validation utilisateur des parcours.
