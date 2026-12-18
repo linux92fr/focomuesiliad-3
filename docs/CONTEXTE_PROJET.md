@@ -59,7 +59,16 @@ La base est partagée avec l'application existante. Toute modification de schém
 - docs/IDENTITE_VISUELLE.md : direction de marque.
 - AUDIT_EVOLUTION_SITE.md : audit de départ ; certaines parties sont anciennes ou contradictoires, lire avec les documents v3 et vérifier les faits.
 
-## État GitHub et produit au 18 décembre 2026
+## ## État GitHub et produit au 18 décembre 2026
+- Branche par défaut : `main`.
+- Dernier commit vérifié sur `main` : `e50f0feb29ff9c4e66443c514d39637c9fc2a1ca`, mise à jour documentaire après PR #34 à #36.
+- PR #34, #35, #36 et #37 fusionnées.
+- PR #37 : mise à jour de la continuité après validation du défilement public.
+- Aucune PR ouverte détectée lors du contrôle du 18 décembre 2026.
+- La tranche accueil actualités/événements est en préparation sur `feat/home-live-news-events` ; voir `docs/PROCHAINES_ETAPES.md`.
+- Déploiement de `main` signalé comme effectué le 18 décembre ; la page Permanences a été testée avec succès par l'utilisateur.
+
+Recharger GitHub et vérifier les environnements avant toute nouvelle intervention : cet état est un instantané au 18 décembre 2026.
 - Branche par défaut : `main`.
 - Dernier commit vérifié sur `main` : `ea0fb134c615c24cc9efa543d9db07ed5a676872`, merge de la PR #36 (« Rétablir le défilement vertical des pages publiques »).
 - PR #34, #35 et #36 : fermées et fusionnées.
