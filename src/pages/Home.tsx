@@ -78,14 +78,40 @@ const formatDate = (dateString: string | null) => {
   if (!dateString) return "";
   return new Date(dateString).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 };
-const formatEventDate = (dateString: string) =>
-  new Date(dateString).toLocaleString("fr-FR", {
+const parisDateKey = (date: Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+
+const formatParisDate = (date: Date, withTime = false) =>
+  new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
     weekday: "short",
     day: "numeric",
     month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+    ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
+  }).format(date);
+
+const formatEventDate = (event: UpcomingEvent) => {
+  const start = new Date(event.start_date);
+  const end = event.end_date ? new Date(event.end_date) : null;
+
+  if (event.all_day) {
+    const startLabel = formatParisDate(start);
+    if (!end || parisDateKey(start) === parisDateKey(end)) return startLabel;
+    return `${startLabel} – ${formatParisDate(end)}`;
+  }
+
+  const startLabel = formatParisDate(start, true);
+  if (!end) return startLabel;
+  const endLabel = parisDateKey(start) === parisDateKey(end)
+    ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(end)
+    : formatParisDate(end, true);
+  return `${startLabel} – ${endLabel}`;
+};
 
 const ProgressBar = ({ label, value }: { label: string; value: number }) => (
   <div className="space-y-1.5">
@@ -152,13 +178,14 @@ export default function Home() {
       .catch(() => setArticlesError(true))
       .finally(() => setArticlesLoading(false));
 
-    const today = new Date();
-    const todayLocal = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
     supabase
       .from("events")
       .select("id,title,description,location,start_date,end_date,all_day,event_type")
       .eq("is_public", true)
-      .gte("start_date", todayLocal)
+      .or(`start_date.gte.${nowIso},end_date.gte.${nowIso},and(all_day.eq.true,end_date.gte.${todayStart}),and(all_day.eq.true,end_date.is.null,start_date.gte.${todayStart})`)
       .order("start_date", { ascending: true })
       .limit(3)
       .then(({ data, error }) => {
@@ -394,7 +421,7 @@ export default function Home() {
               <div className="grid gap-3 md:grid-cols-3">
                 {upcomingEvents.map((event) => (
                   <Link key={event.id} to="/agenda" className="rounded-xl border border-slate-100 p-4 transition-colors hover:border-teal-200 hover:bg-teal-50/40">
-                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-teal-700"><Calendar className="h-4 w-4" />{event.all_day ? new Date(event.start_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : formatEventDate(event.start_date)}</div>
+                    <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-teal-700"><Calendar className="h-4 w-4" />{event.all_day ? new Date(event.start_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : formatEventDate(event)}</div>
                     <p className="font-bold text-slate-900">{event.title}</p>
                     {event.location && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{event.location}</p>}
                   </Link>
