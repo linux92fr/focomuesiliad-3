@@ -94,3 +94,10 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Aucun changement de schéma, RLS, droits ou données Supabase dans ces interventions.
 - Point de revue non appliqué : Gitar a signalé un risque potentiel d'ordre des états (`sent`, erreur de refetch) dans `Permanences.tsx`. À traiter uniquement sur demande, dans une nouvelle branche/PR.
 - Prochaine priorité proposée : état des lieux du shell public et préparation d'une tranche d'accueil dynamique en lecture seule (actualités publiées et événements).
+
+## 18 décembre 2026 — Correctif ciblé de l'accueil (PR à préparer)
+- Branche dédiée : `fix/home-query-error-handling`, créée depuis `main` après vérification que la PR #39 est fusionnée et qu'aucune PR ouverte n'était remontée.
+- `src/pages/Home.tsx` : ajout d'un état d'erreur explicite pour les actualités ; clé React des actualités basée sur `article.id` ; gestion des rejets réseau et finalisation systématique du chargement pour les requêtes articles et événements.
+- Les remarques temporelles sur les événements ne sont pas modifiées : les types générés `events` ne correspondent pas aux champs interrogés par l'accueil (`event_date`/`event_type` dans les types, contre `start_date`/`end_date`/`all_day`/`is_public` dans la requête). Le contrat réel doit être vérifié avant tout ajustement.
+- Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement.
+- Commit applicatif : `8d21be7113c4eb959318cd9eadefe79166f5d8cc`. Build, lint et CI : à vérifier.
