@@ -1,7 +1,7 @@
 import { useState } from "react";
 import IndiceAvent from "@/components/IndiceAvent";
 import { useQuery } from "@tanstack/react-query";
-import { format, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, getDay, isSameMonth, startOfDay, endOfDay } from "date-fns";
+import { format, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, addDays, addMonths, subMonths, getDay, isSameMonth } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,48 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { ShareWhatsAppButton } from "@/components/ShareWhatsAppButton";
 import { buildEventShareText } from "@/lib/whatsapp";
+
+const parisDateKey = (date: Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+
+const parisStartOfDay = (date: Date) => {
+  const dateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => dateParts.find((item) => item.type === type)?.value || "";
+  const year = Number(part("year"));
+  const month = Number(part("month"));
+  const day = Number(part("day"));
+  const utcMidnight = Date.UTC(year, month - 1, day);
+  const parisParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(utcMidnight));
+  const value = (type: string) => Number(parisParts.find((item) => item.type === type)?.value || 0);
+  const parisWallTimeAsUtc = Date.UTC(
+    value("year"),
+    value("month") - 1,
+    value("day"),
+    value("hour"),
+    value("minute"),
+    value("second")
+  );
+  return new Date(utcMidnight - (parisWallTimeAsUtc - utcMidnight));
+};
 
 interface Event {
   id: string;
@@ -43,12 +85,13 @@ const Agenda = () => {
     queryFn: async () => {
       const start = startOfMonth(currentMonth);
       const nextMonthStart = startOfMonth(addMonths(currentMonth, 1));
-      const startIso = start.toISOString();
+      const startIso = parisStartOfDay(start).toISOString();
+      const nextMonthStartIso = parisStartOfDay(nextMonthStart).toISOString();
 
       const { data, error } = await supabase
         .from("events")
         .select("*")
-        .lt("start_date", nextMonthStart.toISOString())
+        .lt("start_date", nextMonthStartIso)
         .or(`start_date.gte.${startIso},end_date.gte.${startIso}`)
         .eq("is_public", true)
         .order("start_date", { ascending: true });
@@ -67,13 +110,19 @@ const Agenda = () => {
   const paddingDays = startDayOfWeek === 0 ? 6 : startDayOfWeek - 1;
 
   const getEventsForDate = (date: Date) => {
-    const dayStart = startOfDay(date);
-    const dayEnd = endOfDay(date);
+    const dayStart = parisStartOfDay(date);
+    const nextDayStart = parisStartOfDay(addDays(date, 1));
+    const dayKey = parisDateKey(date);
 
     return events.filter((event) => {
       const eventStart = new Date(event.start_date);
       const eventEnd = event.end_date ? new Date(event.end_date) : eventStart;
-      return eventStart <= dayEnd && eventEnd >= dayStart;
+
+      if (event.all_day) {
+        return parisDateKey(eventStart) <= dayKey && parisDateKey(eventEnd) >= dayKey;
+      }
+
+      return eventStart < nextDayStart && eventEnd >= dayStart;
     });
   };
 
