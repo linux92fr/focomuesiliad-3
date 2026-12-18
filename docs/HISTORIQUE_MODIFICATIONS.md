@@ -101,3 +101,10 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Les remarques temporelles sur les événements ne sont pas modifiées : les types générés `events` ne correspondent pas aux champs interrogés par l'accueil (`event_date`/`event_type` dans les types, contre `start_date`/`end_date`/`all_day`/`is_public` dans la requête). Le contrat réel doit être vérifié avant tout ajustement.
 - Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement.
 - Commit applicatif : `8d21be7113c4eb959318cd9eadefe79166f5d8cc`. Build, lint et CI : à vérifier.
+
+
+## 18 décembre 2026 — CI de la PR #40 vérifiée
+- HEAD vérifié : `055d0f5de7771822917c28110a43d63a2c125a4e`.
+- Workflows `Frontend CI`, `CodeQL Security Analysis`, `Deno` et `ExcelJS dependency security` : tous terminés avec succès.
+- Aucun avis ni fil de revue GitHub remonté à la consultation ; contrôle runtime de la prévisualisation encore à faire.
+- PR #40 reste ouverte, non fusionnée ; aucun déploiement ni changement Supabase.
