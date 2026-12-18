@@ -1,24 +1,30 @@
 # Prochaines étapes — FOCOM UES ILIAD 3
 
-Dernière vérification : 17 décembre 2026.
+Dernière vérification : 18 décembre 2026.
 
-## État de cette opération
-- Branche créée : docs/continuite-projet.
-- Documentation initiale préparée dans cette branche.
-- Aucune modification du code applicatif.
-- Aucun déploiement v3 confirmé ; README indique qu'aucun déploiement n'est configuré.
-- Aucun accès en écriture à Supabase effectué.
+## État au 18 décembre 2026
+- Les PR #34, #35 et #36 sont fusionnées dans `main`.
+- Dernier commit `main` vérifié : `ea0fb134c615c24cc9efa543d9db07ed5a676872`.
+- Les trois PR concernent la refonte des permanences, le masquage du formulaire sans créneau exploitable et le rétablissement du défilement vertical des pages publiques.
+- Le défilement jusqu'au calendrier de l'Avent sur la page Permanences de production a été testé et confirmé fonctionnel par l'utilisateur le 18 décembre.
+- Aucun changement Supabase n'a été effectué dans ces trois PR.
+- Aucune PR ouverte n'a été détectée au dernier contrôle.
+- La mise à jour documentaire actuelle est isolée sur `docs/update-continuity-after-pr-34-36`. Aucun changement applicatif.
 
-## Priorités
-1. Récupérer la dernière tâche du chat précédent : le dépôt ne contient pas tout l'historique ChatGPT. Ajouter la dernière demande utilisateur, les décisions récentes, les tests et le résultat attendu.
-2. Confirmer l'état du dépôt local : branche, commits non poussés, modifications non commitées, gestionnaire de paquets et lockfile.
-3. Vérifier la PR #27 « Sécuriser la chaîne ExcelJS avec glob 14 » : objectif, changements, tests et compatibilité avant fusion.
-4. Clarifier le périmètre v3 du lancement : pages, rôles et parcours requis.
-5. Comparer Supabase distant à l'audit statique : schéma, RLS, Storage, RPC, Edge Functions et historique de migration ; ne pas effectuer de mutation.
-6. Définir la préproduction : hébergement, domaine, variables, build, sortie et accès de test.
-7. Valider le shell v3 : aperçu /nouvel-espace-preview, navigation desktop/mobile, identité visuelle et accessibilité.
-8. Construire une première tranche verticale : accueil dynamique en lecture seule, avec articles et événements existants et RLS vérifiée.
-9. Planifier les modules : actualités, documents, authentification/profil, réclamations, permanences, agenda/sondages, administration, newsletter.
+## Priorités suivantes
+1. Faire un état des lieux du shell public actuel et du parcours d'accueil : distinguer clairement les contenus réellement connectés, les contenus de démonstration et les zones encore statiques.
+2. Préparer une tranche verticale en lecture seule pour l'accueil dynamique (actualités publiées et événements), après vérification des requêtes existantes, du schéma documenté et des règles RLS. Aucun changement de données ou de schéma.
+3. Vérifier la navigation publique desktop/mobile, les états chargement/erreur/vide/succès et l'accessibilité des pages prioritaires.
+4. Cartographier précisément les parcours et rôles qui restent nécessaires au lancement, en s'appuyant sur l'inventaire fonctionnel existant.
+5. Pour chaque évolution applicative, créer une branche dédiée, faire revue statique et CI, vérifier l'aperçu ; fusion uniquement après confirmation explicite.
+6. Maintenir à part l'audit de sécurité Supabase partagé et la préparation d'une préproduction : pas de migration, activation d'écriture ou déploiement sans autorisation explicite.
+
+## Points de vigilance conservés
+- Le schéma actuel de `permanence_demandes` ne stocke que `date_souhaitee`, pas l'ID ni l'heure du créneau ; plusieurs créneaux le même jour ne sont pas distinguables dans le suivi admin sans évolution du schéma, hors périmètre actuel.
+- La suggestion Gitar concernant la priorité de l'état `sent` et les erreurs de refetch dans `Permanences.tsx` n'a pas été appliquée ; ne pas la rouvrir sans demande.
+- Le libellé « A définir » n'est pas un problème signalé par l'utilisateur ; ne pas le réintroduire comme anomalie.
+- Supabase `qinekdmyycyujsrcsfbe` reste partagé avec le site source : toute opération distante est à considérer comme à risque.
+- Les documents fonctionnels existants doivent être complétés, pas recréés.
 
 ## Documents existants à compléter, pas à refaire
 INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AUDIT_DONNEES_SUPABASE.md, IDENTITE_VISUELLE.md.
