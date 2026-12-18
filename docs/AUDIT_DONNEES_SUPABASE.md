@@ -58,3 +58,21 @@ Les noms ci-dessus sont ceux trouvés dans le code ou les migrations ; certains 
 - Garder les vues/publications lisibles sans session ; exiger une session pour les ressources personnelles et filtrer aussi côté serveur/RLS.
 - Afficher uniquement des indicateurs issus d’une requête identifiée, avec date de fraîcheur et état d’erreur/absence de données.
 - Préserver les identifiants et contrats partagés jusqu’à décision explicite de migration ; documenter les changements de schéma avant de les déployer.
+
+
+## Complément — vérification distante de `public.events` (18 décembre 2026)
+
+Une lecture seule de la définition réelle de la table `public.events` dans le projet partagé `qinekdmyycyujsrcsfbe` a confirmé :
+
+| Colonne | Type PostgreSQL | Nullabilité / défaut observé |
+|---|---|---|
+| `start_date` | `timestamp with time zone` | obligatoire |
+| `end_date` | `timestamp with time zone` | nullable |
+| `all_day` | `boolean` | nullable, défaut `false` |
+| `is_public` | `boolean` | nullable, défaut `false` |
+| `event_type` | `text` | défaut `reunion` |
+| `organizer_id` | `uuid` | nullable, FK vers `profiles.id` |
+
+La table possède également `id`, `title`, `description`, `location`, `color`, `created_at` et `updated_at`. RLS est activé. Aucun enregistrement de la table n'a été lu. Cette observation corrige l'incertitude précédente sur les types : `event_date` concerne une autre table, pas `public.events`.
+
+Convention applicative adoptée dans le correctif : un événement sans `end_date` est ponctuel ; les bornes de date des événements `all_day` sont interprétées comme des jours inclusifs dans le fuseau `Europe/Paris`.
