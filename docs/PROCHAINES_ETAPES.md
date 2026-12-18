@@ -3,6 +3,18 @@
 Dernière vérification : 18 décembre 2026.
 
 ## État au 18 décembre 2026
+- Les PR #34, #35, #36 et #37 sont fusionnées dans `main`.
+- Dernier commit `main` vérifié : `e50f0feb29ff9c4e66443c514d39637c9fc2a1ca`.
+- Le défilement jusqu'au calendrier de l'Avent sur la page Permanences de production a été testé et confirmé fonctionnel par l'utilisateur le 18 décembre.
+- Aucun changement Supabase n'a été effectué dans ces PR.
+- L'audit statique de l'accueil a été réalisé ; une première tranche en lecture seule est en cours sur `feat/home-live-news-events`.
+
+## Tranche accueil dynamique — en cours
+- `src/pages/Home.tsx` : supprimer les trois actualités de repli codées en dur ; afficher uniquement les articles `is_published = true`, avec états de chargement et vide neutre.
+- Ajouter un aperçu des trois prochains événements `is_public = true` à partir de la table `events`, triés par date ascendante, avec états chargement/erreur/vide.
+- Conserver les liens et parcours existants, les bandeaux actifs, la newsletter, les popups et leurs comportements inchangés.
+- Aucun changement Supabase, aucune écriture de données, aucun déploiement.
+- CI/build et revue de la PR à vérifier ; aucune fusion sans confirmation explicite.
 - Les PR #34, #35 et #36 sont fusionnées dans `main`.
 - Dernier commit `main` vérifié : `ea0fb134c615c24cc9efa543d9db07ed5a676872`.
 - Les trois PR concernent la refonte des permanences, le masquage du formulaire sans créneau exploitable et le rétablissement du défilement vertical des pages publiques.
