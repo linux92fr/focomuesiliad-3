@@ -71,3 +71,10 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [x] Cause du problème de défilement identifiée dans `PublicLayout` : le conteneur public était limité à `h-screen`/`overflow-hidden` sans zone de scroll pour les routes classiques.
 - [ ] Correctif de défilement sur branche dédiée : encapsuler le contenu public classique dans une zone `overflow-y-auto` avec `min-h-0` et `flex-1` ; vérifier build/CI et comportement sur aperçu desktop/mobile.
 - Aucun changement Supabase ni déploiement ; ne pas fusionner sans confirmation explicite.
+
+
+## PR #40 — état de validation
+- Les workflows GitHub `Frontend CI`, `CodeQL Security Analysis`, `Deno` et `ExcelJS dependency security` sont terminés avec succès sur le HEAD consulté `055d0f5de7771822917c28110a43d63a2c125a4e`.
+- Aucun statut combiné additionnel n'a été remonté ; les quatre runs identifiés sont néanmoins explicitement `completed/success`.
+- Aucun avis ni fil de revue GitHub n'était présent lors de la consultation.
+- Vérification visuelle/runtime de la prévisualisation : à faire. PR non fusionnée.
