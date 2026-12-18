@@ -1,7 +1,7 @@
 import { useState } from "react";
 import IndiceAvent from "@/components/IndiceAvent";
 import { useQuery } from "@tanstack/react-query";
-import { format, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, getDay, isSameMonth } from "date-fns";
+import { format, isSameDay, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, getDay, isSameMonth, startOfDay, endOfDay } from "date-fns";
 import { fr } from "date-fns/locale";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,13 +42,14 @@ const Agenda = () => {
     queryKey: ["events", format(currentMonth, "yyyy-MM")],
     queryFn: async () => {
       const start = startOfMonth(currentMonth);
-      const end = endOfMonth(currentMonth);
-      
+      const nextMonthStart = startOfMonth(addMonths(currentMonth, 1));
+      const startIso = start.toISOString();
+
       const { data, error } = await supabase
         .from("events")
         .select("*")
-        .gte("start_date", format(start, "yyyy-MM-dd"))
-        .lt("start_date", format(addMonths(start, 1), "yyyy-MM-dd"))
+        .lt("start_date", nextMonthStart.toISOString())
+        .or(`start_date.gte.${startIso},end_date.gte.${startIso}`)
         .eq("is_public", true)
         .order("start_date", { ascending: true });
 
@@ -66,7 +67,14 @@ const Agenda = () => {
   const paddingDays = startDayOfWeek === 0 ? 6 : startDayOfWeek - 1;
 
   const getEventsForDate = (date: Date) => {
-    return events.filter((event) => isSameDay(new Date(event.start_date), date));
+    const dayStart = startOfDay(date);
+    const dayEnd = endOfDay(date);
+
+    return events.filter((event) => {
+      const eventStart = new Date(event.start_date);
+      const eventEnd = event.end_date ? new Date(event.end_date) : eventStart;
+      return eventStart <= dayEnd && eventEnd >= dayStart;
+    });
   };
 
   const selectedDateEvents = selectedDate ? getEventsForDate(selectedDate) : [];
