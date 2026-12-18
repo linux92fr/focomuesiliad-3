@@ -87,3 +87,11 @@ L'audit repose sur les fichiers du dépôt. Il ne confirme pas l'état du PC, le
 - Branche `fix/event-date-range-and-timezone` : `Home.tsx` inclut les événements en cours, exclut les événements terminés et formate les événements toute la journée en heure de Paris ; `Agenda.tsx` charge les événements chevauchant le mois et les affiche pour chaque jour couvert, avec bornes calendaires Europe/Paris.
 - La convention retenue pour un événement sans `end_date` est celle d'un événement ponctuel à `start_date`. Pour `all_day`, les dates de début et de fin sont traitées comme des jours calendaires inclusifs.
 - Aucun accès aux lignes de données, aucune modification Supabase, aucune migration, aucune écriture et aucun déploiement. Build/CI et revue de la PR : à vérifier.
+
+
+## Correctif de revue des fuseaux du calendrier — PR #42 en préparation
+- Branche dédiée : `fix/event-calendar-timezone-review`, créée depuis le HEAD de `main` après fusion de la PR #41 (`0863895c2a5469c19f96130e3cb950ae38b09f0b`).
+- `src/pages/Home.tsx` : toutes les dates d'événements passent désormais par `formatEventDate(event)`, y compris les événements `all_day`, afin d'appliquer le formatage Europe/Paris et d'afficher les plages de jours inclusives.
+- `src/pages/Agenda.tsx` : la date de chaque cellule est dérivée des composants année/mois/jour locaux de la grille ; les bornes minuit Paris sont calculées à partir de ces composants, sans réinterpréter l'instant minuit local comme une date Paris.
+- Correctif limité à l'affichage/calcul des dates côté frontend. Aucun changement Supabase, aucune migration, aucune lecture/écriture de lignes, aucun déploiement.
+- Build, CI et validation navigateur multi-fuseaux : à vérifier sur la PR.
