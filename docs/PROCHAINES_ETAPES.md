@@ -80,3 +80,11 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - `Agenda.tsx` : requête par chevauchement de période mensuelle et présence d'un événement sur chaque jour couvert, au lieu de ne retenir que le jour de début.
 - Les événements sans date de fin sont traités comme ponctuels ; pour les événements toute la journée, la date de fin est incluse.
 - Aucun changement Supabase ni déploiement. Build, CI et validation navigateur : à vérifier.
+
+
+## Correctif complémentaire calendrier — PR #42 en préparation
+- Traiter les deux remarques de revue restées ouvertes après la fusion de la PR #41.
+- Accueil : appliquer `formatEventDate(event)` à tous les événements, y compris `all_day`, pour ne pas contourner le formatage Paris et la plage de dates.
+- Agenda : construire la clé de jour et les bornes de la journée à partir des composants locaux année/mois/jour des cellules, pour éviter le décalage d'un jour lié à la conversion de minuit local en Europe/Paris.
+- Branche : `fix/event-calendar-timezone-review`. Aucun changement Supabase ni déploiement.
+- Vérifier CI, build et comportement en fuseaux Europe/Paris et à l'est de Paris avant toute fusion ; fusion uniquement après confirmation explicite.

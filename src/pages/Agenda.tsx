@@ -14,25 +14,15 @@ import { cn } from "@/lib/utils";
 import { ShareWhatsAppButton } from "@/components/ShareWhatsAppButton";
 import { buildEventShareText } from "@/lib/whatsapp";
 
-const parisDateKey = (date: Date) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+// The calendar grid uses date-fns Date objects at local midnight. Keep its
+// displayed calendar day from local Y/M/D components instead of converting
+// that instant to Paris, which can move it to the previous day east of Paris.
+const parisDateKey = (date: Date) => format(date, "yyyy-MM-dd");
 
 const parisStartOfDay = (date: Date) => {
-  const dateParts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const part = (type: string) => dateParts.find((item) => item.type === type)?.value || "";
-  const year = Number(part("year"));
-  const month = Number(part("month"));
-  const day = Number(part("day"));
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
   const utcMidnight = Date.UTC(year, month - 1, day);
   const parisParts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Paris",

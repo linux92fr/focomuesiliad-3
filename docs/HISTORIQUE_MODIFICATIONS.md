@@ -111,3 +111,12 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Règles : sans `end_date`, événement ponctuel ; pour `all_day`, date de fin inclusive.
 - Documentation mise à jour dans CONTEXTE_PROJET, PROCHAINES_ETAPES et AUDIT_DONNEES_SUPABASE.
 - Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement. Build/CI/revue : à vérifier.
+
+
+## 18 décembre 2026 — Correctif des deux remarques de revue calendrier (PR #42 en préparation)
+- Branche dédiée : `fix/event-calendar-timezone-review`, créée depuis le HEAD de `main` après fusion de la PR #41 (`0863895c2a5469c19f96130e3cb950ae38b09f0b`).
+- `src/pages/Home.tsx` : suppression de la branche JSX qui formatte les événements `all_day` séparément ; tous les événements utilisent désormais `formatEventDate(event)`.
+- `src/pages/Agenda.tsx` : `parisDateKey` prend la date calendaire locale de la cellule ; `parisStartOfDay` construit minuit Paris depuis les composants locaux Y/M/D, sans convertir d'abord minuit local en jour Paris.
+- Documentation de continuité mise à jour.
+- Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement.
+- Build, CI et test navigateur dans plusieurs fuseaux horaires : à vérifier.
