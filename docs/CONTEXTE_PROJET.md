@@ -59,26 +59,14 @@ La base est partagée avec l'application existante. Toute modification de schém
 - docs/IDENTITE_VISUELLE.md : direction de marque.
 - AUDIT_EVOLUTION_SITE.md : audit de départ ; certaines parties sont anciennes ou contradictoires, lire avec les documents v3 et vérifier les faits.
 
-## ## État GitHub et produit au 18 décembre 2026
+## État GitHub et produit au 18 décembre 2026
 - Branche par défaut : `main`.
-- Dernier commit vérifié sur `main` : `e50f0feb29ff9c4e66443c514d39637c9fc2a1ca`, mise à jour documentaire après PR #34 à #36.
-- PR #34, #35, #36 et #37 fusionnées.
-- PR #37 : mise à jour de la continuité après validation du défilement public.
-- Aucune PR ouverte détectée lors du contrôle du 18 décembre 2026.
-- La tranche accueil actualités/événements est en préparation sur `feat/home-live-news-events` ; voir `docs/PROCHAINES_ETAPES.md`.
-- Déploiement de `main` signalé comme effectué le 18 décembre ; la page Permanences a été testée avec succès par l'utilisateur.
-
-Recharger GitHub et vérifier les environnements avant toute nouvelle intervention : cet état est un instantané au 18 décembre 2026.
-- Branche par défaut : `main`.
-- Dernier commit vérifié sur `main` : `ea0fb134c615c24cc9efa543d9db07ed5a676872`, merge de la PR #36 (« Rétablir le défilement vertical des pages publiques »).
-- PR #34, #35 et #36 : fermées et fusionnées.
-- PR #34 : refonte du parcours des permanences, merge commit `dcf809019f07d138878aaa67730ac3b09a91329e`.
-- PR #35 : masquage du formulaire de permanence lorsqu'aucun créneau n'est disponible ou que le chargement échoue, merge commit `23da6e3237ea0b1249ce3becace54093e0691619`.
-- PR #36 : ajout d'une zone scrollable pour les routes publiques classiques dans `PublicLayout`, merge commit `ea0fb134c615c24cc9efa543d9db07ed5a676872`.
-- Aucune PR ouverte détectée lors de la vérification du 18 décembre.
-- Retour utilisateur : le défilement jusqu'au calendrier de l'Avent fonctionne sur la page Permanences de production. Validation fonctionnelle utilisateur acquise.
-- Déploiement de `main` signalé comme effectué le 18 décembre ; la page de production a ensuite été testée par l'utilisateur avec succès.
-- La proposition de revue Gitar sur la priorité de l'état `sent` et le traitement d'une erreur de refetch dans `Permanences.tsx` n'a pas été appliquée ; ne pas la traiter sans demande explicite.
+- Dernier commit de fusion vérifié : `6e888f3933ba94de28ee5d06f1750af7f1059c5d` (PR #38).
+- PR #34 à #38 sont fusionnées.
+- PR #38 : actualités réellement publiées et aperçu des trois prochains événements publics sur l'accueil, avec états de chargement/erreur/vide.
+- La prévisualisation de branche Sevalla/Kinsta a été signalée comme déployée par le bot Sevalla ; cela ne confirme pas à lui seul le déploiement de `main`.
+- Les suggestions Gitar de PR #38 restent à évaluer dans une PR corrective distincte : état d'erreur des actualités, clé React basée sur l'ID, filtrage temporel des événements (y compris les événements terminés le jour même), date des événements toute la journée, et nettoyage des états de chargement en cas de promesse rejetée.
+- Aucun changement Supabase n'a été effectué dans la PR #38.
 
 Recharger GitHub et vérifier les environnements avant toute nouvelle intervention : cet état est un instantané au 18 décembre 2026.
 
