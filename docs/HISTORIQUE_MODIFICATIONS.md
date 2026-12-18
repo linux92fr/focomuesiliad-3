@@ -12,6 +12,15 @@
 - Création des documents de continuité initiaux.
 - Aucun code applicatif, migration SQL, secret, configuration Supabase distante ou déploiement modifié.
 
+## 18 décembre 2026 — Accueil dynamique en lecture seule (PR en préparation)
+- Branche : `feat/home-live-news-events`, créée depuis `main` au commit `e50f0feb29ff9c4e66443c514d39637c9fc2a1ca`.
+- Fichier applicatif : `src/pages/Home.tsx`.
+- Les actualités de repli statiques ont été supprimées ; l'accueil affiche désormais uniquement les articles réellement publiés, avec états de chargement et absence d'actualité.
+- Ajout d'un aperçu des trois prochains événements publics à venir, lu depuis `events`, avec états chargement, erreur et absence d'événement.
+- Newsletter et ses écritures, campagnes, bandeaux, popups, liens et parcours existants conservés hors périmètre.
+- Aucun changement Supabase, aucune écriture de données, aucun déploiement.
+- CI/build et revue de la PR : à vérifier.
+
 ## Format des prochaines entrées
 Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de migration/déploiement (uniquement si exécuté), éléments à vérifier et risques.
 
