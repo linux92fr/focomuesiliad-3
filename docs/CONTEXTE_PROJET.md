@@ -67,8 +67,15 @@ La base est partagée avec l'application existante. Toute modification de schém
 - La prévisualisation de branche Sevalla/Kinsta a été signalée comme déployée par le bot Sevalla ; cela ne confirme pas à lui seul le déploiement de `main`.
 - Les suggestions Gitar de PR #38 restent à évaluer dans une PR corrective distincte : état d'erreur des actualités, clé React basée sur l'ID, filtrage temporel des événements (y compris les événements terminés le jour même), date des événements toute la journée, et nettoyage des états de chargement en cas de promesse rejetée.
 - Aucun changement Supabase n'a été effectué dans la PR #38.
+- Correctif ciblé en préparation sur `fix/home-query-error-handling` : erreurs de chargement des actualités distinguées d'une liste vide, clés React basées sur `article.id`, et finalisation des états de chargement même si les requêtes articles/événements rejettent. Les remarques temporelles sur les événements restent en attente de vérification du contrat réel.
 
 Recharger GitHub et vérifier les environnements avant toute nouvelle intervention : cet état est un instantané au 18 décembre 2026.
 
 ## Limites de l'audit
 L'audit repose sur les fichiers du dépôt. Il ne confirme pas l'état du PC, le schéma Supabase distant, les variables d'hébergement, la configuration réelle RLS, un déploiement v3, ni la validation utilisateur des parcours.
+
+
+## Correctif ciblé accueil — branche `fix/home-query-error-handling`
+- Les remarques Gitar 1, 2 et 5 sont traitées dans une branche dédiée : état d'erreur distinct pour les actualités, clé React stable `article.id`, `catch` et `finally` sur les requêtes articles et événements.
+- Les remarques 3 et 4 (événements déjà commencés/terminés et dates `all_day`) ne sont pas modifiées : les types Supabase générés du dépôt décrivent `events` avec `event_date` et `event_type`, alors que `Home.tsx` interroge `start_date`, `end_date`, `all_day` et `is_public`. Ce décalage ne permet pas de déduire de façon fiable les types SQL ni la sémantique temporelle. Vérifier les migrations et le schéma réel avant de changer le filtre ou le formatage.
+- Aucun accès en écriture à Supabase et aucune modification de schéma/données.
