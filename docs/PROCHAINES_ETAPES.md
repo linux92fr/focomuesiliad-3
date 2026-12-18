@@ -71,3 +71,12 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [x] Cause du problème de défilement identifiée dans `PublicLayout` : le conteneur public était limité à `h-screen`/`overflow-hidden` sans zone de scroll pour les routes classiques.
 - [ ] Correctif de défilement sur branche dédiée : encapsuler le contenu public classique dans une zone `overflow-y-auto` avec `min-h-0` et `flex-1` ; vérifier build/CI et comportement sur aperçu desktop/mobile.
 - Aucun changement Supabase ni déploiement ; ne pas fusionner sans confirmation explicite.
+
+
+## Correctif du calendrier — 18 décembre 2026
+- Le contrat de `public.events` a été confirmé par lecture seule du schéma distant. Les dates sont des `timestamptz`, y compris pour `all_day`.
+- Branche active : `fix/event-date-range-and-timezone`.
+- `Home.tsx` : sélection des événements futurs ou en cours, y compris les événements multi-jours et les événements toute la journée jusqu'à leur date de fin à Paris ; présentation des dates en fuseau `Europe/Paris`.
+- `Agenda.tsx` : requête par chevauchement de période mensuelle et présence d'un événement sur chaque jour couvert, au lieu de ne retenir que le jour de début.
+- Les événements sans date de fin sont traités comme ponctuels ; pour les événements toute la journée, la date de fin est incluse.
+- Aucun changement Supabase ni déploiement. Build, CI et validation navigateur : à vérifier.
