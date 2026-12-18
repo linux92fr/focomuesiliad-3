@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { Calendar, Mail, MessageSquare, Shield, Wrench, RadioTower, Sparkles } from "lucide-react";
 import FocomWorkspacePreview from "./v3/FocomWorkspacePreview";
+import Sidebar from "@/components/Sidebar";
+import PageHeader from "@/components/PageHeader";
 import { supabase } from "@/integrations/supabase/client";
 
 function ProfileHelpShortcuts() {
@@ -133,9 +135,15 @@ export default function PublicLayout() {
           <Outlet />
         </FocomWorkspacePreview>
       ) : (
-        <main id="main-scroll-area" className="min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain">
-          <Outlet />
-        </main>
+        <>
+          <Sidebar />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <PageHeader />
+          <main id="main-scroll-area" className="min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain">
+            <Outlet />
+          </main>
+          </div>
+        </>
       )}
       <ProfileHelpShortcuts />
       {isMaquettePreview && (

@@ -1,9 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  Search, Bell, Settings, X, ArrowRight, LogOut, User, Lock, Home, Menu,
-  LayoutDashboard, Newspaper, BarChart3, UserCircle, Shield, FolderOpen,
-  Mail, Calendar, AlertCircle, UserPlus, Users, Scale, Folder,
+  Search, Bell, Settings, X, ArrowRight, LogOut, User, Lock, Home, Menu, Mail, Folder,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,45 +10,10 @@ import { useAdminAuth } from "@/contexts/AdminAuthContext";
 import { adminPath } from "@/lib/adminPath";
 import logoFocom from "@/assets/logo-focom.png";
 import AuthModal from "@/components/AuthModal";
+import { getVisibleNavigationItems, publicNavigationItems, publicSearchLinks } from "@/config/publicNavigation";
 
-const SEARCH_LINKS = [
-  { label: "Le syndicat", href: "/le-syndicat" },
-  { label: "Élections CSE 2026", href: "/elections" },
-  { label: "Négociation Annuelle (NAO 2026)", href: "/nao2026" },
-  { label: "Bilan de mandat 2022–2026", href: "/bilan-mandat" },
-  { label: "Vos droits", href: "/vos-droits" },
-  { label: "Documents utiles", href: "/documents-utiles" },
-  { label: "Adhésion — Nous rejoindre", href: "/adhesion" },
-  { label: "FAQ", href: "/faq" },
-  { label: "Contact", href: "/contact" },
-  { label: "Actualités", href: "/actualites" },
-  { label: "Accord GEPP", href: "/accords/gepp" },
-  { label: "Simulateur mobilité", href: "/simulateur-mobilite" },
-  { label: "Simulateur prime variable", href: "/simulateur-prime-variable" },
-  { label: "Sondages", href: "/sondages" },
-  { label: "Agenda", href: "/agenda" },
-  { label: "Mon profil", href: "/profil" },
-  { label: "Mes documents", href: "/mes-documents" },
-  { label: "Notifications", href: "/notifications" },
-];
-
-const MOBILE_NAV = [
-  { to: "/", label: "Accueil", icon: LayoutDashboard, end: true },
-  { to: "/le-syndicat", label: "Le syndicat", icon: Users },
-  { to: "/actualites", label: "Actualités", icon: Newspaper },
-  { to: "/nao2026", label: "NAO 2026", icon: Scale },
-  { to: "/bilan-mandat", label: "Bilan", icon: BarChart3 },
-  { to: "/vos-droits", label: "Vos droits", icon: Shield },
-  { to: "/adhesion", label: "Adhérer", icon: UserPlus },
-  { to: "/mes-reclamations", label: "Mes demandes", icon: AlertCircle },
-  { to: "/mes-documents", label: "Mes documents", icon: Folder },
-  { to: "/profil", label: "Espace adhérent", icon: UserCircle },
-  { to: "/agenda", label: "Agenda", icon: Calendar },
-  { to: "/documents-utiles", label: "Documents", icon: FolderOpen },
-  { to: "/contact", label: "Contact", icon: Mail },
-  { to: "/newsletter", label: "Newsletter", icon: Mail },
-  { to: adminPath(), label: "Admin", icon: Settings },
-];
+const SEARCH_LINKS = publicSearchLinks;
+const MOBILE_NAV = publicNavigationItems;
 
 export default function PageHeader() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -281,7 +244,7 @@ export default function PageHeader() {
             </div>
             <button type="button" onClick={() => setMobileMenuOpen(false)} className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-foreground" aria-label="Fermer le menu"><X className="h-5 w-5" /></button>
             <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-              {MOBILE_NAV.filter((item) => item.label !== "Admin" || isAdmin).map((item) => {
+              {getVisibleNavigationItems(MOBILE_NAV, Boolean(user), isAdmin).map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink
