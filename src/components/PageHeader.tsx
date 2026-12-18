@@ -255,7 +255,7 @@ export default function PageHeader() {
                     className={({ isActive }) => `flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${
                       isActive
                         ? "bg-secondary text-secondary-foreground"
-                        : item.to === "/adhesion"
+                        : item.highlight
                           ? "bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground"
                           : "text-foreground hover:bg-muted"
                     }`}
