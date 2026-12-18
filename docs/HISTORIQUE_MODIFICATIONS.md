@@ -101,3 +101,13 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Les remarques temporelles sur les événements ne sont pas modifiées : les types générés `events` ne correspondent pas aux champs interrogés par l'accueil (`event_date`/`event_type` dans les types, contre `start_date`/`end_date`/`all_day`/`is_public` dans la requête). Le contrat réel doit être vérifié avant tout ajustement.
 - Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement.
 - Commit applicatif : `8d21be7113c4eb959318cd9eadefe79166f5d8cc`. Build, lint et CI : à vérifier.
+
+
+## 18 décembre 2026 — Correction des périodes d'événements
+- Branche dédiée : `fix/event-date-range-and-timezone`, créée depuis `main` après vérification de l'absence de PR ouverte.
+- Schéma distant `public.events` consulté en lecture seule : `start_date`/`end_date` en `timestamptz`, `all_day`/`is_public` en booléens, RLS activé. Aucun contenu de ligne n'a été consulté.
+- `src/pages/Home.tsx` : filtre des événements ponctuels à venir et multi-jours encore en cours ; prise en compte des événements toute la journée sur leur date locale Europe/Paris ; affichage sans heure pour les événements toute la journée et avec plage horaire pour les événements datés.
+- `src/pages/Agenda.tsx` : sélection des événements dont la période chevauche le mois affiché ; rattachement d'un événement à chaque journée couverte ; calcul des bornes calendaires en Europe/Paris.
+- Règles : sans `end_date`, événement ponctuel ; pour `all_day`, date de fin inclusive.
+- Documentation mise à jour dans CONTEXTE_PROJET, PROCHAINES_ETAPES et AUDIT_DONNEES_SUPABASE.
+- Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement. Build/CI/revue : à vérifier.
