@@ -20,12 +20,13 @@ Dernière vérification : 18 décembre 2026.
 - Ne pas modifier le commit fusionné directement ; tout correctif éventuel doit partir de `main` sur une nouvelle branche/PR.
 
 ## Priorités suivantes
-1. Évaluer les cinq suggestions de revue de la PR #38 et décider lesquelles méritent un correctif ciblé.
-2. Vérifier le déploiement de `main` et contrôler visuellement l'accueil sur l'environnement concerné.
-3. Vérifier la navigation publique desktop/mobile, les états chargement/erreur/vide/succès et l'accessibilité des pages prioritaires.
-4. Cartographier précisément les parcours et rôles qui restent nécessaires au lancement, en s'appuyant sur l'inventaire fonctionnel existant.
-5. Pour chaque évolution applicative, créer une branche dédiée, faire revue statique et CI, vérifier l'aperçu ; fusion uniquement après confirmation explicite.
-6. Maintenir à part l'audit de sécurité Supabase partagé et la préparation d'une préproduction : pas de migration, activation d'écriture ou déploiement sans autorisation explicite.
+1. Finaliser la revue du correctif `fix/home-query-error-handling` (erreur actualités, clé `article.id`, `catch/finally` articles/événements) ; vérifier build/CI sur le HEAD de la PR.
+2. Établir le contrat réel de la table `events` à partir des migrations et du schéma vérifié avant de traiter les filtres temporels et les dates `all_day`.
+3. Vérifier le déploiement de `main` et contrôler visuellement l'accueil sur l'environnement concerné.
+4. Vérifier la navigation publique desktop/mobile, les états chargement/erreur/vide/succès et l'accessibilité des pages prioritaires.
+5. Cartographier précisément les parcours et rôles qui restent nécessaires au lancement, en s'appuyant sur l'inventaire fonctionnel existant.
+6. Pour chaque évolution applicative, créer une branche dédiée, faire revue statique et CI, vérifier l'aperçu ; fusion uniquement après confirmation explicite.
+7. Maintenir à part l'audit de sécurité Supabase partagé et la préparation d'une préproduction : pas de migration, activation d'écriture ou déploiement sans autorisation explicite.
 
 ## Points de vigilance conservés
 - Le schéma actuel de `permanence_demandes` ne stocke que `date_souhaitee`, pas l'ID ni l'heure du créneau ; plusieurs créneaux le même jour ne sont pas distinguables dans le suivi admin sans évolution du schéma, hors périmètre actuel.

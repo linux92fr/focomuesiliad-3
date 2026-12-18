@@ -105,6 +105,7 @@ export default function Home() {
   const [heroSubtitle, setHeroSubtitle] = useState(DEFAULT_HERO_SUBTITLE);
   const [latestArticles, setLatestArticles] = useState<LatestArticle[]>([]);
   const [articlesLoading, setArticlesLoading] = useState(true);
+  const [articlesError, setArticlesError] = useState(false);
   const [upcomingEvents, setUpcomingEvents] = useState<UpcomingEvent[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState(false);
@@ -142,9 +143,14 @@ export default function Home() {
       .order("published_at", { ascending: false, nullsFirst: false })
       .limit(3)
       .then(({ data, error }) => {
-        if (!error && data) setLatestArticles(data as LatestArticle[]);
-        setArticlesLoading(false);
-      });
+        if (error) {
+          setArticlesError(true);
+          return;
+        }
+        if (data) setLatestArticles(data as LatestArticle[]);
+      })
+      .catch(() => setArticlesError(true))
+      .finally(() => setArticlesLoading(false));
 
     const today = new Date();
     const todayLocal = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -158,11 +164,12 @@ export default function Home() {
       .then(({ data, error }) => {
         if (error) {
           setEventsError(true);
-        } else if (data) {
-          setUpcomingEvents(data as UpcomingEvent[]);
+          return;
         }
-        setEventsLoading(false);
-      });
+        if (data) setUpcomingEvents(data as UpcomingEvent[]);
+      })
+      .catch(() => setEventsError(true))
+      .finally(() => setEventsLoading(false));
   }, []);
 
   const handleSubscribe = async (e: React.FormEvent) => {
@@ -230,6 +237,7 @@ export default function Home() {
   ];
 
   const articlesToDisplay = latestArticles.map((article) => ({
+    id: article.id,
     title: article.title || "Actualité FO COM",
     category: article.category ? categoryLabels[article.category] || article.category : "Actualité",
     href: article.slug ? `/actualites/${article.slug}` : "/actualites",
@@ -357,9 +365,11 @@ export default function Home() {
             <div className="space-y-3">
               {articlesLoading ? (
                 <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Chargement des actualités…</p>
+              ) : articlesError ? (
+                <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Les actualités ne sont pas disponibles pour le moment. Consultez la page Actualités.</p>
               ) : articlesToDisplay.length > 0 ? (
                 articlesToDisplay.map((article) => (
-                  <Link key={article.title} to={article.href} className="flex items-center gap-4 rounded-xl border border-slate-100 p-3 transition-colors hover:bg-slate-50">
+                  <Link key={article.id} to={article.href} className="flex items-center gap-4 rounded-xl border border-slate-100 p-3 transition-colors hover:bg-slate-50">
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><FileText className="h-5 w-5" /></div>
                     <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm font-bold text-slate-900">{article.title}</p>{article.excerpt && <p className="mt-1 line-clamp-1 text-xs text-slate-500">{article.excerpt}</p>}<p className="mt-1 text-xs font-medium text-teal-600">{article.category}{article.date ? ` · ${article.date}` : ""}</p></div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
