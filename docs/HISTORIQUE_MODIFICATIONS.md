@@ -120,3 +120,13 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Documentation de continuité mise à jour.
 - Aucun changement Supabase, aucune migration, aucune écriture de données, aucun déploiement.
 - Build, CI et test navigateur dans plusieurs fuseaux horaires : à vérifier.
+
+
+## 18 décembre 2026 — Première tranche de navigation publique unifiée (en préparation)
+- Branche dédiée : `feat/unified-public-navigation`, basée sur le HEAD de `main` vérifié avant intervention.
+- Création de `src/config/publicNavigation.ts` comme source commune des rubriques, liens, icônes et règles de visibilité (authentification / administration).
+- `src/components/Sidebar.tsx` et le menu mobile de `src/components/PageHeader.tsx` consomment désormais cette configuration ; les liens protégés par visibilité sont cohérents entre desktop et mobile.
+- `src/components/PublicLayout.tsx` intègre la sidebar desktop et le header global ; le contenu public conserve son conteneur scrollable `main#main-scroll-area`.
+- La branche `?preview=maquette` conserve son rendu `FocomWorkspacePreview` isolé. `TopBar.tsx` reste inchangé faute d'usage confirmé.
+- Aucune route, règle d'accès serveur, logique d'authentification, donnée ou configuration Supabase n'a été modifiée. Aucun déploiement.
+- Build, lint, contrôle responsive et CI : à vérifier avant PR.

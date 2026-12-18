@@ -88,3 +88,13 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Agenda : construire la clé de jour et les bornes de la journée à partir des composants locaux année/mois/jour des cellules, pour éviter le décalage d'un jour lié à la conversion de minuit local en Europe/Paris.
 - Branche : `fix/event-calendar-timezone-review`. Aucun changement Supabase ni déploiement.
 - Vérifier CI, build et comportement en fuseaux Europe/Paris et à l'est de Paris avant toute fusion ; fusion uniquement après confirmation explicite.
+
+
+## Navigation publique unifiée — branche `feat/unified-public-navigation` (en préparation)
+- Périmètre engagé : source commune des liens et règles de visibilité ; consommation par la sidebar desktop et le menu mobile ; intégration du shell dans `PublicLayout`.
+- Fichiers applicatifs : `src/config/publicNavigation.ts`, `src/components/Sidebar.tsx`, `src/components/PageHeader.tsx`, `src/components/PublicLayout.tsx`.
+- Le scroll public reste assuré par `main#main-scroll-area`. La prévisualisation `?preview=maquette` est conservée à part.
+- `TopBar.tsx` n'est pas modifié : ses usages n'ont pas pu être confirmés par la recherche disponible.
+- Les règles de visibilité des liens ne remplacent pas les protections des routes ; aucune garde ni autorisation backend n'est changée.
+- Étape suivante : vérifier compilation/lint et comparer toutes les routes publiques ; vérifier la cohérence responsive et les éventuels doublons visuels sur aperçu. Ouvrir une PR après contrôles.
+- Fusion et déploiement interdits sans confirmation explicite.
