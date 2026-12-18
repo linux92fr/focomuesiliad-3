@@ -3,29 +3,25 @@
 Dernière vérification : 18 décembre 2026.
 
 ## État au 18 décembre 2026
-- Les PR #34, #35, #36 et #37 sont fusionnées dans `main`.
-- Dernier commit `main` vérifié : `e50f0feb29ff9c4e66443c514d39637c9fc2a1ca`.
+- Les PR #34 à #38 sont fusionnées dans `main`.
+- Dernier commit de fusion vérifié : `6e888f3933ba94de28ee5d06f1750af7f1059c5d` (PR #38).
 - Le défilement jusqu'au calendrier de l'Avent sur la page Permanences de production a été testé et confirmé fonctionnel par l'utilisateur le 18 décembre.
-- Aucun changement Supabase n'a été effectué dans ces PR.
-- L'audit statique de l'accueil a été réalisé ; une première tranche en lecture seule est en cours sur `feat/home-live-news-events`.
+- La PR #38 dynamise l'accueil : seuls les articles publiés sont affichés et trois prochains événements publics sont présentés.
+- La prévisualisation de branche a été signalée déployée par Sevalla ; le déploiement de `main` après fusion reste à vérifier.
+- Aucun changement Supabase, aucune migration ni écriture nouvelle dans la PR #38.
+- Les workflows GitHub pour le SHA de fusion n'ont pas été remontés par l'outil de consultation ; ne pas conclure à une CI réussie à partir de cette absence de résultat.
 
-## Tranche accueil dynamique — en cours
-- `src/pages/Home.tsx` : supprimer les trois actualités de repli codées en dur ; afficher uniquement les articles `is_published = true`, avec états de chargement et vide neutre.
-- Ajouter un aperçu des trois prochains événements `is_public = true` à partir de la table `events`, triés par date ascendante, avec états chargement/erreur/vide.
-- Conserver les liens et parcours existants, les bandeaux actifs, la newsletter, les popups et leurs comportements inchangés.
-- Aucun changement Supabase, aucune écriture de données, aucun déploiement.
-- CI/build et revue de la PR à vérifier ; aucune fusion sans confirmation explicite.
-- Les PR #34, #35 et #36 sont fusionnées dans `main`.
-- Dernier commit `main` vérifié : `ea0fb134c615c24cc9efa543d9db07ed5a676872`.
-- Les trois PR concernent la refonte des permanences, le masquage du formulaire sans créneau exploitable et le rétablissement du défilement vertical des pages publiques.
-- Le défilement jusqu'au calendrier de l'Avent sur la page Permanences de production a été testé et confirmé fonctionnel par l'utilisateur le 18 décembre.
-- Aucun changement Supabase n'a été effectué dans ces trois PR.
-- Aucune PR ouverte n'a été détectée au dernier contrôle.
-- La mise à jour documentaire actuelle est isolée sur `docs/update-continuity-after-pr-34-36`. Aucun changement applicatif.
+## Accueil dynamique — PR #38 fusionnée
+- `src/pages/Home.tsx` : suppression des trois actualités de repli codées en dur ; affichage des seuls articles `is_published = true`, avec chargement et état vide.
+- Ajout d'un aperçu des trois prochains événements publics à venir depuis `events`, triés par `start_date`, avec états chargement/erreur/vide.
+- Liens, parcours, bandeaux, newsletter et popups existants conservés.
+- Aucun changement de schéma, RLS, droits ou données Supabase.
+- Revue Gitar : 5 suggestions non bloquantes à évaluer séparément. Voir les points détaillés dans `docs/CONTEXTE_PROJET.md` et la PR #38.
+- Ne pas modifier le commit fusionné directement ; tout correctif éventuel doit partir de `main` sur une nouvelle branche/PR.
 
 ## Priorités suivantes
-1. Faire un état des lieux du shell public actuel et du parcours d'accueil : distinguer clairement les contenus réellement connectés, les contenus de démonstration et les zones encore statiques.
-2. Préparer une tranche verticale en lecture seule pour l'accueil dynamique (actualités publiées et événements), après vérification des requêtes existantes, du schéma documenté et des règles RLS. Aucun changement de données ou de schéma.
+1. Évaluer les cinq suggestions de revue de la PR #38 et décider lesquelles méritent un correctif ciblé.
+2. Vérifier le déploiement de `main` et contrôler visuellement l'accueil sur l'environnement concerné.
 3. Vérifier la navigation publique desktop/mobile, les états chargement/erreur/vide/succès et l'accessibilité des pages prioritaires.
 4. Cartographier précisément les parcours et rôles qui restent nécessaires au lancement, en s'appuyant sur l'inventaire fonctionnel existant.
 5. Pour chaque évolution applicative, créer une branche dédiée, faire revue statique et CI, vérifier l'aperçu ; fusion uniquement après confirmation explicite.
