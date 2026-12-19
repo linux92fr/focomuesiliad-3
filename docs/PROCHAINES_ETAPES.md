@@ -168,3 +168,26 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Les deux tests restent présents et couvrent les mêmes conditions ; aucun fichier de l'Edge Function déployée n'est modifié.
 - CI de la nouvelle PR à vérifier. Fusion uniquement après revue et confirmation explicite.
 - Aucun changement Supabase, aucune migration, aucun secret/configuration distante et aucun déploiement.
+
+
+## État consolidé vérifié sur GitHub — 19 décembre 2026 (mise à jour après PR #50)
+
+Cette section prévaut sur les anciennes listes de tâches et mentions « en préparation » conservées plus haut à titre d'historique.
+
+- HEAD de `main` vérifié : `97e66e9342d466522e4a5c562769c195f9b9deee`.
+- PR #34 à #50 : toutes fusionnées ; aucune PR ouverte parmi les 20 PR récentes retournées par GitHub.
+- PR #50 (« Supprimer la dépendance Node des tests Deno chat-juridique ») fusionnée le 19 décembre 2026. Le fichier `supabase/functions/chat-juridique/index_test.ts` utilise désormais un helper local `assertEqual`, sans import Node ni `@std/assert`. Aucun changement de `index.ts` ou de logique Edge Function.
+- CI PR #50 sur le HEAD `f899388bc674f26dc1dd920c8ae20d704f848d73` : Deno, Frontend CI, CodeQL et ExcelJS dependency security terminés avec succès.
+- PR #47 est fusionnée mais reste strictement documentaire : la proposition SQL Storage n'a pas été appliquée ; les Edge Functions n'ont pas été modifiées/redéployées.
+- Les chantiers de sécurité Phase 9 restent ouverts : validation puis éventuelle application contrôlée des politiques Storage `pv-documents`, et cartographie/correction CORS des 14 Edge Functions par lots.
+- Les recettes navigateur desktop/mobile avec les vraies données, les tests de comptes/roles, la validation des intégrations et la préproduction restent à exécuter. CI verte ne vaut pas recette runtime.
+- Les écrans `AdminFAQ.tsx`, `AdminDroits.tsx` et `AdminBilan.tsx` sont explicitement signalés comme démonstration locale, sans persistance Supabase.
+- La limite de `permanence_demandes` reste : seule `date_souhaitee` est enregistrée, sans identifiant ni heure de créneau.
+- Aucun changement Supabase, migration, donnée, secret, configuration distante, DNS, hébergement ou déploiement n'a été effectué par cette mise à jour documentaire.
+
+### Ordre de suite retenu
+1. Revue de sécurité Storage `pv-documents` : confirmer le modèle de lecture/écriture et vérifier les politiques effectives avant toute application.
+2. Cartographier les origines et clients des 14 Edge Functions, puis préparer les corrections CORS par lots avec tests de non-régression.
+3. Exécuter la recette fonctionnelle publique, personnelle et admin avec des comptes de test.
+4. Décider si les trois écrans simulés doivent être raccordés à Supabase.
+5. Compléter la préparation de préproduction et le Go/No-Go, sans déployer avant accord explicite.
