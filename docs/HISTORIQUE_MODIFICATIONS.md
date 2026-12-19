@@ -189,9 +189,9 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Aucune modification Supabase (schéma, RLS, données, Edge Functions), aucun déploiement, aucune fusion automatique.
 
 
-## 19 décembre 2026 — Correction du périmètre du workflow Deno (PR en préparation)
-- Branche dédiée : `fix/deno-ci-scope`, créée depuis `main` (`0e1b46868cf6dcc9edf9d5be521cfb4269a19256`).
-- Cause du job Deno : `deno lint` et `deno test -A` étaient exécutés sans chemin, donc sur l'ensemble du dépôt, y compris les sources React/TypeScript du frontend.
-- `.github/workflows/deno.yml` : limitation des commandes à `supabase/functions` afin de réserver Deno aux Edge Functions et à leurs tests éventuels ; le workflow Frontend CI conserve le contrôle du frontend.
-- Aucun code applicatif, aucune Edge Function, aucune configuration Supabase, aucun secret ni déploiement modifié.
-- Résultat CI sur la branche : à vérifier après ouverture de la PR.
+## 19 décembre 2026 — Préparation sécurité Phase 9 : Storage pv-documents et CORS
+- Branche dédiée : `security/phase9-storage-cors-remediation`.
+- Lecture seule de Supabase partagé : les quatre politiques Storage de `pv-documents` étaient limitées à tout compte authentifié ; les politiques de `public.pv_documents` réservent INSERT/UPDATE/DELETE à `admin`, `representant`, `gestionnaire_documents`, avec SELECT à tout utilisateur authentifié.
+- Ajout d'une proposition SQL non placée dans `supabase/migrations` : lecture authentifiée conservée ; écritures restreintes aux trois rôles métier existants.
+- Ajout d'un plan CORS par lots pour les 14 Edge Functions identifiées, avec distinction des opérations admin, flux publics à jeton/code et tâches cron.
+- Aucun SQL d'écriture exécuté, aucune migration, aucun changement de fonction, secret, configuration ou déploiement. Revue et validation avant application obligatoires.

@@ -144,8 +144,10 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Aucun changement Supabase, aucune migration et aucun déploiement sans accord explicite.
 
 
-## Correctif du workflow Deno — PR à préparer
-- Branche dédiée : `fix/deno-ci-scope` depuis `main` (`0e1b46868cf6dcc9edf9d5be521cfb4269a19256`).
-- Le workflow `.github/workflows/deno.yml` cible désormais `supabase/functions` pour `deno lint` et `deno test -A`, au lieu d'analyser tout le dépôt frontend.
-- La CI Frontend reste responsable des contrôles React/TypeScript ; Deno reste réservé aux Edge Functions.
-- Vérifier le résultat complet de la CI sur la PR avant toute fusion. Aucune fusion automatique, aucun déploiement et aucun changement Supabase.
+## Phase 9 — préparation du correctif Storage et CORS (PR de revue)
+- Branche : `security/phase9-storage-cors-remediation`.
+- Proposition de politiques `pv-documents` dans `docs/security/proposed-pv-documents-storage-policies.sql` (document de revue uniquement, hors migrations) : SELECT authentifié conservé ; INSERT/UPDATE/DELETE limités à `admin`, `representant`, `gestionnaire_documents`.
+- Plan de traitement CORS en deux lots dans `docs/security/edge-functions-cors-remediation-plan.md` ; les origines v3 et historique doivent être confirmées avant toute liste blanche.
+- Les contrôles d'authentification existants doivent rester intacts ; préflight, rôles, flux invités, tokens email, tâches cron et clients des deux applications à tester.
+- Aucun SQL d'écriture, aucune migration Supabase, aucune modification ou redéploiement d'Edge Function, aucun secret/configuration modifié.
+- Revue de la proposition avant application ; fusion de la PR et toute action distante restent soumises à confirmation explicite.
