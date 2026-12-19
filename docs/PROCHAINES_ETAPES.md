@@ -142,3 +142,10 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [ ] Vérifier le rendu desktop/mobile avec les vraies données Supabase dans un environnement configuré.
 - [ ] Poursuivre avec la **Phase 5 — Finaliser les permanences et l'agenda** pour harmoniser `/permanences` et `/agenda` avec ce nouveau shell.
 - Aucun changement Supabase, aucune migration et aucun déploiement sans accord explicite.
+
+
+## Correctif du workflow Deno — PR à préparer
+- Branche dédiée : `fix/deno-ci-scope` depuis `main` (`0e1b46868cf6dcc9edf9d5be521cfb4269a19256`).
+- Le workflow `.github/workflows/deno.yml` cible désormais `supabase/functions` pour `deno lint` et `deno test -A`, au lieu d'analyser tout le dépôt frontend.
+- La CI Frontend reste responsable des contrôles React/TypeScript ; Deno reste réservé aux Edge Functions.
+- Vérifier le résultat complet de la CI sur la PR avant toute fusion. Aucune fusion automatique, aucun déploiement et aucun changement Supabase.

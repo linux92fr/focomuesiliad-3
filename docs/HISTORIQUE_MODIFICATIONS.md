@@ -187,3 +187,11 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Page d'accueil (`src/pages/Home.tsx`) : refonte fidèle au modèle `/nouvel-espace-preview` sans bannière de prévisualisation ni popups à l'arrivée — bannière navy→teal avec illustration géométrique, 3 cartes services, grille 2×2 d'accès directs, bloc 2 colonnes `Prochains événements` (fuseau Europe/Paris) et `Permanences FO COM`, grille inférieure `Les dernières actualités` + carte solidarité bleu-vert, pied de page épuré.
 - Toutes les données restent lues depuis Supabase en lecture seule (`articles`, `events`, `permanences`, `site_content`), avec gardes `isSupabaseConfigured` lorsque l'environnement n'est pas connecté.
 - Aucune modification Supabase (schéma, RLS, données, Edge Functions), aucun déploiement, aucune fusion automatique.
+
+
+## 19 décembre 2026 — Correction du périmètre du workflow Deno (PR en préparation)
+- Branche dédiée : `fix/deno-ci-scope`, créée depuis `main` (`0e1b46868cf6dcc9edf9d5be521cfb4269a19256`).
+- Cause du job Deno : `deno lint` et `deno test -A` étaient exécutés sans chemin, donc sur l'ensemble du dépôt, y compris les sources React/TypeScript du frontend.
+- `.github/workflows/deno.yml` : limitation des commandes à `supabase/functions` afin de réserver Deno aux Edge Functions et à leurs tests éventuels ; le workflow Frontend CI conserve le contrôle du frontend.
+- Aucun code applicatif, aucune Edge Function, aucune configuration Supabase, aucun secret ni déploiement modifié.
+- Résultat CI sur la branche : à vérifier après ouverture de la PR.
