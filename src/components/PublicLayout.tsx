@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { Calendar, Mail, MessageSquare, Shield, Wrench, RadioTower, Sparkles } from "lucide-react";
-import FocomWorkspacePreview from "./v3/FocomWorkspacePreview";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
 import { supabase } from "@/integrations/supabase/client";
+
+const StandalonePreview = lazy(() => import("@/pages/StandalonePreview"));
 
 function ProfileHelpShortcuts() {
   const location = useLocation();
@@ -127,13 +128,15 @@ export default function PublicLayout() {
 
   return (
     <div
-      className="flex h-screen max-h-screen overflow-hidden bg-background"
+      className={isMaquettePreview ? "min-h-screen bg-background" : "flex h-screen max-h-screen overflow-hidden bg-background"}
       data-maquette-preview={isMaquettePreview || undefined}
     >
       {isMaquettePreview ? (
-        <FocomWorkspacePreview>
-          <Outlet />
-        </FocomWorkspacePreview>
+        <Suspense fallback={<div className="min-h-screen bg-slate-50" aria-live="polite">Chargement de la prévisualisation…</div>}>
+          <StandalonePreview>
+            {location.pathname === "/" ? null : <Outlet />}
+          </StandalonePreview>
+        </Suspense>
       ) : (
         <>
           <Sidebar />
@@ -145,15 +148,7 @@ export default function PublicLayout() {
           </div>
         </>
       )}
-      <ProfileHelpShortcuts />
-      {isMaquettePreview && (
-        <div
-          className="pointer-events-none fixed bottom-4 left-1/2 z-[110] -translate-x-1/2 rounded-full border border-teal-200 bg-slate-950 px-4 py-2 text-xs font-semibold text-white shadow-xl"
-          role="status"
-        >
-          Prévisualisation — maquette 2026 · aucune modification de production
-        </div>
-      )}
+      {!isMaquettePreview && <ProfileHelpShortcuts />}
     </div>
   );
 }
