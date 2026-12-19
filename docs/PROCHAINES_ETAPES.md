@@ -142,3 +142,12 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - [ ] Vérifier le rendu desktop/mobile avec les vraies données Supabase dans un environnement configuré.
 - [ ] Poursuivre avec la **Phase 5 — Finaliser les permanences et l'agenda** pour harmoniser `/permanences` et `/agenda` avec ce nouveau shell.
 - Aucun changement Supabase, aucune migration et aucun déploiement sans accord explicite.
+
+
+## Phase 9 — préparation du correctif Storage et CORS (PR de revue)
+- Branche : `security/phase9-storage-cors-remediation`.
+- Proposition de politiques `pv-documents` dans `docs/security/proposed-pv-documents-storage-policies.sql` (document de revue uniquement, hors migrations) : SELECT authentifié conservé ; INSERT/UPDATE/DELETE limités à `admin`, `representant`, `gestionnaire_documents`.
+- Plan de traitement CORS en deux lots dans `docs/security/edge-functions-cors-remediation-plan.md` ; les origines v3 et historique doivent être confirmées avant toute liste blanche.
+- Les contrôles d'authentification existants doivent rester intacts ; préflight, rôles, flux invités, tokens email, tâches cron et clients des deux applications à tester.
+- Aucun SQL d'écriture, aucune migration Supabase, aucune modification ou redéploiement d'Edge Function, aucun secret/configuration modifié.
+- Revue de la proposition avant application ; fusion de la PR et toute action distante restent soumises à confirmation explicite.
