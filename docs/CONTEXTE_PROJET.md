@@ -104,3 +104,9 @@ L'audit repose sur les fichiers du dépôt. Il ne confirme pas l'état du PC, le
 - La PR #47 ne fait qu'ajouter des propositions et un plan de revue : aucune politique Storage n'a été appliquée et aucun CORS d'Edge Function n'a été modifié/redéployé.
 - La validation fonctionnelle avec de vraies données, les tests RBAC et la préproduction restent à faire. Une CI verte ne prouve pas le comportement runtime.
 - Supabase partagé, Edge Functions, secrets, hébergement, DNS et déploiement restent inchangés par les interventions documentaires et la PR #50.
+
+## Alignement du dépôt PV historique — 19 décembre 2026
+- La décision métier confirmée est : gestion du dépôt PV réservée à `admin`, `representant`, `gestionnaire_documents` ; lecture aux utilisateurs authentifiés selon le contrat Storage proposé.
+- Audit du dépôt historique : le garde de `AdminPVDepot` vérifiait seulement l'authentification. Le contexte conservait un rôle d'affichage `admin`/`editor` sans exposer le rôle Supabase exact.
+- PR #332 ouverte en brouillon dans le dépôt historique pour exposer le rôle Supabase exact au garde, restreindre le lien de navigation et protéger l'accès direct à la page : https://github.com/linux92fr/focom-ues-iliad2/pull/332.
+- Ce correctif frontend n'est pas une frontière de sécurité serveur et ne remplace pas les politiques Storage. Il n'a pas été fusionné ; aucun changement Supabase ni déploiement.
