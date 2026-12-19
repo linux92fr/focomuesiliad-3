@@ -159,3 +159,12 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Le test utilise désormais `node:assert/strict`, intégré à Deno 2, afin d'éviter l'ajout d'une dépendance ou d'un fichier de configuration global.
 - PR et CI : à vérifier. Ne pas fusionner sans confirmation explicite.
 - Aucun changement des Edge Functions en production, de Supabase, de migration, de secret ou de déploiement.
+
+
+## Correctif Deno sans types Node — PR de revue
+- Branche dédiée : `fix/deno-test-assertions-no-node-types`, basée sur le `main` après fusion de la PR #49.
+- Le run Deno de la PR #49 a confirmé que le remplacement par `node:assert/strict` échoue car `@types/node` n'est pas disponible dans l'environnement CI.
+- Le nouveau correctif remplace l'import Node par un helper local `assertEqual`, sans dépendance externe ni configuration Deno/Node supplémentaire.
+- Les deux tests restent présents et couvrent les mêmes conditions ; aucun fichier de l'Edge Function déployée n'est modifié.
+- CI de la nouvelle PR à vérifier. Fusion uniquement après revue et confirmation explicite.
+- Aucun changement Supabase, aucune migration, aucun secret/configuration distante et aucun déploiement.
