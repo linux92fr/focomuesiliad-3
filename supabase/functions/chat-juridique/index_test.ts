@@ -1,4 +1,8 @@
-import assert from "node:assert/strict";
+function assertEqual(actual: unknown, expected: unknown): void {
+  if (actual !== expected) {
+    throw new Error(`Expected ${String(expected)}, received ${String(actual)}`);
+  }
+}
 
 Deno.test("chat-juridique: system prompt is built correctly", () => {
   const ccntContext = "Contexte de test";
@@ -7,13 +11,13 @@ Deno.test("chat-juridique: system prompt is built correctly", () => {
     ccntContext ? `Contexte spécifique à cette thématique :\\n${ccntContext}` : "",
   ].filter(Boolean);
 
-  assert.equal(lines.length, 2);
-  assert.equal(lines[1], `Contexte spécifique à cette thématique :\\n${ccntContext}`);
+  assertEqual(lines.length, 2);
+  assertEqual(lines[1], `Contexte spécifique à cette thématique :\\n${ccntContext}`);
 });
 
 Deno.test("chat-juridique: messages array validation", () => {
   const messages = [{ role: "user", content: "test" }];
-  assert.equal(Array.isArray(messages), true);
-  assert.equal(messages.length, 1);
-  assert.equal(messages[0].role, "user");
+  assertEqual(Array.isArray(messages), true);
+  assertEqual(messages.length, 1);
+  assertEqual(messages[0].role, "user");
 });
