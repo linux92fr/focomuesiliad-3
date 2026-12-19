@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, AlertCircle, Info, Calendar, Megaphone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { safeLinkUrl } from '@/lib/safe-url';
 
 interface FlashBannerProps {
   message: string;
@@ -132,11 +133,12 @@ const FlashBanner = ({
     </div>
   );
 
-  if (!link) return content;
-  if (/^https?:\/\//i.test(link)) {
-    return <a href={link} target="_blank" rel="noreferrer">{content}</a>;
+  const safeLink = safeLinkUrl(link);
+  if (!safeLink) return content;
+  if (safeLink.startsWith('/') || safeLink.startsWith('#')) {
+    return <Link to={safeLink}>{content}</Link>;
   }
-  return <Link to={link}>{content}</Link>;
+  return <a href={safeLink} target="_blank" rel="noopener noreferrer">{content}</a>;
 };
 
 export default FlashBanner;

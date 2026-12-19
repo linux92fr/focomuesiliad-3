@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,7 @@ const EventsManager = () => {
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [eventToDelete, setEventToDelete] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -64,6 +66,7 @@ const EventsManager = () => {
 
   const { data: events, isLoading } = useQuery({
     queryKey: ["admin-events"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("events")
@@ -196,9 +199,7 @@ const EventsManager = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm("Êtes-vous sûr de vouloir supprimer cet événement ?")) {
-      deleteMutation.mutate(id);
-    }
+    setEventToDelete(id);
   };
 
   const getEventTypeInfo = (type: string | null) => {
@@ -217,6 +218,14 @@ const EventsManager = () => {
 
   return (
     <Card>
+      <ConfirmDialog
+        open={Boolean(eventToDelete)}
+        onOpenChange={(open) => { if (!open) setEventToDelete(null); }}
+        title="Supprimer cet événement ?"
+        description="Êtes-vous sûr de vouloir supprimer cet événement ?"
+        confirmLabel="Supprimer"
+        onConfirm={() => { if (eventToDelete) deleteMutation.mutate(eventToDelete); }}
+      />
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2">
           <Calendar className="h-5 w-5" />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Mail, X } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { NewsletterSubscriptionForm } from "@/components/NewsletterSubscriptionForm";
 import { safeImageUrl, safeLinkUrl } from "@/lib/safe-url";
 
@@ -95,7 +95,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   }, []);
 
   const loadPopup = useCallback(async (authenticated: boolean) => {
-    if (silentRef.current) {
+    if (silentRef.current || !isSupabaseConfigured) {
       closeDialogNode();
       setCandidate(null);
       return;
@@ -123,7 +123,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
     const fallbackPopup: CampaignPopupRecord = {
       id: "ouverture-permanences-fo-2026",
       title: "Les permanences FO COM sont ouvertes !",
-      content: "FO COM UES ILIAD met en place des permanences syndicales pour être au plus près des salariés, vous écouter, répondre à vos questions et vous accompagner dans vos démarches.\\n\\nÀ Paris, retrouvez-nous les 1er et 3e mercredis de chaque mois, de 12 h à 14 h, au local FO situé au 16 rue de la Ville-l’Évêque, Paris 8e. Les rendez-vous peuvent être demandés directement depuis notre page dédiée.\\n\\nPermanence téléphonique : appelez le 01 84 16 67 54, du lundi au vendredi, de 10 h à 16 h.",
+      content: "FO COM UES ILIAD met en place des permanences syndicales pour être au plus près des salariés, vous écouter, répondre à vos questions et vous accompagner dans vos démarches.\\n\\nÀ Paris, retrouvez-nous les 1er et 3e mercredis de chaque mois, de 12 h à 14 h, au local FO situé au 16 rue de la Ville-l’Évêque, Paris 8e. Les rendez-vous peuvent être demandés directement depuis notre page dédiée.\\n\\nPermanence téléphonique : appelez le 01 23 45 67 89, du lundi au vendredi, de 10 h à 16 h.",
       button_text: "Découvrir les permanences",
       button_url: "/permanences",
       image_url: null,
@@ -147,6 +147,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   }, [candidate]);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     let mounted = true;
     const initialise = async () => {
       const { data } = await supabase.auth.getSession();
@@ -251,7 +252,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
               </div>
               <div className="rounded-2xl border border-teal-100 bg-teal-50/80 p-4 sm:p-5">
                 <p className="font-extrabold text-teal-900">📞 Permanence téléphonique FO COM</p>
-                <p className="mt-2 text-teal-950">Appelez-nous au <a href="tel:+33184166754" className="font-extrabold underline underline-offset-4">01 84 16 67 54</a>, du lundi au vendredi, de 10 h à 16 h.</p>
+                <p className="mt-2 text-teal-950">Appelez-nous au <a href="tel:+33123456789" className="font-extrabold underline underline-offset-4">01 23 45 67 89</a>, du lundi au vendredi, de 10 h à 16 h.</p>
               </div>
             </div>
           ) : (

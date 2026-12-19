@@ -179,41 +179,40 @@ const quickAccess = [
 
 export default function VosDroits() {
   return (
-    <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <section className="relative overflow-hidden rounded-3xl bg-[#13233A] p-6 text-white shadow-xl sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full border-[52px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-red-600/25 blur-3xl" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+    <div className="mx-auto w-full max-w-[1450px] space-y-6 px-4 pt-6 pb-8 sm:px-6 md:px-[clamp(22px,4vw,60px)]">
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] px-6 py-7 text-white sm:px-8 sm:py-9">
+        <div aria-hidden="true" className="pointer-events-none absolute right-[6%] -top-[180px] hidden h-[330px] w-[330px] rounded-full border border-white/10 shadow-[0_0_0_35px_rgba(255,255,255,0.03),0_0_0_75px_rgba(255,255,255,0.02)] md:block" />
+        <div className="relative grid gap-7 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
           <div>
-            <Badge className="mb-4 border border-white/15 bg-white/10 text-white hover:bg-white/10">
-              <Scale className="mr-1 h-3.5 w-3.5" /> Vos droits
-            </Badge>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">
-              Comprendre, vérifier et défendre vos droits
+            <p className="mb-3 inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.15em] text-[#80d5ce]">
+              <Scale className="h-3.5 w-3.5" /> Vos droits
+            </p>
+            <h1 className="text-balance text-[clamp(26px,3.1vw,38px)] font-extrabold leading-[1.1] tracking-[-0.035em]">
+              Comprendre, vérifier et défendre vos droits.
             </h1>
-            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-white/80 sm:text-lg">
+            <p className="mt-3 max-w-2xl text-[13px] leading-[1.65] text-[#d0d9e3] sm:text-[14px]">
               Retrouvez des repères pratiques sur le travail, la rémunération, le contrat, la protection sociale, la santé au travail et la formation. En cas de doute, FO COM peut vous accompagner.
             </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Button asChild className="bg-red-600 text-white hover:bg-red-700">
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <Button asChild className="bg-[#dc2626] text-white hover:bg-[#b91c1c]">
                 <a href="#assistant-juridique"><Bot className="mr-2 h-4 w-4" /> Poser une question</a>
               </Button>
-              <Button asChild variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">
+              <Button asChild variant="outline" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
                 <Link to="/contact"><Mail className="mr-2 h-4 w-4" /> Contacter FO COM</Link>
               </Button>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+          <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
             {[
               { icon: Scale, title: "Repères", text: "Identifier rapidement les sujets à vérifier." },
               { icon: Shield, title: "Protection", text: "Ne pas rester seul face à une difficulté." },
               { icon: Bot, title: "Assistant", text: "Une première orientation disponible en ligne." },
             ].map((item) => (
-              <div key={item.title} className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                <item.icon className="mb-3 h-5 w-5 text-red-200" />
-                <p className="font-bold">{item.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-white/70">{item.text}</p>
+              <div key={item.title} className="rounded-[12px] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
+                <item.icon className="mb-2 h-4 w-4 text-[#80d5ce]" />
+                <p className="text-[13px] font-bold">{item.title}</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-white/75">{item.text}</p>
               </div>
             ))}
           </div>
@@ -290,20 +289,20 @@ export default function VosDroits() {
         <ChatbotJuridique themeId="vos-droits" />
       </section>
 
-      <section className="mt-8 rounded-3xl bg-gradient-to-br from-teal-600 to-teal-700 p-6 text-white shadow-lg sm:p-8">
+      <section className="rounded-[13px] bg-[linear-gradient(145deg,#0e756f,#104d58)] p-6 text-white sm:p-7">
         <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
           <div>
-            <h2 className="text-xl font-extrabold">Besoin d’aide personnalisée ?</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-teal-50">
+            <h2 className="text-[19px] font-extrabold">Besoin d’aide personnalisée ?</h2>
+            <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-[#d0e7e4]">
               Une réponse dépend toujours des faits, du contrat, des accords applicables et des preuves disponibles. FO COM peut vous accompagner.
             </p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button asChild className="bg-white text-teal-700 hover:bg-teal-50">
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <Button asChild className="bg-white text-[#0f766e] hover:bg-[#e9f8f6]">
               <Link to="/contact"><Mail className="mr-2 h-4 w-4" /> Contact</Link>
             </Button>
-            <Button asChild variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20">
-              <a href="tel:0187154311"><Phone className="mr-2 h-4 w-4" /> 01 87 15 43 11</a>
+            <Button asChild variant="outline" className="border-white/35 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+              <a href="tel:+33123456789"><Phone className="mr-2 h-4 w-4" /> 01 23 45 67 89</a>
             </Button>
           </div>
         </div>
@@ -341,6 +340,6 @@ export default function VosDroits() {
           </IndiceAvent>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

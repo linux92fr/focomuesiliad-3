@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { Link } from "react-router-dom";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,6 +67,7 @@ const ArticlesManager = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [activeTab, setActiveTab] = useState("edit");
+  const [articleToDelete, setArticleToDelete] = useState<string | null>(null);
 
   // Form state
   const [title, setTitle] = useState("");
@@ -78,6 +81,7 @@ const ArticlesManager = () => {
   // Fetch articles
   const { data: articles = [], isLoading: articlesLoading } = useQuery({
     queryKey: ["admin-articles"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("articles")
@@ -294,9 +298,7 @@ const ArticlesManager = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (confirm("Êtes-vous sûr de vouloir supprimer cet article ?")) {
-      deleteMutation.mutate(id);
-    }
+    setArticleToDelete(id);
   };
 
   const getCategoryName = (categoryId: string | null) => {
@@ -471,13 +473,10 @@ const ArticlesManager = () => {
                             className={formErrors.cover_image ? "border-destructive" : ""}
                           />
                           {safeCoverImage && (
-                            <Button 
-                              type="button" 
-                              variant="outline" 
-                              size="icon"
-                              onClick={() => window.open(safeCoverImage, "_blank", "noopener,noreferrer")}
-                            >
-                              <ExternalLink className="h-4 w-4" />
+                            <Button type="button" variant="outline" size="icon" asChild>
+                              <a href={safeCoverImage} target="_blank" rel="noopener noreferrer" aria-label="Ouvrir l'image de couverture">
+                                <ExternalLink className="h-4 w-4" />
+                              </a>
                             </Button>
                           )}
                         </div>
@@ -726,6 +725,15 @@ const ArticlesManager = () => {
         </CardContent>
       </Card>
 
+      <ConfirmDialog
+        open={Boolean(articleToDelete)}
+        onOpenChange={(open) => { if (!open) setArticleToDelete(null); }}
+        title="Supprimer cet article ?"
+        description="Êtes-vous sûr de vouloir supprimer cet article ?"
+        confirmLabel="Supprimer"
+        onConfirm={() => { if (articleToDelete) deleteMutation.mutate(articleToDelete); }}
+      />
+
       {/* Preview Dialog */}
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
@@ -733,14 +741,11 @@ const ArticlesManager = () => {
             <DialogTitle className="flex items-center justify-between">
               <span>Aperçu de l'article</span>
               {previewArticle?.published && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.open(`/publication/${previewArticle.slug}`, "_blank")}
-                  className="gap-2"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Voir sur le site
+                <Button variant="outline" size="sm" asChild className="gap-2">
+                  <Link to={`/publication/${previewArticle.slug}`} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-4 w-4" />
+                    Voir sur le site
+                  </Link>
                 </Button>
               )}
             </DialogTitle>

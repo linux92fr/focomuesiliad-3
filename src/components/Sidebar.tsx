@@ -1,92 +1,93 @@
-import { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
-import { LogIn } from "lucide-react";
-import logoFocom from "@/assets/logo-focom.png";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowRight, CircleHelp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
-import AuthModal from "@/components/AuthModal";
 import { getVisibleNavigationItems, publicNavigationSections } from "@/config/publicNavigation";
 import type { PublicNavigationItem } from "@/config/publicNavigation";
 
-function NavItem({ item, onNavigate }: { item: PublicNavigationItem; onNavigate?: () => void }) {
+function NavItem({ item }: { item: PublicNavigationItem }) {
   const location = useLocation();
   const Icon = item.icon;
-  const isActive = item.end ? location.pathname === item.to : location.pathname.startsWith(item.to);
+  const isActive = item.end
+    ? location.pathname === item.to
+    : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
 
   return (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.end}
-      onClick={onNavigate}
-      className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${
+      aria-current={isActive ? "page" : undefined}
+      className={`my-0.5 flex items-center gap-3 rounded-[9px] px-3 py-[10px] text-[13px] font-semibold transition-colors whitespace-nowrap ${
         isActive
-          ? "bg-secondary text-secondary-foreground"
-          : item.highlight
-            ? "bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground"
-            : "text-foreground hover:bg-muted"
+          ? "bg-[#fff1f1] text-[#c91f2b]"
+          : "text-[#68778a] hover:bg-[#fff1f1] hover:text-[#c91f2b]"
       }`}
     >
-      <Icon className="h-5 w-5 shrink-0" />
+      <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.8} />
       <span className="truncate">{item.label}</span>
-    </NavLink>
+    </Link>
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+const Sidebar = () => {
   const { user } = useAuth();
   const { isAuthenticated: isAdmin } = useAdminAuth();
-  const [authOpen, setAuthOpen] = useState(false);
 
   return (
-    <>
-      <div className="border-b border-border p-5">
-        <div className="flex items-center gap-3">
-          <img loading="lazy" src={logoFocom} alt="FOCOM" className="h-12 w-12 object-contain" />
-          <div className="min-w-0">
-            <div className="font-display text-lg font-black leading-none text-primary">FOCOM</div>
-            <div className="mt-1 font-display text-base font-black leading-none text-secondary">UES ILIAD</div>
-            <div className="mt-1 text-[9px] font-bold tracking-wider text-muted-foreground">NOTRE FORCE, VOS DROITS</div>
-          </div>
-        </div>
-      </div>
+    <aside
+      aria-label="Navigation principale"
+      className="hidden h-screen w-[252px] shrink-0 flex-col border-r border-[#e8edf2] bg-white px-[18px] py-[27px] lg:flex"
+    >
+      <Link to="/" className="flex items-center gap-[11px] px-[9px] pb-9" aria-label="FO COM - accueil">
+        <span className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-tl-[12px] rounded-tr-[5px] rounded-br-[12px] rounded-bl-[5px] bg-[#dc2626] text-[16px] font-black tracking-tight text-white">
+          FO
+        </span>
+        <span className="min-w-0">
+          <strong className="block text-[15px] font-extrabold leading-tight tracking-[0.04em] text-[#17243a]">
+            FO COM
+          </strong>
+          <small className="mt-[3px] block text-[9px] font-bold tracking-[0.18em] text-[#8995a5]">
+            UES ILIAD
+          </small>
+        </span>
+      </Link>
 
-      <nav aria-label="Navigation principale" className="flex-1 space-y-5 overflow-y-auto p-3">
-        {publicNavigationSections.map((section) => {
+      <nav className="flex-1 overflow-y-auto" aria-label="Menu latéral">
+        {publicNavigationSections.map((section, idx) => {
           const items = getVisibleNavigationItems(section.items, Boolean(user), isAdmin);
           if (items.length === 0) return null;
           return (
-            <div key={section.label} className="space-y-1">
-              <p className="px-4 pb-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground">{section.label}</p>
-              {items.map((item) => <NavItem key={item.label} item={item} onNavigate={onNavigate} />)}
+            <div key={section.label} className={idx > 0 ? "mt-7" : ""}>
+              <p className="mb-[11px] px-[11px] text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9aa5b3]">
+                {section.label}
+              </p>
+              {items.map((item) => (
+                <NavItem key={item.to} item={item} />
+              ))}
             </div>
           );
         })}
-        {!user && (
-          <button
-            type="button"
-            onClick={() => { setAuthOpen(true); onNavigate?.(); }}
-            className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-foreground hover:bg-muted"
-          >
-            <LogIn className="h-5 w-5 shrink-0" />
-            <span className="truncate">Se connecter</span>
-          </button>
-        )}
       </nav>
 
-      <div className="border-t border-border bg-muted/30 p-5">
-        <p className="text-xs italic leading-relaxed text-muted-foreground">Seul on va plus vite,<br />ensemble on va plus loin.</p>
-        <div className="mt-3 text-xs font-black tracking-wider text-primary">FOCOM UES ILIAD</div>
+      <div className="mt-auto pt-6">
+        <div className="flex gap-2.5 rounded-[12px] border border-[#edf0f3] px-2.5 py-3.5 text-[#0d9488]">
+          <CircleHelp className="mt-0.5 h-[18px] w-[18px] shrink-0" />
+          <span className="min-w-0">
+            <strong className="block text-[11px] font-bold text-[#243247]">Besoin d'aide ?</strong>
+            <small className="mt-1 block text-[10px] leading-[1.45] text-[#8792a0]">
+              Les élus FO COM vous accompagnent.
+            </small>
+          </span>
+        </div>
+        <Link
+          to="/contact"
+          className="flex items-center justify-between px-[11px] pt-3.5 pb-0.5 text-[11px] font-bold text-[#c91f2b] transition-opacity hover:opacity-80"
+        >
+          <span>Contacter FO COM</span>
+          <ArrowRight className="h-[15px] w-[15px]" />
+        </Link>
       </div>
-
-      <AuthModal open={authOpen} onOpenChange={setAuthOpen} />
-    </>
+    </aside>
   );
-}
-
-const Sidebar = () => (
-  <aside className="hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-card lg:flex">
-    <SidebarContent />
-  </aside>
-);
+};
 
 export default Sidebar;

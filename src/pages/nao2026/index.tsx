@@ -149,29 +149,31 @@ const statusCards = [
 const Nao2026 = () => {
   return (
     <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <section className="relative overflow-hidden rounded-3xl bg-[#13233A] p-6 text-white shadow-xl sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full border-[52px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-red-600/25 blur-3xl" />
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] p-6 text-white sm:p-8 lg:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-[56px] -top-[90px] h-[280px] w-[280px] rounded-full border-[48px] border-white/[0.045]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-[110px] right-[120px] h-[240px] w-[240px] rounded-full border-[44px] border-white/[0.035]"
+        />
         <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
           <div>
-            <div className="mb-4 flex flex-wrap gap-2">
-              <Badge className="border border-red-300/20 bg-red-500/20 text-red-100 hover:bg-red-500/20">
-                <Megaphone className="mr-1 h-3.5 w-3.5" /> NAO 2026
-              </Badge>
-              <Badge className="border border-white/15 bg-white/10 text-white hover:bg-white/10">UES ILIAD</Badge>
-              <Badge className="border-0 bg-yellow-400 text-yellow-950 hover:bg-yellow-400">Position FO COM</Badge>
-            </div>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">
+            <p className="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">
+              <Megaphone className="h-3.5 w-3.5" /> NAO 2026 · UES ILIAD · Position FO COM
+            </p>
+            <h1 className="text-balance text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">
               La Direction refuse de négocier : FO ne signera pas cet accord insuffisant
             </h1>
             <p className="mt-4 max-w-3xl text-sm leading-relaxed text-white/80 sm:text-lg">
               Après quatre réunions de pseudo-négociations, la Direction présente une enveloppe globale limitée à 1,6 %. Pour FO COM, ces propositions ne répondent ni à l’inflation, ni aux attentes légitimes des salariés.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <Button asChild className="bg-red-600 text-white hover:bg-red-700">
+              <Button asChild className="rounded-lg bg-[#dc2626] text-white hover:bg-[#b91c1c]">
                 <Link to="/contact"><Mail className="mr-2 h-4 w-4" /> Contacter FO COM</Link>
               </Button>
-              <Button asChild variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">
+              <Button asChild variant="outline" className="rounded-lg border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
                 <Link to="/nao2026/formulaire"><Megaphone className="mr-2 h-4 w-4" /> Donner mon avis</Link>
               </Button>
             </div>
@@ -179,9 +181,9 @@ const Nao2026 = () => {
 
           <div className="grid gap-3 sm:grid-cols-2">
             {statusCards.map((card) => (
-              <div key={card.label} className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                <card.icon className="mb-3 h-5 w-5 text-red-200" />
-                <p className="text-xs font-bold uppercase tracking-wide text-white/60">{card.label}</p>
+              <div key={card.label} className="rounded-[13px] border border-white/10 bg-white/[0.08] p-4 backdrop-blur-sm">
+                <card.icon className="mb-3 h-5 w-5 text-[#80d5ce]" />
+                <p className="text-xs font-bold uppercase tracking-wide text-white/65">{card.label}</p>
                 <p className="mt-1 text-2xl font-extrabold text-white">{card.value}</p>
                 <p className="mt-1 text-xs text-white/70">{card.detail}</p>
               </div>
@@ -190,10 +192,10 @@ const Nao2026 = () => {
         </div>
       </section>
 
-      <section className="mt-6 rounded-2xl border-2 border-red-200 bg-red-50 p-5 shadow-sm sm:p-6">
+      <section className="mt-6 rounded-[13px] border border-red-200 bg-red-50/90 p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#dc2626] text-white">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div>
@@ -203,19 +205,19 @@ const Nao2026 = () => {
               </p>
             </div>
           </div>
-          <div className="rounded-xl bg-white px-4 py-3 text-center shadow-sm lg:w-56">
+          <div className="rounded-xl border border-red-100 bg-white px-4 py-3 text-center lg:w-56">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Conclusion FO</p>
-            <p className="text-2xl font-black text-red-600">Non-signature</p>
+            <p className="text-2xl font-black text-[#dc2626]">Non-signature</p>
           </div>
         </div>
       </section>
 
       <section className="mt-8 grid gap-4 md:grid-cols-4">
         {directionBudgets.map((item) => (
-          <Card key={item.entite} className="border-slate-200 shadow-sm">
+          <Card key={item.entite} className="rounded-[13px] border-[#e9edf2] shadow-none">
             <CardContent className="p-4">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{item.entite}</p>
-              <p className="mt-2 text-3xl font-extrabold text-red-600">{item.budget}</p>
+              <p className="mt-2 text-3xl font-extrabold text-[#dc2626]">{item.budget}</p>
               <p className="mt-1 text-xs text-slate-500">Révisions salariales : <strong>{item.revisions}</strong></p>
               <p className="text-xs text-slate-500">Mesures sociales : <strong>{item.social}</strong></p>
             </CardContent>
@@ -223,7 +225,7 @@ const Nao2026 = () => {
         ))}
       </section>
 
-      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section className="mt-8 rounded-[13px] border border-[#e9edf2] bg-white p-5 sm:p-6">
         <div className="mb-5 flex items-center gap-3">
           <CalendarDays className="h-5 w-5 text-teal-600" />
           <div>

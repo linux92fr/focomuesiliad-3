@@ -32,11 +32,21 @@ const SUPABASE_KEY = !PLACEHOLDER_VALUES.has(rawSupabaseKey)
   ? rawSupabaseKey
   : '';
 
-if (!SUPABASE_KEY) {
-  throw new Error(
-    'Missing Supabase anon key. Please set VITE_SUPABASE_ANON_KEY in your deployment environment.'
+export const isSupabaseConfigured = Boolean(SUPABASE_KEY);
+
+if (!isSupabaseConfigured) {
+  console.warn(
+    '[FO COM] VITE_SUPABASE_ANON_KEY is not set — running with offline Supabase stub so the preview can boot.'
   );
 }
+
+const OFFLINE_SUPABASE_KEY = SUPABASE_KEY || 'unconfigured-preview-anon-key';
+
+const offlineFetch: typeof fetch = async () =>
+  new Response(JSON.stringify({ message: 'Supabase is not configured in this environment.' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
 
 // Verrou en mémoire (par onglet) pour sérialiser les opérations d'auth de supabase-js
 // (getSession / refreshSession). navigator.locks provoquait un AbortError intermittent
@@ -85,14 +95,15 @@ function createAuthMutex(watchdogMs = AUTH_LOCK_WATCHDOG_MS) {
 
 const authMutex = createAuthMutex();
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_KEY, {
+export const supabase = createClient<Database>(SUPABASE_URL, OFFLINE_SUPABASE_KEY, {
   auth: {
     storage: localStorage,
     experimental: { passkey: true },
     persistSession: true,
-    autoRefreshToken: true,
+    autoRefreshToken: isSupabaseConfigured,
     lock: async (_name, _acquireTimeout, fn) => authMutex(fn),
   },
+  ...(isSupabaseConfigured ? {} : { global: { fetch: offlineFetch } }),
 });
 
 // Valeurs résolues, réutilisables pour un upload direct (XHR) plus robuste sur mobile

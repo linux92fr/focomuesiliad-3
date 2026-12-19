@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 /* ── Fixed AnimatedCounter (was using useState for side effects) ── */
 function AnimatedCounter({ target, suffix = "" }: { target: number; suffix?: string }) {
@@ -60,6 +61,7 @@ export default function AdminBilan() {
   const [bilans, setBilans] = useState<Bilan[]>(initialBilans);
   const [modal, setModal] = useState<{ mode: "add" | "edit"; item?: Bilan } | null>(null);
   const [form, setForm] = useState<Omit<Bilan, "id" | "downloads">>(emptyForm());
+  const [bilanToDelete, setBilanToDelete] = useState<{ id: number; title: string } | null>(null);
 
   const openAdd = () => { setForm(emptyForm()); setModal({ mode: "add" }); };
   const openEdit = (item: Bilan) => { setForm({ title: item.title, period: item.period, status: item.status }); setModal({ mode: "edit", item }); };
@@ -77,10 +79,7 @@ export default function AdminBilan() {
   };
 
   const handleDelete = (id: number, title: string) => {
-    if (window.confirm(`Supprimer "${title}" définitivement ?`)) {
-      setBilans((prev) => prev.filter((b) => b.id !== id));
-      toast.success("Bilan supprimé");
-    }
+    setBilanToDelete({ id, title });
   };
 
   const handleDownload = (title: string) => {
@@ -129,6 +128,11 @@ export default function AdminBilan() {
             </div>
           </div>
         )}
+
+        {/* ── Avertissement données locales ────────────────── */}
+        <div role="note" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+          <strong>Mode démonstration local :</strong> cet écran affiche des données simulées en mémoire. Les modifications ne sont pas encore enregistrées dans Supabase et seront réinitialisées au rechargement de la page.
+        </div>
 
         {/* ── Stats ─────────────────────────────────────────── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -209,6 +213,18 @@ export default function AdminBilan() {
             </div>
           </CardContent>
         </Card>
+        <ConfirmDialog
+          open={Boolean(bilanToDelete)}
+          onOpenChange={(open) => { if (!open) setBilanToDelete(null); }}
+          title="Supprimer ce bilan ?"
+          description={bilanToDelete ? `Supprimer « ${bilanToDelete.title} » définitivement ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => {
+            if (!bilanToDelete) return;
+            setBilans((prev) => prev.filter((b) => b.id !== bilanToDelete.id));
+            toast.success("Bilan supprimé");
+          }}
+        />
       </AdminLayout>
     </AdminAuthGuard>
   );

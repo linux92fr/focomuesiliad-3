@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Loader2, UserPlus, RefreshCw, UserRoundX, UserRoundCheck, Users, ShieldAlert, Mail } from "lucide-react";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,13 +18,14 @@ function SmartUsersContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [existingEmail, setExistingEmail] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
   const [resetSendingId, setResetSendingId] = useState("");
   const [error, setError] = useState("");
 
   const invokeAdmin = async (payload: Record<string, unknown>) => {
+    if (!isSupabaseConfigured) throw new Error("Supabase n’est pas configuré dans cet environnement.");
     const { data, error } = await supabase.functions.invoke("smart-users-admin", { body: payload });
     if (error) {
       const detail = (data as { error?: string } | null)?.error;
@@ -35,6 +36,10 @@ function SmartUsersContent() {
   };
 
   const loadUsers = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -48,7 +53,10 @@ function SmartUsersContent() {
     }
   }, []);
 
-  useEffect(() => { void loadUsers(); }, [loadUsers]);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    void loadUsers();
+  }, [loadUsers]);
 
   const createUser = async (event: FormEvent) => {
     event.preventDefault();

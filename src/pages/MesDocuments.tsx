@@ -1,21 +1,33 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
 import { PortalPageHero } from "@/components/PortalPageHero";
+import { PersonalSpaceNav } from "@/components/PersonalSpaceNav";
+import AuthModal from "@/components/AuthModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import DOMPurify from "dompurify";
 import {
   Plus, FileText, Download, Trash2, Loader2, Lock, Globe, FolderOpen, Folder,
-  ChevronRight, Upload, Eye, X,
+  ChevronRight, Upload, Eye, X, Search, RotateCcw,
 } from "lucide-react";
 
 interface DocumentFolder {
@@ -107,13 +119,19 @@ export default function MesDocuments() {
   const [documents, setDocuments] = useState<UserDocument[]>([]);
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
   const [activeFolder, setActiveFolder] = useState<string>(ALL_FOLDERS);
-  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [visibilityFilter, setVisibilityFilter] = useState<"all" | "private" | "public">("all");
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [addOpen, setAddOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<UserDocument | null>(null);
+  const [docToDelete, setDocToDelete] = useState<UserDocument | null>(null);
+  const [folderToDelete, setFolderToDelete] = useState<DocumentFolder | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchFolders = useCallback(async () => {
-    if (!user) return;
+    if (!isSupabaseConfigured || !user) return;
     const { data, error } = await supabase
       .from("document_folders")
       .select("id, name")
@@ -123,7 +141,7 @@ export default function MesDocuments() {
   }, [user]);
 
   const fetchDocuments = useCallback(async () => {
-    if (!user) return;
+    if (!isSupabaseConfigured || !user) return;
     const { data, error } = await supabase
       .from("user_documents")
       .select("*")
@@ -135,13 +153,13 @@ export default function MesDocuments() {
   }, [user]);
 
   useEffect(() => {
-    if (authLoading) return;
+    if (!isSupabaseConfigured || authLoading || !user) return;
     const timer = window.setTimeout(() => {
       void fetchDocuments();
       void fetchFolders();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [authLoading, fetchDocuments, fetchFolders]);
+  }, [authLoading, user, fetchDocuments, fetchFolders]);
 
   const togglePublic = async (doc: UserDocument) => {
     const { error } = await supabase
@@ -156,33 +174,60 @@ export default function MesDocuments() {
   const handleDownload = async (doc: UserDocument) => {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(doc.file_path, 60);
     if (error || !data?.signedUrl) return toast.error("Impossible de télécharger le fichier");
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    const link = document.createElement("a");
+    link.href = data.signedUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.download = doc.file_name;
+    link.click();
   };
 
-  const handleDelete = async (doc: UserDocument) => {
-    if (!window.confirm(`Supprimer "${doc.title}" définitivement ?`)) return;
-    await supabase.storage.from(BUCKET).remove([doc.file_path]);
-    const { error } = await supabase.from("user_documents").delete().eq("id", doc.id);
+  const confirmDeleteDoc = async () => {
+    if (!docToDelete) return;
+    setDeleting(true);
+    await supabase.storage.from(BUCKET).remove([docToDelete.file_path]);
+    const { error } = await supabase.from("user_documents").delete().eq("id", docToDelete.id);
+    setDeleting(false);
     if (error) return toast.error(`Impossible de supprimer : ${getSupabaseErrorMessage(error)}`);
-    setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
+    setDocuments((prev) => prev.filter((d) => d.id !== docToDelete.id));
+    setDocToDelete(null);
     toast.success("Document supprimé");
   };
 
-  const handleDeleteFolder = async (folder: DocumentFolder) => {
-    if (!window.confirm(`Supprimer le dossier "${folder.name}" ? Les documents qu'il contient ne seront pas supprimés.`)) return;
-    const { error } = await supabase.from("document_folders").delete().eq("id", folder.id);
+  const confirmDeleteFolder = async () => {
+    if (!folderToDelete) return;
+    setDeleting(true);
+    const { error } = await supabase.from("document_folders").delete().eq("id", folderToDelete.id);
+    setDeleting(false);
     if (error) return toast.error(`Impossible de supprimer le dossier : ${getSupabaseErrorMessage(error)}`);
-    setFolders((prev) => prev.filter((f) => f.id !== folder.id));
-    setDocuments((prev) => prev.map((d) => (d.folder_id === folder.id ? { ...d, folder_id: null } : d)));
-    if (activeFolder === folder.id) setActiveFolder(ALL_FOLDERS);
+    setFolders((prev) => prev.filter((f) => f.id !== folderToDelete.id));
+    setDocuments((prev) => prev.map((d) => (d.folder_id === folderToDelete.id ? { ...d, folder_id: null } : d)));
+    if (activeFolder === folderToDelete.id) setActiveFolder(ALL_FOLDERS);
+    setFolderToDelete(null);
     toast.success("Dossier supprimé");
   };
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleDocuments = documents.filter((d) => {
-    if (activeFolder === ALL_FOLDERS) return true;
-    if (activeFolder === ROOT_FOLDER) return !d.folder_id;
-    return d.folder_id === activeFolder;
+    const matchesFolder =
+      activeFolder === ALL_FOLDERS ||
+      (activeFolder === ROOT_FOLDER ? !d.folder_id : d.folder_id === activeFolder);
+    const matchesVisibility =
+      visibilityFilter === "all" ||
+      (visibilityFilter === "public" ? d.is_public : !d.is_public);
+    const matchesQuery =
+      normalizedQuery === "" ||
+      d.title.toLowerCase().includes(normalizedQuery) ||
+      d.file_name.toLowerCase().includes(normalizedQuery) ||
+      (d.description || "").toLowerCase().includes(normalizedQuery);
+    return matchesFolder && matchesVisibility && matchesQuery;
   });
+  const hasFilters = searchQuery.trim() !== "" || visibilityFilter !== "all" || activeFolder !== ALL_FOLDERS;
+  const resetFilters = () => {
+    setSearchQuery("");
+    setVisibilityFilter("all");
+    setActiveFolder(ALL_FOLDERS);
+  };
 
   if (authLoading) {
     return (
@@ -198,8 +243,9 @@ export default function MesDocuments() {
   if (!user) {
     return (
       <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-        <div className="mx-auto max-w-[1000px] space-y-6">
-          <PageBreadcrumb steps={[{ label: 'Mes documents' }]} />
+        <div className="mx-auto max-w-[1200px] space-y-6">
+          <PageBreadcrumb steps={[{ label: "Mes documents" }]} />
+          <PersonalSpaceNav />
           <PortalPageHero
             eyebrow="Espace adhérent"
             title="Votre bibliothèque personnelle, toujours à portée de main."
@@ -210,17 +256,22 @@ export default function MesDocuments() {
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
               <Lock className="h-7 w-7" />
             </div>
-            <h2 className="mt-5 text-xl font-extrabold text-slate-900">Connexion requise</h2>
+            <h2 className="mt-5 text-xl font-extrabold text-slate-900">
+              {!isSupabaseConfigured ? "Bibliothèque non connectée dans cet aperçu" : "Connexion requise"}
+            </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-500">
-              Pour accéder à vos documents, vous devez être connecté à votre espace adhérent.
+              {!isSupabaseConfigured
+                ? "Configurez les variables Supabase dans cet environnement pour consulter et classer vos documents."
+                : "Pour accéder à vos documents, vous devez être connecté à votre espace adhérent."}
             </p>
-            <Link to="/profil">
-              <Button className="mt-6 bg-red-600 text-white hover:bg-red-700">
+            {isSupabaseConfigured && (
+              <Button onClick={() => setAuthOpen(true)} className="mt-6 bg-red-600 text-white hover:bg-red-700">
                 Se connecter <ChevronRight className="ml-1 h-4 w-4" />
               </Button>
-            </Link>
+            )}
           </section>
         </div>
+        <AuthModal open={authOpen} onOpenChange={setAuthOpen} />
       </main>
     );
   }
@@ -231,7 +282,8 @@ export default function MesDocuments() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
       <div className="mx-auto w-full max-w-[1400px] space-y-6">
-        <PageBreadcrumb steps={[{ label: 'Mes documents' }]} />
+        <PageBreadcrumb steps={[{ label: "Mes documents" }]} />
+        <PersonalSpaceNav />
 
         <PortalPageHero
           eyebrow="Espace adhérent"
@@ -280,6 +332,37 @@ export default function MesDocuments() {
               </Button>
             </div>
 
+            <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Rechercher par titre, nom de fichier ou description…"
+                  className="pl-10"
+                  aria-label="Rechercher un document"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select value={visibilityFilter} onValueChange={(v) => setVisibilityFilter(v as "all" | "private" | "public")}>
+                  <SelectTrigger className="w-[160px]" aria-label="Filtrer par visibilité">
+                    <SelectValue placeholder="Visibilité" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tous ({documents.length})</SelectItem>
+                    <SelectItem value="private">Privés ({privateDocuments})</SelectItem>
+                    <SelectItem value="public">Publics ({publicDocuments})</SelectItem>
+                  </SelectContent>
+                </Select>
+                {hasFilters && (
+                  <Button variant="outline" size="sm" onClick={resetFilters} className="gap-1.5">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Réinitialiser
+                  </Button>
+                )}
+              </div>
+            </div>
+
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -306,9 +389,9 @@ export default function MesDocuments() {
                   </button>
                   <button
                     type="button"
-                    onClick={(event) => { event.stopPropagation(); handleDeleteFolder(folder); }}
+                    onClick={(event) => { event.stopPropagation(); setFolderToDelete(folder); }}
                     aria-label={`Supprimer le dossier ${folder.name}`}
-                    className={`absolute right-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 ${activeFolder === folder.id ? "text-white/80 hover:text-white" : "text-slate-400 hover:text-red-600"}`}
+                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 opacity-70 transition-opacity hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 ${activeFolder === folder.id ? "text-white/80 hover:text-white" : "text-slate-400 hover:text-red-600"}`}
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -359,7 +442,7 @@ export default function MesDocuments() {
                         <Button variant="ghost" size="sm" onClick={() => handleDownload(doc)} aria-label="Télécharger">
                           <Download className="h-4 w-4 text-slate-400 hover:text-red-600" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleDelete(doc)} aria-label="Supprimer">
+                        <Button variant="ghost" size="sm" onClick={() => setDocToDelete(doc)} aria-label="Supprimer">
                           <Trash2 className="h-4 w-4 text-slate-400 hover:text-red-600" />
                         </Button>
                       </div>
@@ -394,6 +477,48 @@ export default function MesDocuments() {
           onCreated={fetchFolders}
         />
         <PreviewDialog doc={previewDoc} onClose={() => setPreviewDoc(null)} />
+
+        <AlertDialog open={Boolean(docToDelete)} onOpenChange={(open) => { if (!open && !deleting) setDocToDelete(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Supprimer ce document ?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Cette action supprimera définitivement «&nbsp;{docToDelete?.title}&nbsp;». Elle ne peut pas être annulée.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Annuler</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => { e.preventDefault(); void confirmDeleteDoc(); }}
+                disabled={deleting}
+                className="bg-red-600 text-white hover:bg-red-700"
+              >
+                {deleting ? "Suppression…" : "Supprimer"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={Boolean(folderToDelete)} onOpenChange={(open) => { if (!open && !deleting) setFolderToDelete(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Supprimer ce dossier ?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Le dossier «&nbsp;{folderToDelete?.name}&nbsp;» sera supprimé. Les documents qu’il contient seront conservés sans dossier.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleting}>Annuler</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(e) => { e.preventDefault(); void confirmDeleteFolder(); }}
+                disabled={deleting}
+                className="bg-red-600 text-white hover:bg-red-700"
+              >
+                {deleting ? "Suppression…" : "Supprimer"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </main>
   );

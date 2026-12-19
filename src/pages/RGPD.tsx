@@ -95,7 +95,7 @@ export default function RGPD() {
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <p className="font-extrabold text-slate-900">FOCOM UES ILIAD</p>
                 <p className="mt-2">8 rue de la Ville l’Évêque, 75008 Paris</p>
-                <p className="mt-1">Téléphone : <a className="font-semibold text-slate-900 hover:text-red-600" href="tel:+33187154311">01 87 15 43 11</a></p>
+                <p className="mt-1">Téléphone : <a className="font-semibold text-slate-900 hover:text-red-600" href="tel:+33123456789">01 23 45 67 89</a></p>
                 <p className="mt-1">E-mail : <a className="font-semibold text-slate-900 hover:text-red-600" href="mailto:contact@focomues-iliad.fr">contact@focomues-iliad.fr</a></p>
               </div>
             </LegalSection>
@@ -265,9 +265,9 @@ export default function RGPD() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-3xl border-slate-200/80 bg-[#13233A] text-white shadow-sm">
+            <Card className="rounded-[13px] border-0 bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] text-white shadow-none">
               <CardContent className="p-5">
-                <CalendarDays className="h-5 w-5 text-teal-300" />
+                <CalendarDays className="h-5 w-5 text-[#80d5ce]" />
                 <p className="mt-3 text-sm font-extrabold">Dernière mise à jour</p>
                 <p className="mt-1 text-xs text-white/65">23 novembre 2026</p>
                 <Link to="/mentions-legales" className="mt-4 inline-flex text-xs font-bold text-teal-200 hover:text-white">

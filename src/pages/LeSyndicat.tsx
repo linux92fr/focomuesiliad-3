@@ -247,41 +247,36 @@ function RepresentantCard({ rep }: { rep: typeof representants[number] }) {
 export default function LeSyndicat() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <section className="relative overflow-hidden rounded-3xl bg-[#13233A] p-6 text-white shadow-xl sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full border-[52px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-red-600/25 blur-3xl" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] px-6 py-7 text-white sm:px-8 sm:py-9">
+        <div aria-hidden="true" className="pointer-events-none absolute right-[6%] -top-[180px] hidden h-[330px] w-[330px] rounded-full border border-white/10 shadow-[0_0_0_35px_rgba(255,255,255,0.03),0_0_0_75px_rgba(255,255,255,0.02)] md:block" />
+        <div className="relative grid gap-7 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
           <div>
-            <Badge className="mb-4 border border-white/15 bg-white/10 text-white hover:bg-white/10">À propos</Badge>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">
-              Le syndicat FO COM UES ILIAD
+            <p className="mb-3 text-[10px] font-extrabold uppercase tracking-[0.15em] text-[#80d5ce]">À propos</p>
+            <h1 className="text-balance text-[clamp(26px,3.1vw,38px)] font-extrabold leading-[1.1] tracking-[-0.035em]">
+              Le syndicat FO COM UES ILIAD.
             </h1>
-            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-white/80 sm:text-lg">
+            <p className="mt-3 max-w-2xl text-[13px] leading-[1.65] text-[#d0d9e3] sm:text-[14px]">
               FO COM UES ILIAD représente les salariés du groupe ILIAD. Notre rôle : informer, défendre, négocier et construire un rapport de force utile au quotidien.
             </p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              {entities.map((entity) => (
-                <span key={entity} className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white/85">
-                  {entity}
-                </span>
-              ))}
-            </div>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Button asChild className="bg-red-600 text-white hover:bg-red-700">
+            <p className="mt-4 text-[12px] font-semibold text-white/80">
+              {entities.join(" · ")}
+            </p>
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <Button asChild className="bg-[#dc2626] text-white hover:bg-[#b91c1c]">
                 <Link to="/adhesion">Adhérer à FO COM <ArrowRight className="ml-2 h-4 w-4" /></Link>
               </Button>
-              <Button asChild variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">
+              <Button asChild variant="outline" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
                 <Link to="/contact">Contacter un représentant</Link>
               </Button>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+          <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
             {keyFigures.map((figure) => (
-              <div key={figure.label} className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                <figure.icon className="mb-3 h-5 w-5 text-red-200" />
-                <p className="text-3xl font-black text-white">{figure.value}</p>
-                <p className="mt-1 text-xs font-bold uppercase tracking-wide text-white/60">{figure.label}</p>
+              <div key={figure.label} className="rounded-[12px] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
+                <figure.icon className="mb-2 h-4 w-4 text-[#80d5ce]" />
+                <p className="tabular-nums text-2xl font-black text-white">{figure.value}</p>
+                <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-white/70">{figure.label}</p>
               </div>
             ))}
           </div>
@@ -452,20 +447,20 @@ export default function LeSyndicat() {
         </TabsContent>
       </Tabs>
 
-      <section className="mt-8 rounded-3xl bg-gradient-to-br from-teal-600 to-teal-700 p-6 text-white shadow-lg sm:p-8">
+      <section className="mt-8 rounded-[13px] bg-[linear-gradient(145deg,#0e756f,#104d58)] p-6 text-white sm:p-7">
         <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
           <div>
-            <h2 className="text-xl font-extrabold">Besoin d’un représentant FO COM ?</h2>
-            <p className="mt-2 text-sm leading-relaxed text-teal-50">
+            <h2 className="text-[19px] font-extrabold">Besoin d’un représentant FO COM ?</h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#d0e7e4]">
               Une question sur vos droits, un dossier individuel, une difficulté avec la Direction ou un besoin d’accompagnement : contactez-nous.
             </p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Button asChild className="bg-white text-teal-700 hover:bg-teal-50">
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <Button asChild className="bg-white text-[#0f766e] hover:bg-[#e9f8f6]">
               <Link to="/contact"><Mail className="mr-2 h-4 w-4" /> Contact</Link>
             </Button>
-            <Button asChild variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20">
-              <a href="tel:0187154311"><Phone className="mr-2 h-4 w-4" /> 01 87 15 43 11</a>
+            <Button asChild variant="outline" className="border-white/35 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+              <a href="tel:+33123456789"><Phone className="mr-2 h-4 w-4" /> 01 23 45 67 89</a>
             </Button>
           </div>
         </div>

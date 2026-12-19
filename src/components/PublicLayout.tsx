@@ -1,34 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Calendar, Mail, MessageSquare, Shield, Wrench, RadioTower, Sparkles } from "lucide-react";
+import { Mail, Wrench, RadioTower, Sparkles } from "lucide-react";
+import FocomWorkspacePreview from "./v3/FocomWorkspacePreview";
 import Sidebar from "@/components/Sidebar";
 import PageHeader from "@/components/PageHeader";
-import { supabase } from "@/integrations/supabase/client";
+import { mobileBottomNavigationItems } from "@/config/publicNavigation";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 
-const StandalonePreview = lazy(() => import("@/pages/StandalonePreview"));
-
-function ProfileHelpShortcuts() {
-  const location = useLocation();
-  if (location.pathname !== "/profil") return null;
-
-  return (
-    <div className="fixed bottom-4 right-4 z-40 hidden w-72 rounded-2xl border border-red-100 bg-white p-4 shadow-xl lg:block">
-      <p className="text-sm font-bold text-slate-900">Besoin d'aide ?</p>
-      <p className="mb-3 text-xs text-slate-500">Accès rapides depuis votre espace adhérent.</p>
-      <div className="space-y-2">
-        <Link to="/mes-reclamations" className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-sm font-medium hover:bg-red-50">
-          <MessageSquare className="h-4 w-4 text-red-600" /> Mes demandes
-        </Link>
-        <Link to="/permanences" className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-sm font-medium hover:bg-red-50">
-          <Calendar className="h-4 w-4 text-red-600" /> Prendre RDV
-        </Link>
-        <Link to="/contact" className="flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-sm font-medium hover:bg-red-50">
-          <Mail className="h-4 w-4 text-red-600" /> Contacter FO COM
-        </Link>
-      </div>
-    </div>
-  );
-}
 
 function MaintenanceScreen() {
   return (
@@ -94,12 +72,14 @@ function MaintenanceScreen() {
 export default function PublicLayout() {
   const location = useLocation();
   const [maintenanceMode, setMaintenanceMode] = useState(false);
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(!isSupabaseConfigured);
   // The visual redesign is opt-in: production keeps its existing rendering
   // unless the explicit preview query parameter is present.
   const isMaquettePreview = new URLSearchParams(location.search).get("preview") === "maquette";
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
     let cancelled = false;
     const loadMaintenanceMode = async () => {
       const { data, error } = await supabase
@@ -128,27 +108,59 @@ export default function PublicLayout() {
 
   return (
     <div
-      className={isMaquettePreview ? "min-h-screen bg-background" : "flex h-screen max-h-screen overflow-hidden bg-background"}
+      className="flex h-screen max-h-screen overflow-hidden bg-[#f5f7fa] text-[#17243a]"
       data-maquette-preview={isMaquettePreview || undefined}
     >
       {isMaquettePreview ? (
-        <Suspense fallback={<div className="min-h-screen bg-slate-50" aria-live="polite">Chargement de la prévisualisation…</div>}>
-          <StandalonePreview key={location.pathname}>
-            {location.pathname === "/" ? null : <Outlet />}
-          </StandalonePreview>
-        </Suspense>
+        <FocomWorkspacePreview>
+          <Outlet />
+        </FocomWorkspacePreview>
       ) : (
         <>
           <Sidebar />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <PageHeader />
-          <main id="main-scroll-area" className="min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain">
-            <Outlet />
-          </main>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#f5f7fa]">
+            <PageHeader />
+            <main
+              id="main-scroll-area"
+              className="min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain pb-[74px] lg:pb-0"
+            >
+              <Outlet />
+            </main>
+            <nav
+              aria-label="Navigation mobile"
+              className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[#e5eaf0] bg-white/95 px-2 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+            >
+              {mobileBottomNavigationItems.map(({ to, label, icon: Icon, end }) => {
+                const isActive = end
+                  ? location.pathname === to
+                  : location.pathname === to || location.pathname.startsWith(`${to}/`);
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`grid justify-items-center gap-1 py-0.5 text-[10px] font-bold transition-colors ${
+                      isActive ? "text-[#0d817a]" : "text-[#758397]"
+                    }`}
+                  >
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+                    <span className="truncate">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
         </>
       )}
-      {!isMaquettePreview && <ProfileHelpShortcuts />}
+      {isMaquettePreview && (
+        <div
+          className="pointer-events-none fixed bottom-4 left-1/2 z-[110] -translate-x-1/2 rounded-full border border-teal-200 bg-slate-950 px-4 py-2 text-xs font-semibold text-white shadow-xl"
+          role="status"
+        >
+          Prévisualisation — maquette 2026 · aucune modification de production
+        </div>
+      )}
     </div>
   );
 }
+

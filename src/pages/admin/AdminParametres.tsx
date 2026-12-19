@@ -9,12 +9,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 
 const defaultSettings = {
   siteName: "FOCOM UES ILIAD",
   siteEmail: "contact@focomues-iliad.fr",
-  sitePhone: "01 87 15 43 11",
+  sitePhone: "01 23 45 67 89",
   maintenanceMode: false,
   newRegistration: true,
   emailNotifications: true,
@@ -30,10 +30,11 @@ type SettingKey = keyof Settings;
 export default function AdminParametres() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState<Settings>({ ...defaultSettings });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     let cancelled = false;
     const loadSettings = async () => {
       const { data, error } = await supabase
@@ -63,6 +64,10 @@ export default function AdminParametres() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   const handleSave = async () => {
+    if (!isSupabaseConfigured) {
+      toast.error("Supabase n’est pas configuré dans cet environnement.");
+      return;
+    }
     setSaving(true);
     const { error } = await supabase.from("site_content").upsert(
       { key: "site_settings", value: JSON.stringify(settings) },

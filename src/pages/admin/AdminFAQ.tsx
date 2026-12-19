@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type FAQ = { id: number; question: string; answer: string; category: string; status: string; order: number };
 
@@ -31,6 +32,7 @@ export default function AdminFAQ() {
   const [openFAQ, setOpenFAQ] = useState<number | null>(null);
   const [modal, setModal] = useState<{ mode: "add" | "edit"; item?: FAQ } | null>(null);
   const [form, setForm] = useState<Omit<FAQ, "id" | "order">>(emptyForm());
+  const [faqToDelete, setFaqToDelete] = useState<{ id: number; question: string } | null>(null);
 
   const filtered = faqs.filter((f) => {
     const matchCategory = selectedCategory === "Toutes" || f.category === selectedCategory;
@@ -57,10 +59,7 @@ export default function AdminFAQ() {
   };
 
   const handleDelete = (id: number, question: string) => {
-    if (window.confirm(`Supprimer cette question définitivement ?`)) {
-      setFaqs((prev) => prev.filter((f) => f.id !== id));
-      toast.success("Question supprimée");
-    }
+    setFaqToDelete({ id, question });
   };
 
   const togglePublish = (id: number, current: string) => {
@@ -118,6 +117,11 @@ export default function AdminFAQ() {
             </div>
           </div>
         )}
+
+        {/* ── Avertissement données locales ────────────────── */}
+        <div role="note" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+          <strong>Mode démonstration local :</strong> cet écran affiche des données simulées en mémoire. Les modifications ne sont pas encore enregistrées dans Supabase et seront réinitialisées au rechargement de la page.
+        </div>
 
         {/* ── Header ───────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -201,6 +205,18 @@ export default function AdminFAQ() {
             )}
           </CardContent>
         </Card>
+        <ConfirmDialog
+          open={Boolean(faqToDelete)}
+          onOpenChange={(open) => { if (!open) setFaqToDelete(null); }}
+          title="Supprimer cette question ?"
+          description={faqToDelete ? `Supprimer « ${faqToDelete.question} » définitivement ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => {
+            if (!faqToDelete) return;
+            setFaqs((prev) => prev.filter((f) => f.id !== faqToDelete.id));
+            toast.success("Question supprimée");
+          }}
+        />
       </AdminLayout>
     </AdminAuthGuard>
   );

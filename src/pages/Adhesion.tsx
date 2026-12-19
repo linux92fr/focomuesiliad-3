@@ -80,29 +80,22 @@ const Adhesion = () => (
     <div className="mx-auto w-full max-w-[1500px] space-y-6">
       <PageBreadcrumb steps={[{ label: 'Adhérer à FO COM' }]} />
 
-      <section className="relative overflow-hidden rounded-[2rem] bg-[#13233A] text-white shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5">
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] text-white">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full border-[58px] border-white/[0.04]"
+          className="pointer-events-none absolute -right-[56px] -top-[90px] h-[280px] w-[280px] rounded-full border-[48px] border-white/[0.045]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-red-600/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-1/3 top-0 h-full w-56 skew-x-[-18deg] bg-gradient-to-b from-teal-400/[0.06] to-transparent"
+          className="pointer-events-none absolute -bottom-[110px] right-[120px] h-[240px] w-[240px] rounded-full border-[44px] border-white/[0.035]"
         />
 
         <div className="relative grid gap-9 px-5 py-9 sm:px-8 sm:py-11 lg:grid-cols-[1.18fr_0.82fr] lg:items-center lg:px-12 lg:py-14">
           <div>
-            <Badge className="mb-5 border border-white/15 bg-white/10 px-3 py-1.5 text-white hover:bg-white/10">
-              <PenLine className="mr-1.5 h-3.5 w-3.5 text-red-300" /> Bulletin officiel pré-rempli
-            </Badge>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-300">
-              FO COM UES ILIAD
+            <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">
+              <PenLine className="h-3.5 w-3.5" /> FO COM UES ILIAD · Bulletin officiel pré-rempli
             </p>
-            <h1 className="mt-3 max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+            <h1 className="mt-3 max-w-3xl text-balance text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
               Votre adhésion,
               <br />
               votre force.
@@ -115,7 +108,7 @@ const Adhesion = () => (
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button
                 asChild
-                className="rounded-xl bg-red-600 px-5 font-bold text-white shadow-lg shadow-red-950/20 hover:bg-red-700"
+                className="rounded-lg bg-[#dc2626] px-5 font-bold text-white hover:bg-[#b91c1c]"
               >
                 <a href="#formulaire-adhesion">
                   Commencer l'adhésion <ArrowDown className="ml-2 h-4 w-4" />
@@ -124,7 +117,7 @@ const Adhesion = () => (
               <Button
                 asChild
                 variant="outline"
-                className="rounded-xl border-white/25 bg-white/10 px-5 font-semibold text-white hover:bg-white/20 hover:text-white"
+                className="rounded-lg border-white/25 bg-white/10 px-5 font-semibold text-white hover:bg-white/20 hover:text-white"
               >
                 <a href="/bulletin-adhesion.pdf" target="_blank" rel="noopener noreferrer">
                   <Download className="mr-2 h-4 w-4" /> PDF vierge
@@ -137,14 +130,14 @@ const Adhesion = () => (
             {STEPS.map((step, index) => (
               <div
                 key={step.title}
-                className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.08] p-4 backdrop-blur-sm"
+                className="flex gap-3 rounded-[13px] border border-white/10 bg-white/[0.08] p-4 backdrop-blur-sm"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-teal-300 ring-1 ring-white/10">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#80d5ce] ring-1 ring-white/10">
                   <step.icon className="h-5 w-5" />
                 </div>
                 <div>
                   <p className="text-sm font-extrabold">
-                    <span className="mr-2 text-red-300">0{index + 1}</span>
+                    <span className="mr-2 text-[#80d5ce]">0{index + 1}</span>
                     {step.title}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-white/65">{step.description}</p>
@@ -155,7 +148,7 @@ const Adhesion = () => (
         </div>
       </section>
 
-      <section className="grid gap-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:grid-cols-3 sm:p-5">
+      <section className="grid gap-3 rounded-[13px] border border-[#e9edf2] bg-white p-4 sm:grid-cols-3 sm:p-5">
         {GUARANTEES.map((guarantee, index) => (
           <div key={guarantee.title} className="flex items-start gap-3 rounded-2xl bg-slate-50 px-4 py-3">
             <div

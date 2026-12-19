@@ -373,18 +373,16 @@ const Elections = () => {
       <div className="mx-auto w-full max-w-[1500px] space-y-6">
         <PageBreadcrumb steps={[{ label: 'Élections CSE 2026' }]} />
 
-        <section className="relative overflow-hidden rounded-[2rem] bg-[#13233A] text-white shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full border-[58px] border-white/[0.04]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-red-600/20 blur-3xl" />
-          <div aria-hidden="true" className="pointer-events-none absolute right-1/3 top-0 h-full w-56 skew-x-[-18deg] bg-gradient-to-b from-teal-400/[0.06] to-transparent" />
+        <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] text-white">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-[56px] -top-[90px] h-[280px] w-[280px] rounded-full border-[48px] border-white/[0.045]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-[110px] right-[120px] h-[240px] w-[240px] rounded-full border-[44px] border-white/[0.035]" />
 
           <div className="relative grid gap-9 px-5 py-9 sm:px-8 sm:py-11 lg:grid-cols-[1.2fr_0.8fr] lg:items-center lg:px-12 lg:py-14">
             <div>
-              <Badge className="mb-5 border border-white/15 bg-white/10 px-3 py-1.5 text-white hover:bg-white/10">
-                <Vote className="mr-1.5 h-3.5 w-3.5 text-red-300" /> Élections CSE 2026
-              </Badge>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-300">UES Iliad · Résultats définitifs</p>
-              <h1 className="mt-3 max-w-3xl text-4xl font-extrabold leading-[1.04] tracking-tight sm:text-5xl lg:text-6xl">
+              <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">
+                <Vote className="h-3.5 w-3.5" /> Élections CSE 2026 · UES Iliad · Résultats définitifs
+              </p>
+              <h1 className="mt-3 max-w-3xl text-balance text-4xl font-extrabold leading-[1.04] tracking-tight sm:text-5xl lg:text-6xl">
                 FO COM, première force syndicale
               </h1>
               <p className="mt-5 max-w-2xl text-sm leading-7 text-white/75 sm:text-lg sm:leading-8">
@@ -393,19 +391,19 @@ const Elections = () => {
               </p>
 
               <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <Button asChild className="rounded-xl bg-red-600 px-5 font-bold text-white shadow-lg shadow-red-950/20 hover:bg-red-700">
+                <Button asChild className="rounded-lg bg-[#dc2626] px-5 font-bold text-white hover:bg-[#b91c1c]">
                   <a href="#participation">
                     Voir la participation <ArrowDown className="ml-2 h-4 w-4" />
                   </a>
                 </Button>
-                <Button asChild variant="outline" className="rounded-xl border-white/25 bg-white/10 px-5 font-semibold text-white hover:bg-white/20 hover:text-white">
+                <Button asChild variant="outline" className="rounded-lg border-white/25 bg-white/10 px-5 font-semibold text-white hover:bg-white/20 hover:text-white">
                   <a href="#elus">
                     Découvrir les élus <ChevronRight className="ml-1 h-4 w-4" />
                   </a>
                 </Button>
               </div>
 
-              <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-white/55">
+              <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-white/60">
                 <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Scrutin clos le 6 mai 2026 à 14 h 00 — résultats proclamés à 14 h 05.
               </p>
@@ -424,7 +422,7 @@ const Elections = () => {
           </div>
         </section>
 
-        <section className="grid gap-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:grid-cols-3 sm:p-5">
+        <section className="grid gap-3 rounded-[13px] border border-[#e9edf2] bg-white p-4 sm:grid-cols-3 sm:p-5">
           {[
             ['1er tour terminé', '21 avril 2026', 'red'],
             ['2e tour Employés terminé', '6 mai 2026', 'teal'],
@@ -659,22 +657,22 @@ const Elections = () => {
                 </article>
               ))}
 
-              <div className="relative overflow-hidden rounded-3xl bg-[#13233A] p-6 text-white shadow-xl sm:p-8">
-                <div aria-hidden="true" className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-red-600/20 blur-3xl" />
+              <div className="relative overflow-hidden rounded-[13px] bg-[linear-gradient(145deg,#0e756f,#104d58)] p-6 text-white sm:p-8">
+                <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full border-[32px] border-white/[0.06]" />
                 <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-teal-300 ring-1 ring-white/10">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/10">
                       <ShieldCheck className="h-6 w-6" />
                     </div>
                     <div>
                       <p className="text-lg font-extrabold">Vos élus FO COM s'engagent à vos côtés.</p>
-                      <p className="mt-1 max-w-2xl text-sm leading-relaxed text-white/65">
+                      <p className="mt-1 max-w-2xl text-sm leading-relaxed text-white/80">
                         Une question, un accompagnement ou une démarche auprès de la direction ? Contactez vos
                         représentants.
                       </p>
                     </div>
                   </div>
-                  <Button asChild className="shrink-0 rounded-xl bg-red-600 font-bold text-white hover:bg-red-700">
+                  <Button asChild className="shrink-0 rounded-lg bg-white font-bold text-[#0e756f] hover:bg-teal-50">
                     <Link to="/contact">
                       Nous contacter <ChevronRight className="ml-1 h-4 w-4" />
                     </Link>

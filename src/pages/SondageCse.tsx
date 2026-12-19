@@ -410,7 +410,7 @@ export default function SondageCse() {
                   <Button
                     type="submit"
                     disabled={submitting}
-                    className="gap-2 bg-[#13233A] text-white hover:bg-[#1c3557]"
+                    className="gap-2 rounded-lg bg-[#0e756f] text-white hover:bg-[#0b5e59]"
                   >
                     {submitting ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -426,7 +426,7 @@ export default function SondageCse() {
               </form>
             )}
 
-            <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            <section className="rounded-[13px] border border-[#e9edf2] bg-white p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-start gap-3">
                   <ListChecks className="mt-0.5 h-5 w-5 shrink-0 text-teal-600" />

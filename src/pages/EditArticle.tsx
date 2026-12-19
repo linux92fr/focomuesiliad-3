@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 const ARTICLE_IMAGES_BUCKET = "article-images";
 
@@ -189,8 +190,10 @@ export default function EditArticle() {
     onError: () => toast.error("Erreur lors de la suppression"),
   });
 
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
   const handleDelete = () => {
-    if (window.confirm("Supprimer cet article définitivement ?")) deleteMutation.mutate();
+    setConfirmDeleteOpen(true);
   };
 
   const submit = (publish: boolean) => {
@@ -215,6 +218,14 @@ export default function EditArticle() {
   return (
     <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
       <AdminLayout title="Modifier l'article" breadcrumb={["Actualités", "Modifier l'article"]}>
+        <ConfirmDialog
+          open={confirmDeleteOpen}
+          onOpenChange={setConfirmDeleteOpen}
+          title="Supprimer cet article ?"
+          description="Supprimer cet article définitivement ?"
+          confirmLabel="Supprimer"
+          onConfirm={() => deleteMutation.mutate()}
+        />
         <div className="max-w-[860px] mx-auto bg-white rounded-xl border border-slate-200 shadow-sm p-6 lg:p-8 space-y-6">
           <div className="flex items-center justify-between">
             <div>

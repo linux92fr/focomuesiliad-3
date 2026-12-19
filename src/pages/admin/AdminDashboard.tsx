@@ -15,7 +15,7 @@ import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { adminPath } from "@/lib/adminPath";
 
 interface DashboardStats {
@@ -235,10 +235,14 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats>(emptyStats);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [upcomingEvents, setUpcomingEvents] = useState<UpcomingEvent[]>([]);
-  const [refreshing, setRefreshing] = useState(true);
+  const [refreshing, setRefreshing] = useState(isSupabaseConfigured);
   const [lastRefresh, setLastRefresh] = useState(new Date());
 
   const refreshDashboard = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setRefreshing(false);
+      return;
+    }
     setRefreshing(true);
     try {
       const [nextStats, nextActivity, nextEvents] = await Promise.all([
@@ -256,6 +260,7 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     const timer = window.setTimeout(() => { void refreshDashboard(); }, 0);
     return () => window.clearTimeout(timer);
   }, [refreshDashboard]);
@@ -292,15 +297,15 @@ export default function AdminDashboard() {
         <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {statCards.map((stat) => (
             <Link key={stat.title} to={stat.href}>
-              <Card className="group h-full cursor-pointer rounded-2xl border-slate-200/90 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
+              <Card className="group h-full cursor-pointer rounded-[13px] border-[#e9edf2] bg-white shadow-none transition-colors hover:border-[#cfd7e3]">
                 <CardContent className="p-5">
-                  <div className="mb-5 flex items-center justify-between">
-                    <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.color} transition-transform group-hover:scale-105`}>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${stat.color}`}>
                       <stat.icon className="w-5 h-5" />
                     </div>
-                    <span className="text-slate-300 transition-colors group-hover:text-teal-600"><Activity className="h-4 w-4" /></span>
+                    <span className="text-slate-300 transition-colors group-hover:text-[#0e756f]"><Activity className="h-4 w-4" /></span>
                   </div>
-                  <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{stat.value.toLocaleString("fr-FR")}</p>
+                  <p className="text-2xl font-bold tracking-tight text-[#17243a] tabular-nums">{stat.value.toLocaleString("fr-FR")}</p>
                   <p className="mt-0.5 text-xs font-semibold text-slate-600">{stat.title}</p>
                   <p className="mt-2 line-clamp-1 text-[11px] text-slate-400">{stat.detail}</p>
                 </CardContent>
@@ -310,10 +315,10 @@ export default function AdminDashboard() {
         </div>
 
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <Card className="rounded-2xl border-slate-200/90 bg-white shadow-sm xl:col-span-2">
+          <Card className="rounded-[13px] border-[#e9edf2] bg-white shadow-none xl:col-span-2">
             <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <Activity className="w-4 h-4 text-teal-600" />
+              <CardTitle className="flex items-center gap-2 text-base font-semibold text-[#17243a]">
+                <Activity className="w-4 h-4 text-[#0e756f]" />
                 Activité récente
               </CardTitle>
             </CardHeader>
@@ -325,7 +330,7 @@ export default function AdminDashboard() {
                 </div>
               ) : (
                 activity.map((item) => (
-                  <Link key={item.id} to={item.href} className="flex items-start gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-slate-100 hover:bg-slate-50">
+                  <Link key={item.id} to={item.href} className="flex items-start gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-[#e9edf2] hover:bg-[#f8fafc]">
                     <div className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase flex-shrink-0 mt-0.5 ${badgeColors[item.type] || "bg-slate-100 text-slate-700"}`}>
                       {item.type}
                     </div>
@@ -341,10 +346,10 @@ export default function AdminDashboard() {
           </Card>
 
           <div className="space-y-4">
-            <Card className="rounded-2xl border-slate-200/90 bg-white shadow-sm">
+            <Card className="rounded-[13px] border-[#e9edf2] bg-white shadow-none">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-teal-600" />
+                <CardTitle className="flex items-center gap-2 text-base font-semibold text-[#17243a]">
+                  <CalendarDays className="w-4 h-4 text-[#0e756f]" />
                   Prochains événements
                 </CardTitle>
               </CardHeader>
@@ -353,9 +358,9 @@ export default function AdminDashboard() {
                   <p className="text-sm text-slate-500 py-4">Aucun événement à venir.</p>
                 ) : (
                   upcomingEvents.map((event) => (
-                    <Link key={event.id} to="/agenda" className="block rounded-xl border border-slate-100 p-3 transition-colors hover:border-teal-200 hover:bg-teal-50/50">
-                      <p className="text-sm font-semibold text-slate-900 line-clamp-1">{event.title}</p>
-                      <p className="text-xs text-teal-700 font-medium mt-1">{formatEventDate(event.start_date)}</p>
+                    <Link key={event.id} to="/agenda" className="block rounded-xl border border-[#e9edf2] p-3 transition-colors hover:border-[#0e756f]/30 hover:bg-[#f0f9f8]">
+                      <p className="text-sm font-semibold text-[#17243a] line-clamp-1">{event.title}</p>
+                      <p className="text-xs text-[#0e756f] font-medium mt-1">{formatEventDate(event.start_date)}</p>
                       <p className="text-xs text-slate-400 mt-1 line-clamp-1">{event.location || event.event_type || "Agenda"}</p>
                     </Link>
                   ))
@@ -363,19 +368,19 @@ export default function AdminDashboard() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-2xl border-slate-200/90 bg-white shadow-sm">
+            <Card className="rounded-[13px] border-[#e9edf2] bg-white shadow-none">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold text-slate-900">Actions rapides</CardTitle>
+                <CardTitle className="text-base font-semibold text-[#17243a]">Actions rapides</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {[
-                  { label: "Nouvel article", href: adminPath("/actualites/nouveau"), color: "bg-red-600 hover:bg-red-700" },
-                  { label: "Ajouter un document", href: adminPath("/documents"), color: "bg-teal-600 hover:bg-teal-700" },
-                  { label: "Réclamations", href: adminPath("/reclamations"), color: "bg-amber-600 hover:bg-amber-700" },
-                  { label: "Newsletter", href: adminPath("/newsletter"), color: "bg-blue-600 hover:bg-blue-700" },
-                  { label: "Paramètres", href: adminPath("/parametres"), color: "bg-slate-700 hover:bg-slate-800" },
+                  { label: "Nouvel article", href: adminPath("/actualites/nouveau"), color: "bg-[#dc2626] text-white hover:bg-[#b91c1c]" },
+                  { label: "Ajouter un document", href: adminPath("/documents"), color: "bg-[#0e756f] text-white hover:bg-[#0b5e59]" },
+                  { label: "Réclamations", href: adminPath("/reclamations"), color: "border border-[#e2e8f0] bg-white text-[#17243a] hover:bg-[#f8fafc]" },
+                  { label: "Newsletter", href: adminPath("/newsletter"), color: "border border-[#e2e8f0] bg-white text-[#17243a] hover:bg-[#f8fafc]" },
+                  { label: "Paramètres", href: adminPath("/parametres"), color: "border border-[#e2e8f0] bg-white text-[#17243a] hover:bg-[#f8fafc]" },
                 ].map((action) => (
-                  <Link key={action.label} to={action.href} className={`block w-full text-center text-sm font-semibold text-white py-2.5 rounded-lg transition-colors ${action.color}`}>
+                  <Link key={action.label} to={action.href} className={`block w-full text-center text-sm font-semibold py-2.5 rounded-lg transition-colors ${action.color}`}>
                     {action.label}
                   </Link>
                 ))}

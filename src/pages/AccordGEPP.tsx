@@ -267,24 +267,23 @@ const AccordGEPP = () => {
           </Card>
 
           {/* ── CTA Simulateur ── */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary/10 via-primary/5 to-transparent border border-primary/20 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-sm mt-4">
-            {/* Effet lumineux décoratif en arrière-plan */}
-            <div className="absolute -right-10 -top-10 w-64 h-64 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
-            
-            <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-              <div className="w-14 h-14 rounded-2xl bg-primary flex items-center justify-center shrink-0 shadow-lg shadow-primary/25">
-                <Calculator className="h-7 w-7 text-primary-foreground" />
+          <div className="relative mt-4 flex flex-col items-center justify-between gap-6 overflow-hidden rounded-[13px] bg-[linear-gradient(145deg,#0e756f,#104d58)] p-6 text-white sm:flex-row sm:p-8">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full border-[32px] border-white/[0.06]" />
+
+            <div className="relative z-10 flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/10">
+                <Calculator className="h-6 w-6" />
               </div>
               <div className="space-y-1">
-                <h2 className="text-xl md:text-2xl font-bold text-foreground">Vous envisagez une mobilité ?</h2>
-                <p className="text-muted-foreground text-sm max-w-xl leading-relaxed">
+                <h2 className="text-xl font-bold md:text-2xl">Vous envisagez une mobilité ?</h2>
+                <p className="max-w-xl text-sm leading-relaxed text-white/80">
                   Estimez instantanément vos droits, vos primes de mobilité interne ou vos indemnités de départ grâce à notre simulateur exclusif FO Com.
                 </p>
               </div>
             </div>
-            
-            <div className="relative z-10 shrink-0 w-full sm:w-auto">
-              <Button asChild size="lg" className="w-full sm:w-auto gap-2 shadow-xl hover:scale-105 transition-transform duration-300">
+
+            <div className="relative z-10 w-full shrink-0 sm:w-auto">
+              <Button asChild size="lg" className="w-full gap-2 rounded-lg bg-white font-bold text-[#0e756f] hover:bg-teal-50 sm:w-auto">
                 <Link to="/simulateur-mobilite">
                   Accéder au simulateur
                   <ArrowRight className="h-4 w-4" />

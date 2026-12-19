@@ -83,7 +83,7 @@ export default function MentionsLegales() {
                   <a className="mt-2 block font-extrabold text-slate-900 hover:text-red-600" href="mailto:contact@focomues-iliad.fr">
                     contact@focomues-iliad.fr
                   </a>
-                  <a className="mt-1 block text-xs hover:text-red-600" href="tel:+33187154311">01 87 15 43 11</a>
+                  <a className="mt-1 block text-xs hover:text-red-600" href="tel:+33123456789">01 23 45 67 89</a>
                 </div>
               </div>
             </LegalSection>
@@ -169,9 +169,9 @@ export default function MentionsLegales() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-3xl border-slate-200/80 bg-[#13233A] text-white shadow-sm">
+            <Card className="rounded-[13px] border-0 bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] text-white shadow-none">
               <CardContent className="p-5">
-                <CalendarDays className="h-5 w-5 text-teal-300" />
+                <CalendarDays className="h-5 w-5 text-[#80d5ce]" />
                 <p className="mt-3 text-sm font-extrabold">Dernière mise à jour</p>
                 <p className="mt-1 text-xs text-white/65">23 novembre 2026</p>
               </CardContent>

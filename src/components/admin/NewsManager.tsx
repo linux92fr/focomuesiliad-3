@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,10 +43,11 @@ const NewsManager = () => {
   const { user } = useAuth();
   const [news, setNews] = useState<News[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingNews, setEditingNews] = useState<News | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [newsToDelete, setNewsToDelete] = useState<string | null>(null);
 
   // Form state
   const [title, setTitle] = useState("");
@@ -85,6 +87,7 @@ const NewsManager = () => {
   };
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     fetchNews();
     fetchCategories();
   }, []);
@@ -164,8 +167,6 @@ const NewsManager = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Êtes-vous sûr de vouloir supprimer cette actualité ?")) return;
-
     try {
       const { error } = await supabase.from("news").delete().eq("id", id);
 
@@ -219,6 +220,14 @@ const NewsManager = () => {
 
   return (
     <Card>
+      <ConfirmDialog
+        open={Boolean(newsToDelete)}
+        onOpenChange={(open) => { if (!open) setNewsToDelete(null); }}
+        title="Supprimer cette actualité ?"
+        description="Êtes-vous sûr de vouloir supprimer cette actualité ?"
+        confirmLabel="Supprimer"
+        onConfirm={() => { if (newsToDelete) void handleDelete(newsToDelete); }}
+      />
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle>Actualités</CardTitle>
         <Dialog open={dialogOpen} onOpenChange={(open) => {
@@ -354,7 +363,7 @@ const NewsManager = () => {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleDelete(newsItem.id)}
+                        onClick={() => setNewsToDelete(newsItem.id)}
                         className="text-destructive hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />

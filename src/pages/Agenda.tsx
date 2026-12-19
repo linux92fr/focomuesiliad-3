@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
 import { PortalPageHero } from "@/components/PortalPageHero";
 import { ChevronLeft, ChevronRight, Calendar, CalendarDays, MapPin, Clock } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { ShareWhatsAppButton } from "@/components/ShareWhatsAppButton";
 import { buildEventShareText } from "@/lib/whatsapp";
@@ -72,6 +72,7 @@ const Agenda = () => {
 
   const { data: events = [], isLoading } = useQuery({
     queryKey: ["events", format(currentMonth, "yyyy-MM")],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const start = startOfMonth(currentMonth);
       const nextMonthStart = startOfMonth(addMonths(currentMonth, 1));
@@ -124,29 +125,28 @@ const Agenda = () => {
   };
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6">
-        <PageBreadcrumb steps={[{ label: 'Agenda' }]} />
+    <div className="mx-auto w-full max-w-[1450px] space-y-6 px-4 pt-6 pb-8 sm:px-6 md:px-[clamp(22px,4vw,60px)]">
+        <PageBreadcrumb steps={[{ label: "Agenda" }]} />
 
         <PortalPageHero
           eyebrow="Agenda FO COM"
           title="Les rendez-vous de la vie syndicale."
           description="Retrouvez les réunions, formations, mobilisations et temps forts FO COM UES ILIAD."
           icon={CalendarDays}
-          badge={`${events.length} événement${events.length > 1 ? 's' : ''} ce mois-ci`}
+          badge={isSupabaseConfigured ? `${events.length} événement${events.length > 1 ? "s" : ""} ce mois-ci` : "Données en ligne temporairement indisponibles"}
           aside={
-            <div className="rounded-2xl border border-white/10 bg-white/[0.08] p-4 backdrop-blur-sm">
-              <Calendar className="h-5 w-5 text-teal-300" />
-              <p className="mt-3 text-sm font-extrabold">Un agenda lisible</p>
-              <p className="mt-1 text-xs leading-relaxed text-white/65">
+            <div className="rounded-[13px] border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
+              <Calendar className="h-5 w-5 text-[#80d5ce]" />
+              <p className="mt-2.5 text-sm font-extrabold">Un agenda lisible</p>
+              <p className="mt-1 text-xs leading-relaxed text-white/75">
                 Sélectionnez une date pour consulter les horaires, le lieu et les détails pratiques.
               </p>
             </div>
           }
         />
 
-        <div className="grid items-start gap-6 lg:grid-cols-3">
-          <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03] lg:col-span-2">
+        <div className="grid items-start gap-5 lg:grid-cols-3">
+          <Card className="overflow-hidden rounded-[13px] border-[#e9edf2] bg-white shadow-none lg:col-span-2">
             <CardHeader className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-red-600">Calendrier</p>
@@ -249,7 +249,7 @@ const Agenda = () => {
           </Card>
 
           <div className="space-y-5 lg:sticky lg:top-20">
-            <Card className="overflow-hidden rounded-3xl border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03]">
+            <Card className="overflow-hidden rounded-[13px] border-[#e9edf2] bg-white shadow-none">
               <CardHeader className="border-b border-slate-100 bg-slate-50/70 px-5 py-4">
                 <CardTitle className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
                   <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -322,7 +322,7 @@ const Agenda = () => {
               </CardContent>
             </Card>
 
-            <Card className="rounded-3xl border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03]">
+            <Card className="rounded-[13px] border-[#e9edf2] bg-white shadow-none">
               <CardHeader className="px-5 pb-3 pt-5">
                 <CardTitle className="text-lg font-extrabold text-slate-900">Légende</CardTitle>
               </CardHeader>
@@ -339,9 +339,7 @@ const Agenda = () => {
             </Card>
           </div>
         </div>
-      </div>
-
-      <section className="mt-10 rounded-2xl border border-amber-300/70 bg-amber-50/40 p-6">
+      <section className="rounded-[13px] border border-amber-300/70 bg-amber-50/40 p-6">
         <h2 className="text-lg font-extrabold text-amber-900">🕯️ Les indices du calendrier de l'Avent</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Chaque jour de décembre, l'indice du quiz se cache ici. Ouvrez la case du jour sur le calendrier de l'Avent, puis revenez le dévoiler.
@@ -352,7 +350,7 @@ const Agenda = () => {
           </IndiceAvent>
         </div>
       </section>
-    </main>
+    </div>
   );
 };
 

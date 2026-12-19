@@ -4,7 +4,8 @@ import { Wand2, Bot, ArrowRight, Copy, Check, FileText, Image as ImageIcon, Mess
 import { Link } from 'react-router-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { supabase } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabase } from '@/integrations/supabase/client';
+import { safeImageUrl } from '@/lib/safe-url';
 import StudioGitHubAssistant from '@/components/admin/StudioGitHubAssistant';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -110,6 +111,7 @@ function AIStudio() {
   const [copied, setCopied] = useState(false);
 
   const invoke = async (body: Record<string, unknown>) => {
+    if (!isSupabaseConfigured) throw new Error('Supabase n’est pas configuré dans cet environnement.');
     const { data, error: fnError } = await supabase.functions.invoke('min-ai', { body });
     if (fnError) throw new Error(fnError.message);
     if (data?.error) throw new Error(data.error);
@@ -295,7 +297,7 @@ function AIStudio() {
         <div className='flex flex-wrap justify-between items-center gap-3'><span className='text-xs text-muted-foreground'>{imagePrompt.length}/2 000 caractères hors fichiers joints</span><button type='submit' disabled={isLoading || isReadingAttachment || imagePrompt.trim().length < 5} className='inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50'>{isLoading && <Loader2 className='w-4 h-4 animate-spin' />}{isLoading ? 'Génération…' : 'Générer l’image'}</button></div>
       </form>
       {imageStatus && <p className='text-sm text-muted-foreground'>{imageStatus}</p>}
-      {imageUrl && <div className='space-y-3'><img src={imageUrl} alt='Illustration générée par 1min.ai' className='max-w-full rounded-xl border border-border' /><a href={imageUrl} target='_blank' rel='noreferrer' className='text-sm text-primary underline'>Ouvrir / enregistrer l’image</a></div>}
+      {safeImageUrl(imageUrl) && <div className='space-y-3'><img src={safeImageUrl(imageUrl)!} alt='Illustration générée par 1min.ai' className='max-w-full rounded-xl border border-border' /><a href={safeImageUrl(imageUrl)!} target='_blank' rel='noopener noreferrer' className='text-sm text-primary underline'>Ouvrir / enregistrer l’image</a></div>}
     </section>}
 
     {mode === 'code' && <section className='bg-card rounded-xl border border-border p-5 sm:p-6 space-y-4'>

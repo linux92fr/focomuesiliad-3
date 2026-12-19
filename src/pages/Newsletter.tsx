@@ -59,7 +59,7 @@ export default function Newsletter() {
         />
 
         <div className="grid items-start gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-900/[0.03] sm:p-7">
+          <section className="rounded-[13px] border border-[#e9edf2] bg-white p-5 sm:p-7">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-50 text-red-600">
                 <BellRing className="h-5 w-5" />
@@ -90,18 +90,18 @@ export default function Newsletter() {
             </div>
           </section>
 
-          <section className="relative overflow-hidden rounded-3xl bg-[#13233A] p-5 text-white shadow-xl sm:p-7 lg:sticky lg:top-20">
-            <div aria-hidden="true" className="absolute -right-12 -top-12 h-44 w-44 rounded-full bg-red-600/20 blur-3xl" />
+          <section className="relative overflow-hidden rounded-[13px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] p-5 text-white sm:p-7 lg:sticky lg:top-20">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full border-[32px] border-white/[0.045]" />
             <div className="relative">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-teal-300 ring-1 ring-white/10">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 text-[#80d5ce] ring-1 ring-white/10">
                 <Mail className="h-6 w-6" />
               </div>
-              <p className="mt-5 text-[11px] font-extrabold uppercase tracking-[0.16em] text-teal-300">Abonnement</p>
+              <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">Abonnement</p>
               <h2 className="mt-2 text-2xl font-extrabold">Restez informé avec FO COM.</h2>
-              <p className="mt-2 text-sm leading-relaxed text-white/65">
+              <p className="mt-2 text-sm leading-relaxed text-white/70">
                 Entrez votre adresse email pour recevoir les prochaines informations FO COM UES ILIAD.
               </p>
-              <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+              <div className="mt-6 rounded-[13px] border border-white/10 bg-white/[0.07] p-4">
                 <NewsletterSubscriptionForm />
               </div>
               <p className="mt-4 text-xs leading-relaxed text-white/45">

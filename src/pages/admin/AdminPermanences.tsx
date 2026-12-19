@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, CalendarDays, Clock, Loader2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Permanence = {
   id: string; titre: string; type: string; date_permanence: string;
@@ -32,8 +33,10 @@ export default function AdminPermanences() {
   const qc = useQueryClient();
   const [modal, setModal] = useState<"create" | { edit: Permanence } | null>(null);
   const [form, setForm] = useState<Form>(emptyForm());
+  const [itemToDelete, setItemToDelete] = useState<Permanence | null>(null);
   const { data: items = [], isLoading, isError } = useQuery({
     queryKey: ["admin-permanences"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase.from("permanences").select(
         "id,titre,type,date_permanence,heure_debut,heure_fin,delegue_nom,lieu,visio_lien,places_total,published,statut"
@@ -82,16 +85,16 @@ export default function AdminPermanences() {
           <Button onClick={() => { setForm(emptyForm()); setModal("create"); }}><Plus className="mr-2 h-4 w-4"/>Nouveau créneau</Button>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Card><CardContent className="p-4"><p className="text-2xl font-bold">{items.length}</p><p className="text-xs text-muted-foreground">Créneaux au total</p></CardContent></Card>
-          <Card><CardContent className="p-4"><p className="text-2xl font-bold">{items.filter(x=>x.published && x.statut !== "annulee").length}</p><p className="text-xs text-muted-foreground">Publiés</p></CardContent></Card>
-          <Card><CardContent className="p-4"><p className="text-2xl font-bold">{items.filter(x=>!x.published).length}</p><p className="text-xs text-muted-foreground">Brouillons</p></CardContent></Card>
+          <Card className="rounded-[13px] border-[#e9edf2] shadow-none"><CardContent className="p-4"><p className="text-2xl font-bold text-[#17243a]">{items.length}</p><p className="text-xs text-slate-500">Créneaux au total</p></CardContent></Card>
+          <Card className="rounded-[13px] border-[#e9edf2] shadow-none"><CardContent className="p-4"><p className="text-2xl font-bold text-[#0e756f]">{items.filter(x=>x.published && x.statut !== "annulee").length}</p><p className="text-xs text-slate-500">Publiés</p></CardContent></Card>
+          <Card className="rounded-[13px] border-[#e9edf2] shadow-none"><CardContent className="p-4"><p className="text-2xl font-bold text-[#17243a]">{items.filter(x=>!x.published).length}</p><p className="text-xs text-slate-500">Brouillons</p></CardContent></Card>
         </div>
-        {isLoading ? <div className="flex justify-center p-10"><Loader2 className="animate-spin"/></div> : isError ? <p role="alert" className="rounded-lg border p-5 text-sm text-destructive">Impossible de charger les créneaux.</p> : items.length === 0 ? <p className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">Aucun créneau. Créez votre première permanence.</p> :
-          <div className="space-y-3">{items.map(item=><Card key={item.id}><CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+        {!isSupabaseConfigured ? <p className="rounded-[13px] border border-[#e9edf2] bg-white p-6 text-center text-sm text-slate-500">Connexion Supabase non configurée dans cet environnement.</p> : isLoading ? <div className="flex justify-center p-10"><Loader2 className="animate-spin"/></div> : isError ? <p role="alert" className="rounded-lg border p-5 text-sm text-destructive">Impossible de charger les créneaux.</p> : items.length === 0 ? <p className="rounded-[13px] border border-dashed border-[#cfd7e3] bg-white p-8 text-center text-slate-500">Aucun créneau. Créez votre première permanence.</p> :
+          <div className="space-y-3">{items.map(item=><Card key={item.id} className="rounded-[13px] border-[#e9edf2] shadow-none"><CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="min-w-0"><div className="mb-1 flex flex-wrap gap-2"><Badge variant={item.published?"default":"secondary"}>{item.published?"Publié":"Brouillon"}</Badge><Badge variant="outline">{item.type==="collective"?"Collective":"Individuelle"}</Badge>{item.statut==="annulee"&&<Badge variant="destructive">Annulée</Badge>}</div>
               <h2 className="font-semibold">{item.titre}</h2><p className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted-foreground"><span><CalendarDays className="mr-1 inline h-4 w-4"/>{dateLabel(item.date_permanence)}</span><span><Clock className="mr-1 inline h-4 w-4"/>{item.heure_debut.slice(0,5)}–{item.heure_fin.slice(0,5)}</span></p>
               <p className="text-xs text-muted-foreground">{item.lieu || (item.visio_lien ? "Visioconférence" : "Lieu à préciser")} · {item.places_total} place(s){item.delegue_nom ? " · "+item.delegue_nom : ""}</p>
-            </div><div className="flex gap-2"><Button variant="outline" size="sm" onClick={()=>openEdit(item)}><Pencil className="mr-1 h-4 w-4"/>Modifier</Button><Button variant="ghost" size="icon" aria-label="Supprimer" onClick={()=>{if(confirm("Supprimer ce créneau ?"))remove.mutate(item.id);}}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>
+            </div><div className="flex gap-2"><Button variant="outline" size="sm" onClick={()=>openEdit(item)}><Pencil className="mr-1 h-4 w-4"/>Modifier</Button><Button variant="ghost" size="icon" aria-label="Supprimer" onClick={()=>setItemToDelete(item)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div>
           </CardContent></Card>)}</div>}
       </div>
       <Dialog open={!!modal} onOpenChange={open=>{if(!open)setModal(null);}}>
@@ -111,6 +114,14 @@ export default function AdminPermanences() {
           <DialogFooter><Button variant="outline" onClick={()=>setModal(null)}>Annuler</Button><Button onClick={submit} disabled={save.isPending}>{save.isPending?"Enregistrement…":"Enregistrer"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={Boolean(itemToDelete)}
+        onOpenChange={(open) => { if (!open) setItemToDelete(null); }}
+        title="Supprimer ce créneau ?"
+        description={itemToDelete ? `Le créneau « ${itemToDelete.titre} » sera supprimé définitivement.` : ""}
+        confirmLabel="Supprimer"
+        onConfirm={() => { if (itemToDelete) remove.mutate(itemToDelete.id); }}
+      />
     </AdminLayout>
   </AdminAuthGuard>;
 }

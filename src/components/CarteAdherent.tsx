@@ -48,16 +48,30 @@ export default function CarteAdherent({
   const handlePrint = () => {
     const card = cardRef.current;
     if (!card) return;
-    const win = window.open("", "_blank");
-    if (!win) return;
-    win.document.write(DOMPurify.sanitize(`
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const printDocument = iframe.contentDocument ?? iframe.contentWindow?.document;
+    if (!printDocument || !iframe.contentWindow) {
+      iframe.remove();
+      return;
+    }
+
+    printDocument.open();
+    printDocument.write(DOMPurify.sanitize(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Carte adhérent FOCOM</title>
           <style>
             body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f1f5f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
-            .card { width: 380px; background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%); color: white; border-radius: 16px; padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
+            .card { width: 380px; background: linear-gradient(135deg, #14243b 0%, #0d615f 100%); color: white; border-radius: 16px; padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
             .logo { font-size: 11px; font-weight: 800; letter-spacing: 3px; opacity: 0.8; margin-bottom: 20px; text-transform: uppercase; }
             .avatar { width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: bold; margin-bottom: 16px; border: 3px solid rgba(255,255,255,0.4); overflow: hidden; }
             .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -77,17 +91,14 @@ export default function CarteAdherent({
             <div class="name" id="print-name"></div>
             <div class="email" id="print-email"></div>
             <div class="badge"><div class="dot" id="print-status-dot"></div><span id="print-status-label"></span></div>
-            <div class="info" id="print-info">
-              ${accessKey ? `<div class="info-row">Clé : ${accessKey}</div>` : ""}
-            </div>
+            <div class="info" id="print-info"></div>
             <div class="footer">SYNDICAT FO COMMUNICATIONS · UES ILIAD · ${new Date().getFullYear()}</div>
           </div>
         </body>
       </html>
     `, { WHOLE_DOCUMENT: true, ADD_TAGS: ["style"] }));
-    win.document.close();
+    printDocument.close();
 
-    const printDocument = win.document;
     const setText = (id: string, value: string) => {
       const element = printDocument.getElementById(id);
       if (element) element.textContent = value;
@@ -122,10 +133,14 @@ export default function CarteAdherent({
 
     info?.replaceChildren();
     if (formattedSince) addInfoRow(`Membre depuis ${formattedSince}`);
-    if (accessKey) addInfoRow(`Cle : ${accessKey}`);
+    if (accessKey) addInfoRow(`Clé : ${accessKey}`);
 
-    win.focus();
-    setTimeout(() => { win.print(); win.close(); }, 500);
+    const frameWindow = iframe.contentWindow;
+    window.setTimeout(() => {
+      frameWindow.focus();
+      frameWindow.print();
+      window.setTimeout(() => iframe.remove(), 500);
+    }, 300);
   };
 
   return (

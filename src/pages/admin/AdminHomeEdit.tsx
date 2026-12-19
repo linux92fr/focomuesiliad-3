@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Home, Save, ArrowLeft, Image as ImageIcon, Link as LinkIcon,
   Eye, Plus, Trash2, Edit2, GripVertical, Check, X, Loader2,
@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Section = { id: number; title: string; icon: string; order: number; active: boolean };
 
@@ -35,16 +36,18 @@ export default function AdminHomeEdit() {
   const [heroSubtitle, setHeroSubtitle] = useState("Le syndicat des travailleurs et travailleuses des télécommunications. Notre force, c'est l'union.");
   const [sections,     setSections]     = useState<Section[]>(defaultSections);
 
-  const [loading,  setLoading]  = useState(true);
+  const [loading,  setLoading]  = useState(isSupabaseConfigured);
   const [saving,   setSaving]   = useState(false);
 
   const [editingId,    setEditingId]    = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [addingSection,     setAddingSection]     = useState(false);
   const [newSectionTitle,   setNewSectionTitle]   = useState("");
+  const [sectionToDelete,   setSectionToDelete]   = useState<{ id: number; title: string } | null>(null);
 
   // ── Fetch depuis Supabase ──────────────────────────────────
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     const fetchContent = async () => {
       setLoading(true);
       const { data } = await supabase
@@ -77,6 +80,10 @@ export default function AdminHomeEdit() {
 
   // ── Save vers Supabase ────────────────────────────────────
   const handleSave = async () => {
+    if (!isSupabaseConfigured) {
+      toast.error("Supabase n’est pas configuré dans cet environnement.");
+      return;
+    }
     setSaving(true);
     try {
       const heroValue     = JSON.stringify({ title: heroTitle, subtitle: heroSubtitle });
@@ -113,10 +120,7 @@ export default function AdminHomeEdit() {
   };
 
   const deleteSection = (id: number, title: string) => {
-    if (window.confirm(`Supprimer la section "${title}" ?`)) {
-      setSections((prev) => prev.filter((s) => s.id !== id).map((s, i) => ({ ...s, order: i + 1 })));
-      toast.success("Section supprimée — pensez à enregistrer");
-    }
+    setSectionToDelete({ id, title });
   };
 
   const toggleSection = (id: number) => {
@@ -275,11 +279,25 @@ export default function AdminHomeEdit() {
           <Button onClick={handleSave} disabled={saving} className="gap-2 bg-red-600 hover:bg-red-700 text-white">
             {saving ? <><Loader2 className="w-4 h-4 animate-spin" />Enregistrement...</> : <><Save className="w-4 h-4" />Enregistrer les modifications</>}
           </Button>
-          <Button variant="outline" onClick={() => window.open("/", "_blank")} className="border-slate-200 gap-2">
-            <Eye className="w-4 h-4" />Aperçu du site
+          <Button asChild variant="outline" className="border-slate-200 gap-2">
+            <Link to="/" target="_blank" rel="noopener noreferrer">
+              <Eye className="w-4 h-4" />Aperçu du site
+            </Link>
           </Button>
         </div>
 
+        <ConfirmDialog
+          open={Boolean(sectionToDelete)}
+          onOpenChange={(open) => { if (!open) setSectionToDelete(null); }}
+          title="Supprimer la section ?"
+          description={sectionToDelete ? `Supprimer la section « ${sectionToDelete.title} » ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => {
+            if (!sectionToDelete) return;
+            setSections((prev) => prev.filter((s) => s.id !== sectionToDelete.id).map((s, i) => ({ ...s, order: i + 1 })));
+            toast.success("Section supprimée — pensez à enregistrer");
+          }}
+        />
       </AdminLayout>
     </AdminAuthGuard>
   );

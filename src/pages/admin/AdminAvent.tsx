@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 
 type PlayerRow = { player_id: string; pseudo: string; banned: boolean; created_at: string };
 type ProgressRow = { player_id: string; day: number; correct: boolean; played_at: string };
@@ -71,6 +71,7 @@ export default function AdminAvent() {
 
   const { data, isLoading, error, refetch, isRefetching, dataUpdatedAt } = useQuery({
     queryKey: ["admin-avent"],
+    enabled: isSupabaseConfigured,
     queryFn: fetchAventData,
     refetchInterval: 60_000,
   });

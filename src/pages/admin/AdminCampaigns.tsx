@@ -5,7 +5,9 @@ import {
 } from "lucide-react";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { safeImageUrl, safeLinkUrl } from "@/lib/safe-url";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,7 +80,7 @@ function AdminCampaignsContent() {
   const [tab, setTab] = useState<"banners" | "popups">("banners");
   const [banners, setBanners] = useState<FlashBanner[]>([]);
   const [popups, setPopups] = useState<Popup[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [saving, setSaving] = useState(false);
   const [bannerDraft, setBannerDraft] = useState<BannerDraft>(emptyBanner);
   const [popupDraft, setPopupDraft] = useState<PopupDraft>(emptyPopup);
@@ -87,8 +89,14 @@ function AdminCampaignsContent() {
   const [showBannerForm, setShowBannerForm] = useState(false);
   const [showPopupForm, setShowPopupForm] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [bannerToDelete, setBannerToDelete] = useState<FlashBanner | null>(null);
+  const [popupToDelete, setPopupToDelete] = useState<Popup | null>(null);
 
   const loadData = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const [bannerResult, popupResult] = await Promise.all([
       supabase.from("flash_banners").select("*").order("created_at", { ascending: false }),
@@ -102,6 +110,7 @@ function AdminCampaignsContent() {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     void loadData();
     const channel = supabase
       .channel("admin-campaigns-live")
@@ -150,9 +159,12 @@ function AdminCampaignsContent() {
     if (!bannerDraft.message.trim()) return toast.error("Le message du bandeau est obligatoire.");
     if (!bannerDraft.start_date || !bannerDraft.end_date) return toast.error("Les dates de début et de fin sont obligatoires.");
     if (new Date(bannerDraft.end_date) <= new Date(bannerDraft.start_date)) return toast.error("La fin doit être postérieure au début.");
+    const trimmedLink = bannerDraft.link.trim();
+    const safeLink = trimmedLink ? safeLinkUrl(trimmedLink) : null;
+    if (trimmedLink && !safeLink) return toast.error("Le lien du bandeau doit être une URL http(s), mailto, tel ou un chemin interne valide.");
     setSaving(true);
     const payload = {
-      message: bannerDraft.message.trim(), type: bannerDraft.type, link: bannerDraft.link.trim() || null,
+      message: bannerDraft.message.trim(), type: bannerDraft.type, link: safeLink,
       start_date: dateToIso(bannerDraft.start_date)!, end_date: dateToIso(bannerDraft.end_date)!,
       is_active: bannerDraft.is_active, ...(user?.supabaseUser.id ? { created_by: user.supabaseUser.id } : {}),
     };
@@ -170,11 +182,17 @@ function AdminCampaignsContent() {
     if (!popupDraft.title.trim() || !popupDraft.content.trim()) return toast.error("Le titre et le contenu sont obligatoires.");
     if (!popupDraft.show_to_authenticated && !popupDraft.show_to_anonymous) return toast.error("Choisissez au moins un public.");
     if (popupDraft.start_date && popupDraft.end_date && new Date(popupDraft.end_date) <= new Date(popupDraft.start_date)) return toast.error("La fin doit être postérieure au début.");
+    const trimmedButtonUrl = popupDraft.button_url.trim();
+    const safeButtonUrl = trimmedButtonUrl ? safeLinkUrl(trimmedButtonUrl) : null;
+    if (trimmedButtonUrl && !safeButtonUrl) return toast.error("Le lien du bouton doit être une URL http(s), mailto, tel ou un chemin interne valide.");
+    const trimmedImageUrl = popupDraft.image_url.trim();
+    const safeImgUrl = trimmedImageUrl ? safeImageUrl(trimmedImageUrl) : null;
+    if (trimmedImageUrl && !safeImgUrl) return toast.error("L'URL de l'image doit utiliser http(s) ou un chemin interne valide.");
     setSaving(true);
     const payload = {
       title: popupDraft.title.trim(), content: popupDraft.content.trim(),
-      button_text: popupDraft.button_text.trim() || null, button_url: popupDraft.button_url.trim() || null,
-      image_url: popupDraft.image_url.trim() || null,
+      button_text: popupDraft.button_text.trim() || null, button_url: safeButtonUrl,
+      image_url: safeImgUrl,
       start_date: dateToIso(popupDraft.start_date), end_date: dateToIso(popupDraft.end_date),
       is_active: popupDraft.is_active, show_to_authenticated: popupDraft.show_to_authenticated,
       show_to_anonymous: popupDraft.show_to_anonymous, display_frequency: popupDraft.display_frequency,
@@ -198,13 +216,11 @@ function AdminCampaignsContent() {
     const { error } = await supabase.from("popups").update({ is_active: !item.is_active }).eq("id", item.id);
     if (error) toast.error(error.message); else { toast.success(item.is_active ? "Popup désactivée." : "Popup activée."); await loadData(); }
   };
-  const deleteBanner = async (item: FlashBanner) => {
-    if (!window.confirm("Supprimer définitivement ce bandeau ?")) return;
+  const confirmDeleteBanner = async (item: FlashBanner) => {
     const { error } = await supabase.from("flash_banners").delete().eq("id", item.id);
     if (error) toast.error(error.message); else { toast.success("Bandeau supprimé."); await loadData(); }
   };
-  const deletePopup = async (item: Popup) => {
-    if (!window.confirm("Supprimer définitivement cette popup ?")) return;
+  const confirmDeletePopup = async (item: Popup) => {
     const { error } = await supabase.from("popups").delete().eq("id", item.id);
     if (error) toast.error(error.message); else { toast.success("Popup supprimée."); await loadData(); }
   };
@@ -222,6 +238,22 @@ function AdminCampaignsContent() {
   return (
     <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Campagnes & popups" breadcrumb={["Administration", "Communication", "Campagnes & popups"]}>
+        <ConfirmDialog
+          open={Boolean(bannerToDelete)}
+          onOpenChange={(open) => { if (!open) setBannerToDelete(null); }}
+          title="Supprimer ce bandeau ?"
+          description="Supprimer définitivement ce bandeau ?"
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (bannerToDelete) void confirmDeleteBanner(bannerToDelete); }}
+        />
+        <ConfirmDialog
+          open={Boolean(popupToDelete)}
+          onOpenChange={(open) => { if (!open) setPopupToDelete(null); }}
+          title="Supprimer cette popup ?"
+          description="Supprimer définitivement cette popup ?"
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (popupToDelete) void confirmDeletePopup(popupToDelete); }}
+        />
         <div className="mx-auto max-w-6xl space-y-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
@@ -271,8 +303,8 @@ function AdminCampaignsContent() {
                 <div className="space-y-3">{banners.map((item) => (
                   <Card key={item.id}><CardContent className="flex flex-col gap-4 p-4 md:flex-row md:items-center">
                     <div className={`h-12 w-2 shrink-0 rounded-full ${item.type === "urgent" ? "bg-red-600" : item.type === "event" ? "bg-violet-600" : item.type === "announcement" ? "bg-teal-600" : "bg-sky-600"}`} />
-                    <div className="min-w-0 flex-1"><div className="mb-1 flex flex-wrap items-center gap-2"><StatusPill active={item.is_active !== false} start={item.start_date} end={item.end_date} /><span className="text-xs text-slate-400">{item.type}</span></div><p className="font-semibold text-slate-900">{item.message}</p><p className="mt-1 text-xs text-slate-500">{new Date(item.start_date).toLocaleString("fr-FR")} → {new Date(item.end_date).toLocaleString("fr-FR")}</p>{item.link && <a href={item.link} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-teal-700 hover:underline"><ExternalLink className="h-3 w-3" />{item.link}</a>}</div>
-                    <div className="flex items-center gap-1 self-end md:self-center"><Button size="sm" variant="outline" onClick={() => void toggleBanner(item)}>{item.is_active ? "Désactiver" : "Activer"}</Button><Button size="icon" variant="ghost" onClick={() => startEditBanner(item)} aria-label="Modifier"><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" onClick={() => void deleteBanner(item)} aria-label="Supprimer"><Trash2 className="h-4 w-4 text-red-600" /></Button></div>
+                    <div className="min-w-0 flex-1"><div className="mb-1 flex flex-wrap items-center gap-2"><StatusPill active={item.is_active !== false} start={item.start_date} end={item.end_date} /><span className="text-xs text-slate-400">{item.type}</span></div><p className="font-semibold text-slate-900">{item.message}</p><p className="mt-1 text-xs text-slate-500">{new Date(item.start_date).toLocaleString("fr-FR")} → {new Date(item.end_date).toLocaleString("fr-FR")}</p>{safeLinkUrl(item.link) && <a href={safeLinkUrl(item.link)!} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-teal-700 hover:underline"><ExternalLink className="h-3 w-3" />{item.link}</a>}</div>
+                    <div className="flex items-center gap-1 self-end md:self-center"><Button size="sm" variant="outline" onClick={() => void toggleBanner(item)}>{item.is_active ? "Désactiver" : "Activer"}</Button><Button size="icon" variant="ghost" onClick={() => startEditBanner(item)} aria-label="Modifier"><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" onClick={() => setBannerToDelete(item)} aria-label="Supprimer"><Trash2 className="h-4 w-4 text-red-600" /></Button></div>
                   </CardContent></Card>
                 ))}</div>
               )}
@@ -295,7 +327,7 @@ function AdminCampaignsContent() {
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><div><Label className={labelClass}>Fréquence d'affichage</Label><select className={fieldClass} value={popupDraft.display_frequency} onChange={(e) => setPopupDraft((d) => ({ ...d, display_frequency: e.target.value }))}><option value="once">Une seule fois</option><option value="session">À chaque session</option><option value="always">À chaque visite</option></select></div><div><Label className={labelClass}>Position</Label><select className={fieldClass} value={popupDraft.position} onChange={(e) => setPopupDraft((d) => ({ ...d, position: e.target.value }))}><option value="center">Centrée</option><option value="top">En haut</option><option value="bottom">En bas</option></select></div></div>
                       <div className="space-y-2 rounded-lg bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Public concerné</p><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={popupDraft.show_to_anonymous} onChange={(e) => setPopupDraft((d) => ({ ...d, show_to_anonymous: e.target.checked }))} className="h-4 w-4 accent-red-600" />Visiteurs non connectés</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={popupDraft.show_to_authenticated} onChange={(e) => setPopupDraft((d) => ({ ...d, show_to_authenticated: e.target.checked }))} className="h-4 w-4 accent-red-600" />Utilisateurs connectés</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={popupDraft.is_active} onChange={(e) => setPopupDraft((d) => ({ ...d, is_active: e.target.checked }))} className="h-4 w-4 accent-red-600" />Activer cette popup</label><label className="flex items-center gap-2 text-sm font-semibold text-teal-800"><input type="checkbox" checked={popupDraft.newsletter_enabled} onChange={(e) => setPopupDraft((d) => ({ ...d, newsletter_enabled: e.target.checked }))} className="h-4 w-4 accent-teal-600" />Afficher le formulaire newsletter dans cette popup</label></div>
                     </div>
-                    <div className="space-y-3"><div className="flex items-center justify-between"><Label className={labelClass}>Aperçu</Label><Button size="sm" variant="ghost" onClick={() => setPreview((v) => !v)}><Eye className="mr-1 h-4 w-4" />{preview ? "Masquer" : "Prévisualiser"}</Button></div><div className="mx-auto max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"><div className="h-2 bg-gradient-to-r from-red-600 to-teal-500" />{popupDraft.image_url && <img src={popupDraft.image_url} alt="" className="max-h-40 w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}<div className="space-y-3 p-5"><p className="text-lg font-black text-slate-900">{popupDraft.title || "Titre de la campagne"}</p><p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{popupDraft.content || "Le contenu de votre popup apparaîtra ici."}</p>{popupDraft.button_text && <span className="inline-flex rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">{popupDraft.button_text}</span>}{popupDraft.newsletter_enabled && <div className="mt-3 rounded-xl bg-slate-950 p-3 text-left text-white"><p className="font-bold">Restez informés avec FO COM</p><p className="mt-1 text-xs text-slate-300">Inscription à la newsletter</p><div className="mt-2 rounded-md bg-white px-3 py-2 text-xs text-slate-500">votre@email.fr</div><div className="mt-2 rounded-md bg-red-600 px-3 py-2 text-center text-xs font-bold">Je m’abonne</div></div>}</div></div><p className="text-xs text-slate-500">La popup sera affichée sur le site selon les dates, le public et la fréquence choisis. L'application Android pourra être raccordée à cette même source dans une étape suivante.</p></div>
+                    <div className="space-y-3"><div className="flex items-center justify-between"><Label className={labelClass}>Aperçu</Label><Button size="sm" variant="ghost" onClick={() => setPreview((v) => !v)}><Eye className="mr-1 h-4 w-4" />{preview ? "Masquer" : "Prévisualiser"}</Button></div><div className="mx-auto max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"><div className="h-2 bg-gradient-to-r from-red-600 to-teal-500" />{safeImageUrl(popupDraft.image_url) && <img src={safeImageUrl(popupDraft.image_url)!} alt="" className="max-h-40 w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />}<div className="space-y-3 p-5"><p className="text-lg font-black text-slate-900">{popupDraft.title || "Titre de la campagne"}</p><p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-600">{popupDraft.content || "Le contenu de votre popup apparaîtra ici."}</p>{popupDraft.button_text && <span className="inline-flex rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">{popupDraft.button_text}</span>}{popupDraft.newsletter_enabled && <div className="mt-3 rounded-xl bg-slate-950 p-3 text-left text-white"><p className="font-bold">Restez informés avec FO COM</p><p className="mt-1 text-xs text-slate-300">Inscription à la newsletter</p><div className="mt-2 rounded-md bg-white px-3 py-2 text-xs text-slate-500">votre@email.fr</div><div className="mt-2 rounded-md bg-red-600 px-3 py-2 text-center text-xs font-bold">Je m’abonne</div></div>}</div></div><p className="text-xs text-slate-500">La popup sera affichée sur le site selon les dates, le public et la fréquence choisis. L'application Android pourra être raccordée à cette même source dans une étape suivante.</p></div>
                     <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 lg:col-span-2"><Button variant="outline" onClick={resetPopup}>Annuler</Button><Button onClick={() => void savePopup()} disabled={saving}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}{editingPopup ? "Enregistrer" : "Créer la popup"}</Button></div>
                   </CardContent>
                 </Card>
@@ -305,7 +337,7 @@ function AdminCampaignsContent() {
                   <Card key={item.id}><CardContent className="flex flex-col gap-4 p-4 md:flex-row md:items-center">
                     <div className="h-12 w-2 shrink-0 rounded-full bg-teal-600" />
                     <div className="min-w-0 flex-1"><div className="mb-1 flex flex-wrap items-center gap-2"><StatusPill active={item.is_active} start={item.start_date} end={item.end_date} /><span className="text-xs text-slate-400">{item.display_frequency ?? "once"} · {item.position ?? "center"}</span></div><p className="font-semibold text-slate-900">{item.title}</p><p className="mt-1 line-clamp-2 text-sm text-slate-600">{item.content}</p><p className="mt-1 text-xs text-slate-500">{item.start_date ? new Date(item.start_date).toLocaleString("fr-FR") : "Dès maintenant"} → {item.end_date ? new Date(item.end_date).toLocaleString("fr-FR") : "Sans date de fin"}</p></div>
-                    <div className="flex items-center gap-1 self-end md:self-center"><Button size="sm" variant="outline" onClick={() => void togglePopup(item)}>{item.is_active ? "Désactiver" : "Activer"}</Button><Button size="icon" variant="ghost" onClick={() => startEditPopup(item)} aria-label="Modifier"><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" onClick={() => void deletePopup(item)} aria-label="Supprimer"><Trash2 className="h-4 w-4 text-red-600" /></Button></div>
+                    <div className="flex items-center gap-1 self-end md:self-center"><Button size="sm" variant="outline" onClick={() => void togglePopup(item)}>{item.is_active ? "Désactiver" : "Activer"}</Button><Button size="icon" variant="ghost" onClick={() => startEditPopup(item)} aria-label="Modifier"><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" onClick={() => setPopupToDelete(item)} aria-label="Supprimer"><Trash2 className="h-4 w-4 text-red-600" /></Button></div>
                   </CardContent></Card>
                 ))}</div>
               )}

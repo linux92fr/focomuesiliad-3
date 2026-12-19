@@ -1,5 +1,5 @@
 import { useMemo, useState, FormEvent } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { Bot, Loader2, Send, Plus, Copy, Check, Sparkles } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -26,6 +26,10 @@ export default function AssistantIAPage() {
     event.preventDefault();
     const question = input.trim();
     if (!question || loading) return;
+    if (!isSupabaseConfigured) {
+      setError("Supabase n’est pas configuré dans cet environnement.");
+      return;
+    }
     const next: Message[] = [...messages, { role: "user", content: question }];
     setMessages(next); setInput(""); setError(""); setLoading(true);
     try {

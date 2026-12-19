@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,7 +87,7 @@ export default function AdminReclamations() {
 
 function ReclamationsContent() {
   const [reclamations, setReclamations] = useState<Reclamation[]>([]);
-  const [loading,      setLoading]      = useState(true);
+  const [loading,      setLoading]      = useState(isSupabaseConfigured);
   const [refreshing,   setRefreshing]   = useState(false);
   const [search,       setSearch]       = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
@@ -95,6 +95,11 @@ function ReclamationsContent() {
   const [selected,     setSelected]     = useState<Reclamation | null>(null);
 
   const fetchAll = useCallback(async () => {
+  if (!isSupabaseConfigured) {
+    setLoading(false);
+    setRefreshing(false);
+    return;
+  }
   setRefreshing(true);
 
   const { data, error } = await supabase
@@ -112,9 +117,10 @@ function ReclamationsContent() {
   setRefreshing(false);
 }, []);
   
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => { if (isSupabaseConfigured) fetchAll(); }, [fetchAll]);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     const ch = supabase
       .channel("admin-reclamations")
       .on("postgres_changes", { event: "*", schema: "public", table: "reclamations" }, fetchAll)
@@ -327,8 +333,15 @@ function ReclamationPanel({
 
   const downloadAttachment = async (att: Attachment) => {
     const { data } = await supabase.storage.from("reclamations").createSignedUrl(att.file_path, 60);
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank");
-    else toast.error("Impossible de télécharger");
+    if (data?.signedUrl) {
+      const link = document.createElement("a");
+      link.href = data.signedUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } else toast.error("Impossible de télécharger");
   };
 
   const s = STATUS[rec.status] ?? STATUS.nouveau;

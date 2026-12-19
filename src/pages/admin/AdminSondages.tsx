@@ -15,7 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 
@@ -87,9 +88,11 @@ export default function AdminSondages() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<SurveyFormData>(emptyForm());
   const [resultsId, setResultsId] = useState<string | null>(null);
+  const [surveyToDelete, setSurveyToDelete] = useState<{ id: string; title: string } | null>(null);
 
   const { data: surveys = [], isLoading } = useQuery({
     queryKey: ["admin-surveys"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("surveys")
@@ -102,7 +105,7 @@ export default function AdminSondages() {
 
   const { data: resultsData } = useQuery({
     queryKey: ["admin-survey-results", resultsId],
-    enabled: !!resultsId,
+    enabled: isSupabaseConfigured && !!resultsId,
     queryFn: async () => {
       const [{ data: questions }, { data: responses }, { data: externalParticipants }] = await Promise.all([
         supabase
@@ -220,8 +223,7 @@ export default function AdminSondages() {
   });
 
   const handleDelete = (id: string, title: string) => {
-    if (!window.confirm(`Supprimer "${title}" et toutes ses réponses ?`)) return;
-    deleteMutation.mutate(id);
+    setSurveyToDelete({ id, title });
   };
 
   const openEdit = async (survey: Survey) => {
@@ -292,6 +294,14 @@ export default function AdminSondages() {
   return (
     <AdminAuthGuard allowedRoles={["admin", "representant"]}>
       <AdminLayout title="Sondages" breadcrumb={["Administration", "Sondages"]}>
+        <ConfirmDialog
+          open={Boolean(surveyToDelete)}
+          onOpenChange={(open) => { if (!open) setSurveyToDelete(null); }}
+          title="Supprimer ce sondage ?"
+          description={surveyToDelete ? `Supprimer « ${surveyToDelete.title} » et toutes ses réponses ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (surveyToDelete) deleteMutation.mutate(surveyToDelete.id); }}
+        />
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">

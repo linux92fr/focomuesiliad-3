@@ -13,7 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import DOMPurify from "dompurify";
@@ -135,9 +136,13 @@ export default function AdminNewsletter() {
   const [search, setSearch] = useState("");
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
+  const [subToDelete, setSubToDelete] = useState<{ id: string; email: string } | null>(null);
+  const [nlToDelete, setNlToDelete] = useState<{ id: string; title: string } | null>(null);
+  const [sendConfirm, setSendConfirm] = useState<{ nl: Newsletter; sendAll: boolean } | null>(null);
 
   const { data: subscribers = [], isLoading: subsLoading } = useQuery({
     queryKey: ["admin-subscribers"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("newsletter_subscribers")
@@ -203,6 +208,7 @@ export default function AdminNewsletter() {
 
   const { data: newsletters = [], isLoading: nlLoading } = useQuery({
     queryKey: ["admin-newsletters"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase.from("newsletters").select("*").order("created_at", { ascending: false });
       if (error) throw error;
@@ -325,18 +331,16 @@ export default function AdminNewsletter() {
   };
 
   const confirmSend = (nl: Newsletter) => {
-    const preview = selectedActiveEmails.slice(0, MAX_NEWSLETTER_RECIPIENTS).join("\n");
-    if (!window.confirm(`Envoyer "${nl.subject}" à ${selectedActiveEmails.length} destinataire(s) sélectionné(s) ?\n\n${preview}`)) return;
-    sendMutation.mutate({ newsletterId: nl.id, sendAll: false });
+    setSendConfirm({ nl, sendAll: false });
   };
 
   const confirmSendAll = (nl: Newsletter) => {
-    if (!window.confirm(`Envoyer "${nl.subject}" à TOUS les ${activeCount} abonnés actifs ?\n\nCet envoi est global et ne peut pas être annulé après son lancement.`)) return;
-    sendMutation.mutate({ newsletterId: nl.id, sendAll: true });
+    setSendConfirm({ nl, sendAll: true });
   };
 
   const { data: sends = [], isLoading: sendsLoading } = useQuery({
     queryKey: ["admin-sends"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data, error } = await supabase.from("newsletter_sends").select("*, newsletters(title, subject)").order("sent_at", { ascending: false }).limit(50);
       if (error) throw error;
@@ -347,6 +351,37 @@ export default function AdminNewsletter() {
   return (
     <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Newsletter" breadcrumb={["Administration", "Newsletter"]}>
+        <ConfirmDialog
+          open={Boolean(subToDelete)}
+          onOpenChange={(open) => { if (!open) setSubToDelete(null); }}
+          title="Supprimer cet abonné ?"
+          description={subToDelete ? `Supprimer ${subToDelete.email} ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (subToDelete) deleteSubMutation.mutate(subToDelete.id); }}
+        />
+        <ConfirmDialog
+          open={Boolean(nlToDelete)}
+          onOpenChange={(open) => { if (!open) setNlToDelete(null); }}
+          title="Supprimer cette newsletter ?"
+          description={nlToDelete ? `Supprimer « ${nlToDelete.title} » ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (nlToDelete) deleteNlMutation.mutate(nlToDelete.id); }}
+        />
+        <ConfirmDialog
+          open={Boolean(sendConfirm)}
+          onOpenChange={(open) => { if (!open) setSendConfirm(null); }}
+          title={sendConfirm?.sendAll ? "Envoyer à tous les abonnés actifs ?" : "Envoyer à la sélection ?"}
+          description={sendConfirm
+            ? sendConfirm.sendAll
+              ? `Envoyer « ${sendConfirm.nl.subject} » à TOUS les ${activeCount} abonnés actifs ? Cet envoi est global et ne peut pas être annulé après son lancement.`
+              : `Envoyer « ${sendConfirm.nl.subject} » à ${selectedActiveEmails.length} destinataire(s) sélectionné(s) : ${selectedActiveEmails.slice(0, MAX_NEWSLETTER_RECIPIENTS).join(", ")}`
+            : ""}
+          confirmLabel="Envoyer"
+          destructive={sendConfirm?.sendAll ?? false}
+          onConfirm={() => {
+            if (sendConfirm) sendMutation.mutate({ newsletterId: sendConfirm.nl.id, sendAll: sendConfirm.sendAll });
+          }}
+        />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
           {[
             { label: "Abonnés actifs", value: activeCount, icon: Users, color: "text-green-600" },
@@ -366,7 +401,7 @@ export default function AdminNewsletter() {
               <CardHeader className="pb-3"><div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"><div><CardTitle className="text-base">Liste des abonnés</CardTitle><p className="text-xs text-slate-500 mt-1">Sélectionnez jusqu'à {MAX_NEWSLETTER_RECIPIENTS} abonnés actifs par envoi pour respecter les limites Resend.</p></div><div className="flex flex-col sm:flex-row gap-2"><Input placeholder="Rechercher un email..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-64 h-8 text-sm" /><Button variant="outline" size="sm" onClick={selectFilteredActive}>Sélectionner {MAX_NEWSLETTER_RECIPIENTS} visibles</Button><Button variant="ghost" size="sm" onClick={clearSelected}>Vider</Button></div></div></CardHeader>
               <CardContent className="p-0">
                 {subsLoading ? <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-red-600" /></div> : filteredSubs.length === 0 ? <div className="text-center py-10 text-slate-400 text-sm">{search ? "Aucun résultat" : "Aucun abonné"}</div> : (
-                  <div className="overflow-x-auto"><table className="w-full"><thead className="bg-slate-50 border-b border-slate-200"><tr><th className="p-3 text-xs font-semibold text-slate-600 text-left w-12">Sel.</th>{["Email", "Statut", "Abonné le", "Actions"].map((h, i) => <th key={i} className={`p-3 text-xs font-semibold text-slate-600 ${i === 3 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{filteredSubs.map((s) => { const checked = selectedEmails.includes(s.email); return <tr key={s.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors"><td className="p-3"><input type="checkbox" checked={checked} disabled={!s.is_active || (!checked && selectedActiveEmails.length >= MAX_NEWSLETTER_RECIPIENTS)} onChange={() => toggleEmail(s.email)} className="h-4 w-4 rounded border-slate-300" aria-label={`Sélectionner ${s.email}`} /></td><td className="p-3 text-sm font-medium text-slate-900">{s.email}</td><td className="p-3">{s.is_active ? <Badge className="bg-green-100 text-green-700 text-xs">Actif</Badge> : <Badge variant="secondary" className="text-xs">Désabonné</Badge>}</td><td className="p-3 text-xs text-slate-500">{fmtDate(s.subscribed_at)}</td><td className="p-3 text-right"><div className="flex items-center justify-end gap-1.5"><Button variant="outline" size="sm" onClick={() => toggleSubMutation.mutate(s)} disabled={toggleSubMutation.isPending} className="text-xs">{s.is_active ? "Désactiver" : "Réactiver"}</Button><Button variant="ghost" size="sm" onClick={() => { if (window.confirm(`Supprimer ${s.email} ?`)) deleteSubMutation.mutate(s.id); }}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></td></tr>; })}</tbody></table></div>
+                  <div className="overflow-x-auto"><table className="w-full"><thead className="bg-slate-50 border-b border-slate-200"><tr><th className="p-3 text-xs font-semibold text-slate-600 text-left w-12">Sel.</th>{["Email", "Statut", "Abonné le", "Actions"].map((h, i) => <th key={i} className={`p-3 text-xs font-semibold text-slate-600 ${i === 3 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{filteredSubs.map((s) => { const checked = selectedEmails.includes(s.email); return <tr key={s.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors"><td className="p-3"><input type="checkbox" checked={checked} disabled={!s.is_active || (!checked && selectedActiveEmails.length >= MAX_NEWSLETTER_RECIPIENTS)} onChange={() => toggleEmail(s.email)} className="h-4 w-4 rounded border-slate-300" aria-label={`Sélectionner ${s.email}`} /></td><td className="p-3 text-sm font-medium text-slate-900">{s.email}</td><td className="p-3">{s.is_active ? <Badge className="bg-green-100 text-green-700 text-xs">Actif</Badge> : <Badge variant="secondary" className="text-xs">Désabonné</Badge>}</td><td className="p-3 text-xs text-slate-500">{fmtDate(s.subscribed_at)}</td><td className="p-3 text-right"><div className="flex items-center justify-end gap-1.5"><Button variant="outline" size="sm" onClick={() => toggleSubMutation.mutate(s)} disabled={toggleSubMutation.isPending} className="text-xs">{s.is_active ? "Désactiver" : "Réactiver"}</Button><Button variant="ghost" size="sm" onClick={() => setSubToDelete({ id: s.id, email: s.email })}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></td></tr>; })}</tbody></table></div>
                 )}
               </CardContent>
             </Card>
@@ -377,7 +412,7 @@ export default function AdminNewsletter() {
 
             {showForm && <Card className="mb-6 border-primary/20"><CardHeader className="pb-3 flex-row items-center justify-between"><CardTitle className="text-base">{editId ? "Modifier" : "Nouvelle newsletter"}</CardTitle><Button variant="ghost" size="sm" onClick={() => { setShowForm(false); setEditId(null); setShowPreview(false); }}><X className="w-4 h-4" /></Button></CardHeader><CardContent className="space-y-4"><div className="grid gap-4 md:grid-cols-2"><div className="space-y-1.5"><Label>Titre interne *</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Ex: Newsletter mai 2026" /></div><div className="space-y-1.5"><Label>Sujet de l'email *</Label><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Ex: Actualités FOCOM — Mai 2026" /></div></div><div className="space-y-1.5"><div className="flex items-center justify-between"><Label>Contenu HTML *</Label><Button variant="outline" size="sm" onClick={() => setShowPreview((v) => !v)} className="gap-1.5 text-xs h-7"><Eye className="w-3.5 h-3.5" />{showPreview ? "Masquer" : "Aperçu"}</Button></div><div className={showPreview ? "grid grid-cols-2 gap-4" : ""}><Textarea value={form.body_html} onChange={(e) => setForm({ ...form, body_html: e.target.value })} placeholder="<p>Bonjour,</p><p>Voici les dernières nouvelles...</p>" rows={12} className="font-mono text-sm" />{showPreview && <div className="border border-slate-200 rounded-lg overflow-hidden bg-white"><div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500 font-medium">Aperçu du contenu</div><div className="p-4 prose prose-sm max-w-none text-slate-700" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(form.body_html) }} /></div>}</div><p className="text-xs text-slate-400">Le contenu sera encadré automatiquement dans le template email FOCOM.</p></div><div className="flex justify-end gap-2 pt-2"><Button variant="outline" onClick={() => { setShowForm(false); setEditId(null); setShowPreview(false); }}>Annuler</Button><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-red-600 hover:bg-red-700 text-white gap-2">{saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}{editId ? "Enregistrer" : "Créer la newsletter"}</Button></div></CardContent></Card>}
             <div className="flex justify-end mb-4"><Button onClick={() => { setShowForm(true); setEditId(null); setForm(emptyForm()); }} className="bg-red-600 hover:bg-red-700 text-white gap-2"><Plus className="w-4 h-4" /> Nouvelle newsletter</Button></div>
-            <Card className="border-slate-200 shadow-sm"><CardContent className="p-0">{nlLoading ? <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-red-600" /></div> : newsletters.length === 0 ? <div className="text-center py-10"><Mail className="w-10 h-10 text-slate-300 mx-auto mb-3" /><p className="text-slate-400 text-sm">Aucune newsletter créée</p></div> : <div className="divide-y divide-slate-100">{newsletters.map((nl) => { const isSending = sendingId === nl.id; return <div key={nl.id} className="flex flex-col gap-3 px-5 py-4 hover:bg-slate-50 transition-colors sm:flex-row sm:items-center sm:justify-between"><div className="flex-1 min-w-0 sm:mr-4"><p className="font-medium text-slate-900 text-sm truncate">{nl.title}</p><p className="text-xs text-slate-500 truncate mt-0.5">{nl.subject}</p><p className="text-[10px] text-slate-400 mt-1">Modifiée {fmtDate(nl.updated_at)}</p></div><div className="flex flex-wrap items-center gap-1.5 sm:flex-shrink-0 sm:justify-end"><Button variant="outline" size="sm" onClick={() => confirmSend(nl)} disabled={isSending || sendTargetCount === 0 || sendTargetCount > MAX_NEWSLETTER_RECIPIENTS} className="gap-1.5 text-xs" title={sendTargetCount === 0 ? "Aucun destinataire sélectionné" : `Envoyer à ${sendTargetCount} destinataires sélectionnés`}>{isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{isSending ? "Envoi…" : `Sélection (${sendTargetCount})`}</Button><Button size="sm" onClick={() => confirmSendAll(nl)} disabled={isSending || activeCount === 0} className="gap-1.5 bg-red-600 text-xs text-white hover:bg-red-700" title={`Envoyer à tous les ${activeCount} abonnés actifs`}>{isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Users className="w-3.5 h-3.5" />}{isSending ? "Envoi…" : `Envoyer à tous (${activeCount})`}</Button><Button variant="ghost" size="sm" onClick={() => openEdit(nl)} disabled={isSending}><Eye className="w-4 h-4 text-slate-400" /></Button><Button variant="ghost" size="sm" onClick={() => { if (window.confirm(`Supprimer "${nl.title}" ?`)) deleteNlMutation.mutate(nl.id); }} disabled={isSending}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></div>; })}</div>}</CardContent></Card>
+            <Card className="border-slate-200 shadow-sm"><CardContent className="p-0">{nlLoading ? <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-red-600" /></div> : newsletters.length === 0 ? <div className="text-center py-10"><Mail className="w-10 h-10 text-slate-300 mx-auto mb-3" /><p className="text-slate-400 text-sm">Aucune newsletter créée</p></div> : <div className="divide-y divide-slate-100">{newsletters.map((nl) => { const isSending = sendingId === nl.id; return <div key={nl.id} className="flex flex-col gap-3 px-5 py-4 hover:bg-slate-50 transition-colors sm:flex-row sm:items-center sm:justify-between"><div className="flex-1 min-w-0 sm:mr-4"><p className="font-medium text-slate-900 text-sm truncate">{nl.title}</p><p className="text-xs text-slate-500 truncate mt-0.5">{nl.subject}</p><p className="text-[10px] text-slate-400 mt-1">Modifiée {fmtDate(nl.updated_at)}</p></div><div className="flex flex-wrap items-center gap-1.5 sm:flex-shrink-0 sm:justify-end"><Button variant="outline" size="sm" onClick={() => confirmSend(nl)} disabled={isSending || sendTargetCount === 0 || sendTargetCount > MAX_NEWSLETTER_RECIPIENTS} className="gap-1.5 text-xs" title={sendTargetCount === 0 ? "Aucun destinataire sélectionné" : `Envoyer à ${sendTargetCount} destinataires sélectionnés`}>{isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}{isSending ? "Envoi…" : `Sélection (${sendTargetCount})`}</Button><Button size="sm" onClick={() => confirmSendAll(nl)} disabled={isSending || activeCount === 0} className="gap-1.5 bg-red-600 text-xs text-white hover:bg-red-700" title={`Envoyer à tous les ${activeCount} abonnés actifs`}>{isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Users className="w-3.5 h-3.5" />}{isSending ? "Envoi…" : `Envoyer à tous (${activeCount})`}</Button><Button variant="ghost" size="sm" onClick={() => openEdit(nl)} disabled={isSending}><Eye className="w-4 h-4 text-slate-400" /></Button><Button variant="ghost" size="sm" onClick={() => setNlToDelete({ id: nl.id, title: nl.title })} disabled={isSending}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></div>; })}</div>}</CardContent></Card>
           </TabsContent>
 
           <TabsContent value="historique">

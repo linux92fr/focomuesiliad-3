@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Lock, Sparkles, Flame, Trophy, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 // ---------------------------------------------------------------------------
 // Calendrier de l'Avent FO COM UES Iliad — décembre 2026
@@ -638,6 +639,7 @@ export default function Avent() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginPseudo, setLoginPseudo] = useState("");
   const [loginCode, setLoginCode] = useState("");
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginMsg, setLoginMsg] = useState<string | null>(null);
   const [leaders, setLeaders] = useState<LeaderRow[] | null>(null);
@@ -825,8 +827,7 @@ export default function Avent() {
       .catch(applyLocal);
   };
 
-  const resetProgress = () => {
-    if (!window.confirm("Effacer votre progression du calendrier de l'Avent ?")) return;
+  const performResetProgress = () => {
     const wipe = () => {
       try {
         localStorage.removeItem(STORAGE_KEY);
@@ -1345,13 +1346,22 @@ export default function Avent() {
         </p>
         <div className="mt-2 text-center">
           <button
-            onClick={resetProgress}
+            onClick={() => setConfirmResetOpen(true)}
             className="text-[11px] text-[var(--av-faint2)] hover:text-[var(--av-gift1)] underline underline-offset-4 transition-colors"
           >
             Réinitialiser ma progression
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title="Réinitialiser votre progression ?"
+        description="Effacer votre progression du calendrier de l'Avent ?"
+        confirmLabel="Réinitialiser"
+        onConfirm={performResetProgress}
+      />
 
       {/* Fenêtre du jour */}
       {openDay !== null && openData && (

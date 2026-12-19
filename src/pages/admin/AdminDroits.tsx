@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Droit = { id: number; title: string; category: string; status: string; downloads: number; description?: string };
 
@@ -33,6 +34,7 @@ export default function AdminDroits() {
   const [selectedCategory, setSelectedCategory] = useState("Tous");
   const [modal, setModal] = useState<{ mode: "add" | "edit"; item?: Droit } | null>(null);
   const [form, setForm] = useState<Omit<Droit, "id" | "downloads">>(emptyForm());
+  const [droitToDelete, setDroitToDelete] = useState<{ id: number; title: string } | null>(null);
 
   const filtered = droits.filter((d) => {
     const matchCategory = selectedCategory === "Tous" || d.category === selectedCategory;
@@ -59,10 +61,7 @@ export default function AdminDroits() {
   };
 
   const handleDelete = (id: number, title: string) => {
-    if (window.confirm(`Supprimer "${title}" définitivement ?`)) {
-      setDroits((prev) => prev.filter((d) => d.id !== id));
-      toast.success("Droit supprimé");
-    }
+    setDroitToDelete({ id, title });
   };
 
   const handleDownload = (title: string) => toast.success(`Fiche "${title}" téléchargée`);
@@ -116,6 +115,11 @@ export default function AdminDroits() {
             </div>
           </div>
         )}
+
+        {/* ── Avertissement données locales ────────────────── */}
+        <div role="note" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+          <strong>Mode démonstration local :</strong> cet écran affiche des données simulées en mémoire. Les modifications ne sont pas encore enregistrées dans Supabase et seront réinitialisées au rechargement de la page.
+        </div>
 
         {/* ── Header ───────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -197,6 +201,18 @@ export default function AdminDroits() {
             )}
           </CardContent>
         </Card>
+        <ConfirmDialog
+          open={Boolean(droitToDelete)}
+          onOpenChange={(open) => { if (!open) setDroitToDelete(null); }}
+          title="Supprimer ce droit ?"
+          description={droitToDelete ? `Supprimer « ${droitToDelete.title} » définitivement ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => {
+            if (!droitToDelete) return;
+            setDroits((prev) => prev.filter((d) => d.id !== droitToDelete.id));
+            toast.success("Droit supprimé");
+          }}
+        />
       </AdminLayout>
     </AdminAuthGuard>
   );

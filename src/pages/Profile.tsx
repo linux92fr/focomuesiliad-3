@@ -2,13 +2,15 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
 import { PortalPageHero } from "@/components/PortalPageHero";
+import { PersonalSpaceNav } from "@/components/PersonalSpaceNav";
+import AuthModal from "@/components/AuthModal";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +24,7 @@ import {
 } from "lucide-react";
 import CarteAdherent from "@/components/CarteAdherent";
 import { generateStrongPassword, getPasswordCriteria, getPasswordError } from "@/lib/password";
+import { safeLinkUrl } from "@/lib/safe-url";
 import { startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -119,7 +122,8 @@ const Profile = () => {
 
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [adhesions, setAdhesions] = useState<Adhesion[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [authOpen, setAuthOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -130,10 +134,6 @@ const Profile = () => {
   const [pwSaving, setPwSaving] = useState(false);
   const [pwTimeoutUncertain, setPwTimeoutUncertain] = useState<string | null>(null);
   const [showPw, setShowPw] = useState({ next: false, confirm: false });
-
-  useEffect(() => {
-    if (!authLoading && !user) navigate("/");
-  }, [user, authLoading, navigate]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -165,14 +165,16 @@ const Profile = () => {
       } catch { /* profil inexistant */ }
       finally { setLoading(false); }
     };
-    if (user) fetchData();
+    if (isSupabaseConfigured && user) {
+      void fetchData();
+    }
   }, [user]);
 
   // ─── RDV (permanences) ───────────────────────────────────────────────────
 
   const { data: mesRdv = [], isLoading: rdvLoading } = useQuery({
     queryKey: ["profil-mes-rdv", user?.id],
-    enabled: !!user,
+    enabled: isSupabaseConfigured && !!user,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("permanence_rdv")
@@ -213,7 +215,7 @@ const Profile = () => {
 
   const { data: passkeys = [], isLoading: passkeysLoading } = useQuery({
     queryKey: ["profil-passkeys", user?.id],
-    enabled: !!user,
+    enabled: isSupabaseConfigured && !!user,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("passkey_credentials")
@@ -410,9 +412,9 @@ const Profile = () => {
 
   // ─── Rendu ────────────────────────────────────────────────────────────────
 
-  if (authLoading || loading) {
+  if (authLoading || (user && isSupabaseConfigured && loading)) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <main className="flex min-h-[60vh] items-center justify-center bg-slate-50 p-6">
         <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-medium text-slate-500 shadow-sm">
           <Loader2 className="h-5 w-5 animate-spin text-red-600" />
           Chargement de votre espace adhérent…
@@ -420,7 +422,47 @@ const Profile = () => {
       </main>
     );
   }
-  if (!user) return null;
+
+  if (!user) {
+    return (
+      <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
+        <div className="mx-auto w-full max-w-[1200px] space-y-6">
+          <PageBreadcrumb steps={[{ label: "Mon espace adhérent" }]} />
+          <PersonalSpaceNav />
+          <PortalPageHero
+            eyebrow="Espace adhérent"
+            title="Mon espace FO COM."
+            description="Retrouvez vos coordonnées, votre carte adhérent, vos demandes, vos documents et vos notifications."
+            icon={User}
+          />
+          <section className="rounded-3xl border border-slate-200/80 bg-white p-7 text-center shadow-sm sm:p-10">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+              <Lock className="h-7 w-7" />
+            </div>
+            <h2 className="mt-5 text-xl font-extrabold text-slate-900">
+              {!isSupabaseConfigured ? "Connexion indisponible dans cet aperçu" : "Connexion requise"}
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-500">
+              {!isSupabaseConfigured
+                ? "Configurez les variables Supabase dans cet environnement pour activer l’authentification et accéder à votre espace personnel."
+                : "Connectez-vous à votre compte FO COM pour gérer votre profil, suivre vos demandes et consulter vos documents."}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {isSupabaseConfigured && (
+                <Button onClick={() => setAuthOpen(true)} className="bg-red-600 text-white hover:bg-red-700">
+                  Se connecter <ChevronRight className="ml-1 h-4 w-4" />
+                </Button>
+              )}
+              <Button variant="outline" asChild>
+                <Link to="/adhesion">Adhérer à FO COM</Link>
+              </Button>
+            </div>
+          </section>
+        </div>
+        <AuthModal open={authOpen} onOpenChange={setAuthOpen} />
+      </main>
+    );
+  }
 
   const displayName = formData.first_name || formData.last_name
     ? `${formData.first_name} ${formData.last_name}`.trim()
@@ -435,7 +477,8 @@ const Profile = () => {
   return (
     <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
       <div className="mx-auto w-full max-w-[1450px] space-y-6">
-        <PageBreadcrumb steps={[{ label: 'Mon espace adhérent' }]} />
+        <PageBreadcrumb steps={[{ label: "Mon espace adhérent" }]} />
+        <PersonalSpaceNav />
 
         <PortalPageHero
           eyebrow="Espace adhérent"
@@ -800,7 +843,7 @@ const Profile = () => {
                           </div>
                           <p className="text-sm text-muted-foreground">Aucune adhésion enregistrée</p>
                           <Button variant="outline" size="sm" asChild>
-                            <a href="/adhesion">Adhérer à FOCOM</a>
+                            <Link to="/adhesion">Adhérer à FOCOM</Link>
                           </Button>
                         </div>
                       ) : (
@@ -1101,9 +1144,9 @@ function RdvCard({
         {(p.lieu || isVisio) && (
           <div className="flex items-center gap-1.5 col-span-2">
             {isVisio ? <Video className="w-3.5 h-3.5 flex-shrink-0 text-blue-500" /> : <MapPin className="w-3.5 h-3.5 flex-shrink-0" />}
-            {isVisio && p.visio_lien
-              ? <a href={p.visio_lien} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline truncate">Rejoindre la visio</a>
-              : <span className="truncate">{p.lieu}</span>}
+            {isVisio && safeLinkUrl(p.visio_lien)
+              ? <a href={safeLinkUrl(p.visio_lien)!} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline truncate">Rejoindre la visio</a>
+              : <span className="truncate">{p.lieu || "Lien visio non valide"}</span>}
           </div>
         )}
       </div>

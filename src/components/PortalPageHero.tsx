@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 
 interface PortalPageHeroProps {
   eyebrow: string;
@@ -21,38 +21,30 @@ export function PortalPageHero({
   aside,
 }: PortalPageHeroProps) {
   return (
-    <section className="relative overflow-hidden rounded-[2rem] bg-[#13233A] text-white shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5">
+    <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] text-white">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -top-28 h-80 w-80 rounded-full border-[58px] border-white/[0.04]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-red-600/20 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute right-1/3 top-0 h-full w-56 skew-x-[-18deg] bg-gradient-to-b from-teal-400/[0.06] to-transparent"
+        className="pointer-events-none absolute right-[6%] -top-[180px] hidden h-[330px] w-[330px] rounded-full border border-white/10 shadow-[0_0_0_35px_rgba(255,255,255,0.03),0_0_0_75px_rgba(255,255,255,0.02)] md:block"
       />
 
-      <div className="relative grid gap-7 px-5 py-8 sm:px-7 sm:py-10 lg:grid-cols-[1fr_auto] lg:items-center lg:px-10">
-        <div>
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-white/90 backdrop-blur-sm">
-            <Icon className="h-3.5 w-3.5 text-teal-300" />
-            {eyebrow}
+      <div className="relative grid gap-6 px-6 py-7 sm:px-8 sm:py-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:px-10 lg:py-9">
+        <div className="min-w-0">
+          <div className="mb-3 inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.15em] text-[#80d5ce]">
+            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <span>{eyebrow}</span>
           </div>
-          <h1 className="max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+          <h1 className="max-w-3xl text-balance text-[clamp(26px,3.1vw,38px)] font-extrabold leading-[1.1] tracking-[-0.035em] text-white">
             {title}
           </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-white/70 sm:text-base">
+          <p className="mt-3 max-w-2xl text-[13px] leading-[1.65] text-[#d0d9e3] sm:text-[14px]">
             {description}
           </p>
           {badge && (
-            <p className="mt-3 inline-flex items-center rounded-full bg-teal-400/10 px-3 py-1 text-xs font-semibold text-teal-200 ring-1 ring-teal-300/20">
+            <p className="mt-3 text-[12px] font-semibold text-[#80d5ce]">
               {badge}
             </p>
           )}
-          {actions && <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap">{actions}</div>}
+          {actions && <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">{actions}</div>}
         </div>
         {aside && <div className="grid gap-3 sm:grid-cols-2 lg:w-80 lg:grid-cols-1">{aside}</div>}
       </div>

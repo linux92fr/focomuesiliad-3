@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { isSupabaseConfigured, supabase } from '@/integrations/supabase/client';
 
 interface FlashBanner {
   id: string;
@@ -13,10 +13,37 @@ interface FlashBanner {
 
 export const useFlashBanners = () => {
   const [banners, setBanners] = useState<FlashBanner[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
-    fetchActiveBanners();
+    if (!isSupabaseConfigured) return;
+
+    const fetchActiveBanners = async () => {
+      try {
+        const now = new Date().toISOString();
+        const { data, error } = await supabase
+          .from('flash_banners')
+          .select('*')
+          .eq('is_active', true)
+          .lte('start_date', now)
+          .gte('end_date', now)
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          console.error('Error fetching flash banners:', error);
+          setBanners([]);
+        } else {
+          setBanners(data || []);
+        }
+      } catch (error) {
+        console.error('Error fetching flash banners:', error);
+        setBanners([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void fetchActiveBanners();
 
     // Subscribe to changes
     const channel = supabase
@@ -29,7 +56,7 @@ export const useFlashBanners = () => {
           table: 'flash_banners',
         },
         () => {
-          fetchActiveBanners();
+          void fetchActiveBanners();
         }
       )
       .subscribe();
@@ -38,31 +65,6 @@ export const useFlashBanners = () => {
       supabase.removeChannel(channel);
     };
   }, []);
-
-  const fetchActiveBanners = async () => {
-    try {
-      const now = new Date().toISOString();
-      const { data, error } = await supabase
-        .from('flash_banners')
-        .select('*')
-        .eq('is_active', true)
-        .lte('start_date', now)
-        .gte('end_date', now)
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('Error fetching flash banners:', error);
-        setBanners([]);
-      } else {
-        setBanners(data || []);
-      }
-    } catch (error) {
-      console.error('Error fetching flash banners:', error);
-      setBanners([]);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return { banners, loading };
 };

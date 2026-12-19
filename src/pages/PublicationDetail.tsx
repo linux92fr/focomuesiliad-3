@@ -1,199 +1,268 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import DOMPurify from "dompurify";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
-import { ArrowLeft, Calendar, Loader2, Share2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Calendar, Clock, Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
+import { ShareWhatsAppButton } from "@/components/ShareWhatsAppButton";
+import { buildArticleShareText } from "@/lib/whatsapp";
+import {
+  estimateReadingMinutes,
+  formatEditorialDate,
+  getCategoryMeta,
+  stripHtml,
+} from "@/lib/editorial";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Article = Tables<"articles">;
 
-const categoryLabels: Record<string, string> = {
-  actualite: "Actualité",
-  communique: "Communiqué",
-  evenement: "Événement",
-  victoire: "Victoire syndicale",
-};
-
-const categoryColors: Record<string, string> = {
-  actualite: "#dc2626",
-  communique: "#2563eb",
-  evenement: "#7c3aed",
-  victoire: "#16a34a",
-};
-
 const PublicationDetail = () => {
   const { slug } = useParams<{ slug: string }>();
   const [article, setArticle] = useState<Article | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [related, setRelated] = useState<Article[]>([]);
+  const [loading, setLoading] = useState(isSupabaseConfigured && Boolean(slug));
+  const [error, setError] = useState(false);
 
   useEffect(() => {
-    const fetchArticle = async () => {
-      if (!slug) { setLoading(false); return; }
+    if (!isSupabaseConfigured || !slug) return;
 
+    let cancelled = false;
+    const fetchArticle = async () => {
+      setLoading(true);
+      setError(false);
       try {
-        const { data, error } = await supabase
+        const { data, error: queryError } = await supabase
           .from("articles")
           .select("*")
           .eq("slug", slug)
           .eq("is_published", true)
-          .single();
+          .maybeSingle();
 
-        if (error) throw error;
-        setArticle(data);
-      } catch (error) {
-        console.error("Error fetching article:", error);
+        if (queryError) throw queryError;
+        if (!cancelled) setArticle(data);
+
+        if (data && !cancelled) {
+          const { data: recentData } = await supabase
+            .from("articles")
+            .select("*")
+            .eq("is_published", true)
+            .neq("id", data.id)
+            .order("published_at", { ascending: false, nullsFirst: false })
+            .limit(3);
+          if (!cancelled && recentData) setRelated(recentData);
+        }
+      } catch (err) {
+        console.error("Error fetching publication:", err);
+        if (!cancelled) setError(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchArticle();
+    void fetchArticle();
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  };
-
   const handleShare = async () => {
+    if (!article) return;
+    const shareText = article.excerpt || stripHtml(article.content).slice(0, 140);
     try {
-      await navigator.share({
-        title: article?.title,
-        text: article?.excerpt || article?.content.substring(0, 100),
-        url: window.location.href,
-      });
+      if (navigator.share) {
+        await navigator.share({
+          title: article.title,
+          text: shareText,
+          url: window.location.href,
+        });
+        return;
+      }
     } catch {
+      // Fallback to clipboard below
+    }
+    try {
       await navigator.clipboard.writeText(window.location.href);
       toast.success("Lien copié dans le presse-papiers");
+    } catch {
+      toast.error("Impossible de copier le lien");
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col bg-background">
-        <main className="flex-grow flex items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </main>
-      </div>
+      <main className="flex min-h-[60vh] items-center justify-center bg-slate-50 p-6">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </main>
+    );
+  }
+
+  if (!isSupabaseConfigured || error) {
+    return (
+      <main className="flex min-h-[60vh] items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-md text-center">
+          <AlertCircle className="mx-auto mb-3 h-10 w-10 text-red-500" />
+          <h1 className="text-2xl font-bold text-slate-900">
+            {!isSupabaseConfigured ? "Publications non connectées" : "Impossible de charger la publication"}
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            {!isSupabaseConfigured
+              ? "Configurez Supabase dans cet environnement pour afficher le contenu de cette publication."
+              : "Une erreur est survenue lors du chargement. Veuillez réessayer."}
+          </p>
+          <Button asChild className="mt-5">
+            <Link to="/publications">
+              <ArrowLeft className="mr-2 h-4 w-4" /> Retour aux publications
+            </Link>
+          </Button>
+        </div>
+      </main>
     );
   }
 
   if (!article) {
     return (
-      <div className="min-h-screen flex flex-col bg-background">
-        <main className="flex-grow flex items-center justify-center">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-foreground mb-4">
-              Publication non trouvée
-            </h1>
+      <main className="flex min-h-[60vh] items-center justify-center bg-slate-50 p-6">
+        <div className="text-center">
+          <h1 className="mb-4 text-2xl font-bold text-slate-900">Publication non trouvée</h1>
+          <Button asChild>
             <Link to="/publications">
-              <Button>
-                <ArrowLeft className="h-4 w-4 mr-2" />
-                Retour aux publications
-              </Button>
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Retour aux publications
             </Link>
-          </div>
-        </main>
-      </div>
+          </Button>
+        </div>
+      </main>
     );
   }
 
-  return (
-    <div className="min-h-screen flex flex-col bg-background">
+  const cat = getCategoryMeta(article.category);
+  const dateLabel = formatEditorialDate(article.published_at || article.created_at);
+  const readingMinutes = estimateReadingMinutes(article.content);
 
-      {/* Hero */}
-      <section className="py-12 gradient-hero">
-        <div className="container mx-auto px-4">
+  return (
+    <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] p-6 text-white sm:p-8 lg:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-[56px] -top-[90px] h-[280px] w-[280px] rounded-full border-[48px] border-white/[0.045]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-[110px] right-[120px] h-[240px] w-[240px] rounded-full border-[44px] border-white/[0.035]"
+        />
+        <div className="relative mx-auto max-w-3xl text-center">
           <PageBreadcrumb
-            className="mb-4 [&_a]:text-primary-foreground/70 [&_a:hover]:text-primary-foreground [&_span]:text-primary-foreground/90 [&_li]:text-primary-foreground/50"
-            steps={[
-              { label: "Publications", href: "/publications" },
-              { label: article.title },
-            ]}
+            className="mb-4 [&_ol]:justify-center [&_a]:text-white/70 [&_a:hover]:text-white [&_span]:text-white/90 [&_li]:text-white/50"
+            steps={[{ label: "Publications", href: "/publications" }, { label: article.title }]}
           />
 
-          <div className="max-w-4xl">
-            {article.category && categoryLabels[article.category] && (
-              <Badge
-                className="mb-4"
-                style={{
-                  backgroundColor: categoryColors[article.category] || "#dc2626",
-                  color: "white",
-                }}
-              >
-                {categoryLabels[article.category]}
-              </Badge>
-            )}
-            <h1 className="font-serif text-3xl md:text-4xl font-bold text-primary-foreground mb-4">
-              {article.title}
-            </h1>
-            {article.excerpt && (
-              <p className="text-primary-foreground/90 text-lg mb-4">
-                {article.excerpt}
-              </p>
-            )}
-            <div className="flex items-center gap-4 text-primary-foreground/80 text-sm">
-              <span className="flex items-center gap-1">
-                <Calendar className="h-4 w-4" />
-                {formatDate(article.published_at)}
+          {cat && <Badge className={`mb-4 ${cat.badgeClass}`}>{cat.label}</Badge>}
+          <h1 className="text-balance text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+            {article.title}
+          </h1>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-sm text-white/80">
+            {dateLabel && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-[#80d5ce]" /> {dateLabel}
               </span>
-            </div>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="h-4 w-4 text-[#80d5ce]" /> {readingMinutes} min de lecture
+            </span>
           </div>
         </div>
       </section>
 
-      {/* Cover Image */}
-      {article.image_url && (
-        <section className="py-8">
-          <div className="container mx-auto px-4">
-            <div className="max-w-4xl mx-auto">
-              <img
-                src={article.image_url}
-                alt={article.title}
-                className="block h-auto max-h-none w-full rounded-xl object-contain object-center shadow-lg"
-              />
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Content */}
-      <main className="flex-grow py-8">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto">
-            <Card>
-              <CardContent className="p-8">
-                <div
-                  className="prose prose-lg max-w-none"
-                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(article.content) }}
+      <section className="mt-6">
+        <div className="mx-auto max-w-4xl">
+          <Card className="overflow-hidden rounded-[13px] border-[#e9edf2] bg-white shadow-none">
+            {article.image_url && (
+              <div className="w-full overflow-hidden bg-slate-100">
+                <img
+                  src={article.image_url}
+                  alt={article.title}
+                  className="block h-auto max-h-none w-full object-contain object-center"
+                  loading="eager"
+                  decoding="async"
                 />
+              </div>
+            )}
+            <CardContent className="p-6 sm:p-8 lg:p-10">
+              {article.excerpt && (
+                <p className="mb-8 border-l-4 border-teal-600 pl-4 text-lg leading-relaxed text-slate-600">
+                  {article.excerpt}
+                </p>
+              )}
+              <div
+                className="prose prose-lg max-w-none prose-headings:text-slate-900 prose-a:text-teal-700"
+                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(article.content || "") }}
+              />
 
-                {/* Share */}
-                <div className="mt-8 pt-8 border-t flex items-center justify-between">
-                  <span className="text-muted-foreground text-sm">
-                    Partagez cette publication
-                  </span>
-                  <Button variant="outline" size="sm" onClick={handleShare}>
-                    <Share2 className="h-4 w-4 mr-2" />
-                    Partager
+              <div className="mt-8 flex flex-col gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/publications">
+                    <ArrowLeft className="mr-2 h-4 w-4" /> Retour aux publications
+                  </Link>
+                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mr-1 text-sm text-slate-500">Partager :</span>
+                  <ShareWhatsAppButton
+                    label="WhatsApp"
+                    text={buildArticleShareText(
+                      { title: article.title, excerpt: article.excerpt },
+                      window.location.href,
+                    )}
+                  />
+                  <Button variant="outline" size="sm" onClick={() => void handleShare()}>
+                    <Share2 className="mr-2 h-4 w-4" />
+                    Copier / Partager
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </main>
+              </div>
+            </CardContent>
+          </Card>
 
-    </div>
+          {related.length > 0 && (
+            <div className="mt-8">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-xl font-extrabold text-slate-900">Autres publications</h2>
+                <Link to="/publications" className="text-sm font-semibold text-teal-700 hover:text-teal-800">
+                  Toutes les publications
+                </Link>
+              </div>
+              <div className="grid gap-4 md:grid-cols-3">
+                {related.map((item) => {
+                  const itemCat = getCategoryMeta(item.category);
+                  const itemDate = formatEditorialDate(item.published_at || item.created_at);
+                  return (
+                    <Link
+                      key={item.id}
+                      to={`/publications/${item.slug}`}
+                      className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-5 transition-all hover:border-teal-200 hover:shadow-md"
+                    >
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        {itemCat && <Badge className={itemCat.badgeClass}>{itemCat.label}</Badge>}
+                        {itemDate && <span>{itemDate}</span>}
+                      </div>
+                      <h3 className="line-clamp-2 text-base font-bold text-slate-900 transition-colors group-hover:text-red-600">
+                        {item.title}
+                      </h3>
+                      <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-semibold text-teal-700">
+                        Lire <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
   );
 };
 

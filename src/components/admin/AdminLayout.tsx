@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type AdminRole, useAdminAuth } from "@/contexts/AdminAuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { adminPath, ADMIN_BASE } from "@/lib/adminPath";
 import logoFocom from "@/assets/logo-focom.png";
 
@@ -74,6 +74,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
   const { user, logout } = useAdminAuth();
 
   const fetchUnread = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
     const { data, count, error } = await supabase
       .from("contact_messages")
       .select<Pick<ContactMessage, "id" | "name" | "subject" | "email" | "created_at" | "status">>(
@@ -96,6 +97,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     const timer = window.setTimeout(() => { void fetchUnread(); }, 0);
     const channel = supabase
       .channel("admin-layout-messages")
@@ -121,16 +123,16 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
   return (
     <div className="admin-shell min-h-screen bg-[#f5f7fa] text-slate-900 lg:flex">
       <aside
-        className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed left-0 top-0 z-40 flex h-screen w-[248px] flex-col overflow-hidden border-r border-white/10 bg-[#101a2b] text-white transition-transform duration-300 ease-in-out lg:sticky`}
+        className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} fixed left-0 top-0 z-40 flex h-screen w-[252px] flex-col overflow-hidden border-r border-white/10 bg-[#14243b] text-white transition-transform duration-300 ease-in-out lg:sticky`}
       >
-        <div className="h-1 shrink-0 bg-gradient-to-r from-red-600 via-red-500 to-teal-500" />
+        <div className="h-1 shrink-0 bg-gradient-to-r from-[#dc2626] via-[#dc2626] to-[#0e756f]" />
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/10 shadow-lg backdrop-blur">
-            <img loading="lazy" src={logoFocom} alt="Logo FO COM UES ILIAD" className="h-8 w-auto max-w-10 object-contain" />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10">
+            <img loading="lazy" src={logoFocom} alt="Logo FO COM UES ILIAD" className="h-7 w-auto max-w-9 object-contain" />
           </div>
           <div className="min-w-0">
             <p className="text-sm font-extrabold tracking-tight">FOCOM UES ILIAD</p>
-            <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-teal-300">
+            <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">
               <Shield className="h-3 w-3" /> Administration
             </p>
           </div>
@@ -242,21 +244,21 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
 
         <main className="min-w-0 flex-1 overflow-auto p-4 sm:p-6 lg:p-8">
           <div className="mx-auto w-full max-w-[1600px]">
-            <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm sm:px-7 sm:py-6">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full border-[42px] border-slate-50" />
-              <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-teal-500/[0.06] blur-3xl" />
+            <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] px-5 py-5 text-white sm:px-7 sm:py-6">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[36px] border-white/[0.045]" />
+              <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full border-[30px] border-white/[0.035]" />
               <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-teal-700">
+                  <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">
                     <ShieldCheck className="h-3.5 w-3.5" /> FO COM · Administration
                   </p>
-                  <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
-                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
+                  <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">{title}</h1>
+                  <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-white/75">
                     Pilotez les contenus, les adhérents et les services FO COM depuis cet espace centralisé.
                   </p>
                 </div>
-                <div className="flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                  <span className="h-2 w-2 rounded-full bg-teal-500" />
+                <div className="flex w-fit items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/90">
+                  <span className="h-2 w-2 rounded-full bg-[#80d5ce]" />
                   Espace de gestion
                 </div>
               </div>

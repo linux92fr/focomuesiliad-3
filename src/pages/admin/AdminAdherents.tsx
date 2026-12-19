@@ -10,8 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Profile = Tables<"profiles">;
 type UserRole = Tables<"user_roles">["role"];
@@ -45,13 +46,17 @@ export default function AdminAdherents() {
   const [createForm, setCreateForm] = useState({ firstName: "", lastName: "", email: "", password: "", role: "adherent" as UserRole });
   const [creating, setCreating] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [profileToDelete, setProfileToDelete] = useState<ProfileWithRoles | null>(null);
+  const [profileToResend, setProfileToResend] = useState<ProfileWithRoles | null>(null);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     supabase.auth.getUser().then(({ data: { user } }) => setCurrentUserId(user?.id ?? null));
   }, []);
 
   const { data: profiles = [], isLoading } = useQuery({
     queryKey: ["admin-adherents"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const { data: profilesData, error: profilesError } = await supabase.from("profiles").select("*").order("last_name", { ascending: true });
       if (profilesError) throw profilesError;
@@ -146,8 +151,7 @@ export default function AdminAdherents() {
       toast.error("Vous ne pouvez pas supprimer votre propre compte.");
       return;
     }
-    if (!window.confirm(`Supprimer définitivement ${fullName(profile)} (${profile.email}) ? Cette action est irréversible.`)) return;
-    deleteMutation.mutate(profile);
+    setProfileToDelete(profile);
   };
 
   const resendMutation = useMutation({
@@ -171,8 +175,7 @@ export default function AdminAdherents() {
   });
 
   const handleResend = (profile: ProfileWithRoles) => {
-    if (!window.confirm(`Envoyer l'email de confirmation d'inscription à ${profile.email} ?`)) return;
-    resendMutation.mutate(profile);
+    setProfileToResend(profile);
   };
 
   const filtered = profiles.filter((p) => {
@@ -228,6 +231,23 @@ export default function AdminAdherents() {
   return (
     <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Adhérents" breadcrumb={["Administration", "Adhérents"]}>
+        <ConfirmDialog
+          open={Boolean(profileToDelete)}
+          onOpenChange={(open) => { if (!open) setProfileToDelete(null); }}
+          title="Supprimer cet adhérent ?"
+          description={profileToDelete ? `Supprimer définitivement ${fullName(profileToDelete)} (${profileToDelete.email}) ? Cette action est irréversible.` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (profileToDelete) deleteMutation.mutate(profileToDelete); }}
+        />
+        <ConfirmDialog
+          open={Boolean(profileToResend)}
+          onOpenChange={(open) => { if (!open) setProfileToResend(null); }}
+          title="Renvoyer l'email de confirmation ?"
+          description={profileToResend ? `Envoyer l'email de confirmation d'inscription à ${profileToResend.email} ?` : ""}
+          confirmLabel="Envoyer"
+          destructive={false}
+          onConfirm={() => { if (profileToResend) resendMutation.mutate(profileToResend); }}
+        />
         {/* Modale création utilisateur */}
         {createModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setCreateModal(false)}>

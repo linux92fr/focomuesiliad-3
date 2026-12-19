@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Status = "non-lu" | "lu" | "repondu";
 
@@ -39,14 +40,19 @@ type Modal =
 
 export default function AdminMessages() {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("Tous");
   const [modal, setModal] = useState<Modal | null>(null);
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
+  const [messageToDelete, setMessageToDelete] = useState<{ id: string; subject: string } | null>(null);
 
   const fetchMessages = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const { data, error } = await supabase
       .from("contact_messages")
@@ -62,7 +68,10 @@ export default function AdminMessages() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { fetchMessages(); }, [fetchMessages]);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    fetchMessages();
+  }, [fetchMessages]);
 
   const filtered = messages.filter((m) => {
     const matchStatus = selectedStatus === "Tous" || m.status === selectedStatus;
@@ -134,8 +143,7 @@ export default function AdminMessages() {
     setSending(false);
   };
 
-  const handleDelete = async (id: string, subject: string) => {
-    if (!window.confirm(`Supprimer le message "${subject}" définitivement ?`)) return;
+  const handleDelete = async (id: string) => {
     const { error } = await supabase.from("contact_messages").delete().eq("id", id);
     if (error) {
       toast.error("Impossible de supprimer ce message");
@@ -390,7 +398,7 @@ export default function AdminMessages() {
                             <Button variant="ghost" size="sm" onClick={() => openReply(m)} title="Répondre">
                               <Reply className="w-4 h-4 text-slate-400 hover:text-blue-600" />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => handleDelete(m.id, m.subject)} title="Supprimer">
+                            <Button variant="ghost" size="sm" onClick={() => setMessageToDelete({ id: m.id, subject: m.subject })} title="Supprimer">
                               <Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" />
                             </Button>
                           </div>
@@ -409,6 +417,14 @@ export default function AdminMessages() {
             )}
           </CardContent>
         </Card>
+        <ConfirmDialog
+          open={Boolean(messageToDelete)}
+          onOpenChange={(open) => { if (!open) setMessageToDelete(null); }}
+          title="Supprimer le message ?"
+          description={messageToDelete ? `Supprimer le message « ${messageToDelete.subject} » définitivement ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (messageToDelete) void handleDelete(messageToDelete.id); }}
+        />
       </AdminLayout>
     </AdminAuthGuard>
   );

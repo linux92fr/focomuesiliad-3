@@ -6,10 +6,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageBreadcrumb } from "@/components/PageBreadcrumb";
+import { PortalPageHero } from "@/components/PortalPageHero";
 import { Mail, Phone, MapPin, Clock, Send, Loader2, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { FOCOM_EMAIL, FOCOM_PHONE_DISPLAY, FOCOM_PHONE_HREF } from "@/lib/contact";
 
 const contactSchema = z.object({
   name: z.string().trim().min(1, "Le nom est requis").max(100),
@@ -29,8 +32,8 @@ const Contact = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const contactInfo = [
-    { icon: Phone, title: "Téléphone", details: "01 23 45 67 89", subtext: "Du lundi au vendredi, 9h-18h" },
-    { icon: Mail, title: "Email", details: "contact@focomues-iliad.fr", subtext: "Réponse sous 48h" },
+    { icon: Phone, title: "Téléphone", details: FOCOM_PHONE_DISPLAY, href: FOCOM_PHONE_HREF, subtext: "Du lundi au vendredi, 9h-18h" },
+    { icon: Mail, title: "Email", details: FOCOM_EMAIL, href: `mailto:${FOCOM_EMAIL}`, subtext: "Réponse sous 48h" },
     { icon: MapPin, title: "Adresse", details: "Paris, France", subtext: "Siège social" },
     { icon: Clock, title: "Permanences", details: "Mardi et Jeudi", subtext: "12h-14h" },
   ];
@@ -52,6 +55,13 @@ const Contact = () => {
         newErrors[err.path[0] as string] = err.message;
       });
       setErrors(newErrors);
+      return;
+    }
+
+    if (!isSupabaseConfigured) {
+      toast.error("Service temporairement hors ligne", {
+        description: `Vous pouvez nous joindre au ${FOCOM_PHONE_DISPLAY} ou à ${FOCOM_EMAIL}.`,
+      });
       return;
     }
 
@@ -80,57 +90,61 @@ const Contact = () => {
   };
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <section className="relative overflow-hidden rounded-3xl bg-[#13233A] p-6 text-white shadow-xl sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full border-[52px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-red-600/25 blur-3xl" />
-        <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
-          <div>
-            <Badge className="mb-4 border border-white/15 bg-white/10 text-white hover:bg-white/10">
-              <Mail className="mr-1 h-3.5 w-3.5" /> Contact
-            </Badge>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">
-              Contactez-nous
-            </h1>
-            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-white/80 sm:text-lg">
-              Une question, un besoin d'assistance ? Notre équipe FO COM est à votre écoute.
-            </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Button asChild className="bg-red-600 text-white hover:bg-red-700">
-                <a href="#contact-form"><Send className="mr-2 h-4 w-4" /> Envoyer un message</a>
-              </Button>
-              <Button asChild variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/20">
-                <Link to="/faq"><HelpCircle className="mr-2 h-4 w-4" /> Consulter la FAQ</Link>
-              </Button>
-            </div>
-          </div>
+    <div className="mx-auto w-full max-w-[1450px] space-y-6 px-4 pt-6 pb-8 sm:px-6 md:px-[clamp(22px,4vw,60px)]">
+      <PageBreadcrumb steps={[{ label: "Contact" }]} />
 
-          <div className="grid gap-3 sm:grid-cols-2">
+      <PortalPageHero
+        eyebrow="FO COM UES ILIAD · Contact"
+        title="Contactez-nous."
+        description="Une question, un besoin d'assistance ? Notre équipe FO COM est à votre écoute."
+        icon={Mail}
+        actions={
+          <>
+            <Button asChild className="bg-[#dc2626] text-white hover:bg-[#b91c1c]">
+              <a href="#contact-form">
+                <Send className="mr-2 h-4 w-4" /> Envoyer un message
+              </a>
+            </Button>
+            <Button asChild variant="outline" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+              <Link to="/faq">
+                <HelpCircle className="mr-2 h-4 w-4" /> Consulter la FAQ
+              </Link>
+            </Button>
+          </>
+        }
+        aside={
+          <div className="grid grid-cols-2 gap-2.5">
             {contactInfo.map((item) => (
-              <div key={item.title} className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                <item.icon className="mb-3 h-5 w-5 text-red-200" />
-                <p className="font-bold">{item.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-white/70">{item.details}</p>
+              <div key={item.title} className="rounded-[12px] border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
+                <item.icon className="mb-2 h-4 w-4 text-[#80d5ce]" />
+                <p className="text-[12px] font-bold text-white">{item.title}</p>
+                <p className="tabular-nums mt-0.5 truncate text-[11px] text-white/75">{item.details}</p>
               </div>
             ))}
           </div>
-        </div>
-      </section>
+        }
+      />
 
-      <section id="contact-form" className="mt-6 grid gap-6 lg:grid-cols-3">
+      <section id="contact-form" className="grid gap-5 lg:grid-cols-3">
         {/* Contact Info */}
-        <div className="lg:col-span-1 space-y-4">
-          <h2 className="text-lg font-bold text-slate-900">Nos coordonnées</h2>
+        <div className="space-y-3 lg:col-span-1">
+          <h2 className="text-[18px] font-extrabold tracking-[-0.02em] text-[#17243a]">Nos coordonnées</h2>
           {contactInfo.map((item, index) => (
-            <Card key={index} className="border-slate-200 shadow-sm">
-              <CardContent className="flex items-start gap-4 p-4">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                  <item.icon className="h-5 w-5 text-primary" />
+            <Card key={index} className="rounded-[13px] border-[#e9edf2] shadow-none">
+              <CardContent className="flex items-start gap-3.5 p-4">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-[#e9f8f6] text-[#0d817a]">
+                  <item.icon className="h-5 w-5" />
                 </div>
-                <div>
-                  <h3 className="font-medium text-foreground">{item.title}</h3>
-                  <p className="text-foreground">{item.details}</p>
-                  <p className="text-sm text-muted-foreground">{item.subtext}</p>
+                <div className="min-w-0">
+                  <h3 className="text-[13px] font-bold text-[#17243a]">{item.title}</h3>
+                  {item.href ? (
+                    <a href={item.href} className="tabular-nums text-[13px] font-medium text-[#26364b] hover:text-[#c91f2b]">
+                      {item.details}
+                    </a>
+                  ) : (
+                    <p className="text-[13px] font-medium text-[#26364b]">{item.details}</p>
+                  )}
+                  <p className="text-[11px] text-[#8a96a5]">{item.subtext}</p>
                 </div>
               </CardContent>
             </Card>
@@ -139,7 +153,7 @@ const Contact = () => {
 
         {/* Contact Form */}
         <div className="lg:col-span-2">
-          <Card className="border-slate-200 shadow-sm">
+          <Card className="rounded-[13px] border-[#e9edf2] shadow-none">
             <CardHeader>
               <CardTitle>Envoyez-nous un message</CardTitle>
               <CardDescription>
@@ -207,7 +221,7 @@ const Contact = () => {
               </Card>
             </div>
       </section>
-    </main>
+    </div>
   );
 };
 

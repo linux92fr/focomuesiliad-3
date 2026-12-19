@@ -479,7 +479,7 @@ dialog.native-modal:not([open]) {
 /* Shared administration surface. Page-level features keep their own layout. */
 @layer components {
   .admin-shell {
-    --admin-navy: #13233a;
+    --admin-navy: #14243b;
     --admin-border: #e2e8f0;
     color: #172033;
   }

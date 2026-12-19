@@ -197,25 +197,31 @@ function YearCard({ data, index }: { data: typeof YEARS[number]; index: number }
 export default function BilanMandat() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <section className="relative overflow-hidden rounded-3xl bg-[#13233A] p-6 text-white shadow-xl sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full border-[52px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-red-600/25 blur-3xl" />
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] p-6 text-white sm:p-8 lg:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-[56px] -top-[90px] h-[280px] w-[280px] rounded-full border-[48px] border-white/[0.045]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-[110px] right-[120px] h-[240px] w-[240px] rounded-full border-[44px] border-white/[0.035]"
+        />
         <div className="relative grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
           <div>
-            <div className="mb-4 inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white/85 backdrop-blur">
-              <Shield className="h-3.5 w-3.5 text-red-300" /> Bilan CSE 2022–2026
-            </div>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">
+            <p className="mb-3 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#80d5ce]">
+              <Shield className="h-3.5 w-3.5" /> Bilan CSE 2022–2026
+            </p>
+            <h1 className="text-balance text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
               Un mandat d’actions concrètes pour défendre les salariés
             </h1>
             <p className="mt-4 max-w-3xl text-sm leading-relaxed text-white/80 sm:text-lg">
               Réclamations, consultations, expertises, accords et mobilisations : FO COM UES ILIAD a agi tout au long du mandat pour défendre les droits, la santé, les conditions de travail et le pouvoir d’achat des salariés.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Link to="/contact" className="inline-flex items-center justify-center rounded-lg bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700">
+              <Link to="/contact" className="inline-flex items-center justify-center rounded-lg bg-[#dc2626] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#b91c1c]">
                 Contacter FO COM
               </Link>
-              <Link to="/elections" className="inline-flex items-center justify-center rounded-lg border border-white/30 bg-white/10 px-5 py-3 text-sm font-bold text-white hover:bg-white/20">
+              <Link to="/elections" className="inline-flex items-center justify-center rounded-lg border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-white/20">
                 Voir les résultats CSE
               </Link>
             </div>
@@ -228,10 +234,10 @@ export default function BilanMandat() {
               { label: "Accords", value: TOTALS.accords, icon: Handshake },
               { label: "Expertises", value: TOTALS.expertises, icon: Eye },
             ].map((stat) => (
-              <div key={stat.label} className="rounded-2xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                <stat.icon className="mb-3 h-5 w-5 text-red-200" />
+              <div key={stat.label} className="rounded-[13px] border border-white/10 bg-white/[0.08] p-4 backdrop-blur-sm">
+                <stat.icon className="mb-3 h-5 w-5 text-[#80d5ce]" />
                 <p className="text-3xl font-black text-white">{stat.value}</p>
-                <p className="mt-1 text-xs font-bold uppercase tracking-wide text-white/60">{stat.label}</p>
+                <p className="mt-1 text-xs font-bold uppercase tracking-wide text-white/65">{stat.label}</p>
               </div>
             ))}
           </div>
@@ -240,7 +246,7 @@ export default function BilanMandat() {
 
       <section className="mt-6 grid gap-4 md:grid-cols-3">
         {commitments.map((item) => (
-          <div key={item.title} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div key={item.title} className="rounded-[13px] border border-[#e9edf2] bg-white p-5">
             <div className={`mb-4 flex h-11 w-11 items-center justify-center rounded-xl ${item.color}`}>
               <item.icon className="h-5 w-5" />
             </div>
@@ -268,7 +274,7 @@ export default function BilanMandat() {
         </div>
       </section>
 
-      <section className="mt-8 rounded-3xl bg-gradient-to-br from-teal-600 to-teal-700 p-6 text-white shadow-lg sm:p-8">
+      <section className="mt-8 rounded-[13px] bg-[linear-gradient(145deg,#0e756f,#104d58)] p-6 text-white sm:p-8">
         <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="flex gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/15">
@@ -276,12 +282,12 @@ export default function BilanMandat() {
             </div>
             <div>
               <h2 className="text-xl font-extrabold">Notre engagement</h2>
-              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-teal-50">
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-white/85">
                 Transparence, écoute et action : notre priorité, c’est vous. Ensemble, nous continuons à construire un monde du travail plus juste, plus respectueux et plus protecteur pour chaque salarié.
               </p>
             </div>
           </div>
-          <Link to="/adhesion" className="inline-flex w-full items-center justify-center rounded-lg bg-white px-5 py-3 text-sm font-bold text-teal-700 hover:bg-teal-50 md:w-auto">
+          <Link to="/adhesion" className="inline-flex w-full shrink-0 items-center justify-center rounded-lg bg-white px-5 py-3 text-sm font-bold text-[#0e756f] transition-colors hover:bg-teal-50 md:w-auto">
             Rejoindre FO COM
           </Link>
         </div>

@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
 import { PortalPageHero } from "@/components/PortalPageHero";
+import { PersonalSpaceNav } from "@/components/PersonalSpaceNav";
+import AuthModal from "@/components/AuthModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +18,7 @@ import { toast } from "sonner";
 import {
   Plus, Clock, CheckCircle2, AlertCircle, XCircle, MessageSquare,
   Paperclip, Send, Loader2, Lock, FolderOpen, Download, AlertTriangle,
-  ChevronRight, CalendarDays, Building2, RefreshCw,
+  ChevronRight, CalendarDays, Building2, RefreshCw, Search, RotateCcw,
 } from "lucide-react";
 
 interface Reclamation {
@@ -134,13 +136,16 @@ function StatusTimeline({ status }: { status: string }) {
 export default function MesReclamations() {
   const { user, loading: authLoading } = useAuth();
   const [reclamations, setReclamations] = useState<Reclamation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [refreshing, setRefreshing] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [selectedRec, setSelectedRec] = useState<Reclamation | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
 
   const fetchReclamations = useCallback(async () => {
-    if (!user) return;
+    if (!isSupabaseConfigured || !user) return;
     setRefreshing(true);
     const { data, error } = await supabase
       .from("reclamations")
@@ -153,13 +158,13 @@ export default function MesReclamations() {
   }, [user]);
 
   useEffect(() => {
-    if (authLoading) return;
+    if (!isSupabaseConfigured || authLoading || !user) return;
     const timer = window.setTimeout(() => { void fetchReclamations(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [authLoading, fetchReclamations]);
+  }, [authLoading, user, fetchReclamations]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!isSupabaseConfigured || !user) return;
     const ch = supabase
       .channel("mes-reclamations")
       .on("postgres_changes", { event: "*", schema: "public", table: "reclamations" }, fetchReclamations)
@@ -182,8 +187,9 @@ export default function MesReclamations() {
   if (!user) {
     return (
       <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-        <div className="mx-auto max-w-[1000px] space-y-6">
-          <PageBreadcrumb steps={[{ label: 'Mes demandes' }]} />
+        <div className="mx-auto max-w-[1200px] space-y-6">
+          <PageBreadcrumb steps={[{ label: "Mes demandes" }]} />
+          <PersonalSpaceNav />
           <PortalPageHero
             eyebrow="Espace adhérent"
             title="Vos demandes, suivies de bout en bout."
@@ -194,17 +200,22 @@ export default function MesReclamations() {
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
               <Lock className="h-7 w-7" />
             </div>
-            <h2 className="mt-5 text-xl font-extrabold text-slate-900">Connexion requise</h2>
+            <h2 className="mt-5 text-xl font-extrabold text-slate-900">
+              {!isSupabaseConfigured ? "Service non connecté dans cet aperçu" : "Connexion requise"}
+            </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-500">
-              Pour accéder à vos réclamations, vous devez être connecté à votre espace adhérent.
+              {!isSupabaseConfigured
+                ? "Configurez les variables Supabase dans cet environnement pour consulter et créer vos demandes."
+                : "Pour accéder à vos réclamations, vous devez être connecté à votre espace adhérent."}
             </p>
-            <Link to="/profil">
-              <Button className="mt-6 bg-red-600 text-white hover:bg-red-700">
+            {isSupabaseConfigured && (
+              <Button onClick={() => setAuthOpen(true)} className="mt-6 bg-red-600 text-white hover:bg-red-700">
                 Se connecter <ChevronRight className="ml-1 h-4 w-4" />
               </Button>
-            </Link>
+            )}
           </section>
         </div>
+        <AuthModal open={authOpen} onOpenChange={setAuthOpen} />
       </main>
     );
   }
@@ -214,12 +225,30 @@ export default function MesReclamations() {
     nouveau: reclamations.filter(r => r.status === "nouveau").length,
     en_cours: reclamations.filter(r => r.status === "en_cours").length,
     resolu: reclamations.filter(r => r.status === "resolu").length,
+    ferme: reclamations.filter(r => r.status === "ferme").length,
+  };
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredReclamations = reclamations.filter((rec) => {
+    const matchesStatus = statusFilter === "all" || rec.status === statusFilter;
+    const matchesQuery =
+      normalizedQuery === "" ||
+      rec.title.toLowerCase().includes(normalizedQuery) ||
+      rec.description.toLowerCase().includes(normalizedQuery) ||
+      (ENTITY[rec.entity] || "").toLowerCase().includes(normalizedQuery);
+    return matchesStatus && matchesQuery;
+  });
+  const hasFilters = searchQuery.trim() !== "" || statusFilter !== "all";
+  const resetFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
   };
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
       <div className="mx-auto w-full max-w-[1400px] space-y-6">
-        <PageBreadcrumb steps={[{ label: 'Mes demandes' }]} />
+        <PageBreadcrumb steps={[{ label: "Mes demandes" }]} />
+        <PersonalSpaceNav />
 
         <PortalPageHero
           eyebrow="Espace adhérent"
@@ -278,14 +307,63 @@ export default function MesReclamations() {
         </section>
 
         <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03]">
-          <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-red-600">Suivi des dossiers</p>
-              <h2 className="mt-1 text-xl font-extrabold text-slate-900">Vos demandes récentes</h2>
+          <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-red-600">Suivi des dossiers</p>
+                <h2 className="mt-1 text-xl font-extrabold text-slate-900">
+                  Vos demandes ({filteredReclamations.length})
+                </h2>
+              </div>
+              <Badge variant="outline" className="w-fit border-teal-200 bg-teal-50 text-teal-700">
+                Mise à jour en temps réel
+              </Badge>
             </div>
-            <Badge variant="outline" className="w-fit border-teal-200 bg-teal-50 text-teal-700">
-              Mise à jour en temps réel
-            </Badge>
+
+            <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Rechercher par titre, description ou entité…"
+                  className="pl-10"
+                  aria-label="Rechercher une demande"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { key: "all", label: "Toutes", count: stats.total },
+                  { key: "nouveau", label: "Nouvelles", count: stats.nouveau },
+                  { key: "en_cours", label: "En cours", count: stats.en_cours },
+                  { key: "resolu", label: "Résolues", count: stats.resolu },
+                  { key: "ferme", label: "Clôturées", count: stats.ferme },
+                ].map((chip) => {
+                  const active = statusFilter === chip.key;
+                  return (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={() => setStatusFilter(chip.key)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-teal-700 bg-teal-700 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      {chip.label}
+                      <span className={active ? "text-white/80" : "text-slate-400"}>{chip.count}</span>
+                    </button>
+                  );
+                })}
+                {hasFilters && (
+                  <Button variant="outline" size="sm" onClick={resetFilters} className="gap-1.5">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Réinitialiser
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="p-4 sm:p-5">
@@ -293,15 +371,26 @@ export default function MesReclamations() {
               <div className="flex justify-center py-14">
                 <Loader2 className="h-6 w-6 animate-spin text-red-600" />
               </div>
-            ) : reclamations.length === 0 ? (
+            ) : filteredReclamations.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-16 text-center text-slate-400">
                 <FolderOpen className="mx-auto mb-3 h-12 w-12 opacity-40" />
-                <p className="font-semibold text-slate-600">Aucune demande</p>
-                <p className="mt-1 text-sm">Cliquez sur « Nouvelle demande » pour transmettre un bulletin ou contacter FO COM.</p>
+                <p className="font-semibold text-slate-600">
+                  {hasFilters ? "Aucune demande ne correspond" : "Aucune demande"}
+                </p>
+                <p className="mt-1 text-sm">
+                  {hasFilters
+                    ? "Essayez un autre filtre ou réinitialisez votre recherche."
+                    : "Cliquez sur « Nouvelle demande » pour transmettre un bulletin ou contacter FO COM."}
+                </p>
+                {hasFilters && (
+                  <Button variant="outline" size="sm" onClick={resetFilters} className="mt-4">
+                    <RotateCcw className="mr-2 h-4 w-4" /> Réinitialiser les filtres
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
-                {reclamations.map((rec) => {
+                {filteredReclamations.map((rec) => {
                   const status = STATUS[rec.status] ?? STATUS.nouveau;
                   const priority = PRIORITY[rec.priority] ?? PRIORITY.normale;
 
@@ -525,8 +614,16 @@ function ReclamationDetailDialog({ rec, userId, onClose, onUpdated }: { rec: Rec
 
   const downloadAttachment = async (att: Attachment) => {
     const { data } = await supabase.storage.from("reclamations").createSignedUrl(att.file_path, 60);
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank");
-    else toast.error("Impossible de télécharger le fichier");
+    if (data?.signedUrl) {
+      const link = document.createElement("a");
+      link.href = data.signedUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.download = att.file_name;
+      link.click();
+    } else {
+      toast.error("Impossible de télécharger le fichier");
+    }
   };
 
   const s = STATUS[rec.status] ?? STATUS.nouveau;

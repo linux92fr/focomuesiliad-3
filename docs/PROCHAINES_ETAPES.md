@@ -1,6 +1,21 @@
 # Prochaines étapes — FOCOM UES ILIAD 3
 
-Dernière vérification : 18 décembre 2026.
+Dernière vérification : 19 décembre 2026.
+
+## État au 19 décembre 2026 (sandbox local)
+- Harmonisation visuelle lots A/B/C terminée sur le modèle `/nouvel-espace-preview` : `PortalPageHero`, `Permanences`, `Agenda`, `DocumentsUtiles`, `EspaceDocuments`, `Contact`, `FAQ`, `VosDroits`, `LeSyndicat`, `BilanMandat`, `Adhesion`, `Actualites`, `Publications`, et cartes sombres `MentionsLegales`/`RGPD`.
+- Numéro de téléphone FO COM unifié à `01 23 45 67 89` (`tel:+33123456789`) via `src/lib/contact.ts` sur tout le périmètre public, paramètres admin par défaut, Mentions légales, RGPD et popup de campagne.
+- Gardes `isSupabaseConfigured` ajoutés sur `Permanences`, `Agenda`, `DocumentsUtiles`, `EspaceDocuments` et `Contact` pour éviter toute erreur réseau lorsque l'environnement n'est pas configuré.
+- Téléchargements sécurisés par lien `<a>` dans `DocumentsUtiles` et `EspaceDocuments` (suppression des `window.open`).
+- Quatre fichiers `.patch` obsolètes supprimés (`0001-fix-verrou-auth-r-el...patch`, `fix-concretisation-cdi.patch`, `redesign-etape1.patch`, `scripts/redesign-etape1.patch`).
+- Pages secondaires et outils harmonisés (`ActualiteDetail`, `PublicationDetail`, `Newsletter`, `Elections`, `nao2026/index`, `SondageCse`, `DeclarerEp`, `EspaceDocuments`, `AccordGEPP`) ainsi que le socle d'administration (`AdminLayout`, `AdminLogin`, `AdminDocuments`, `AdminDashboard`, `AdminPermanences`, `AdminPermanenceDemandes`).
+- Confirmations natives (`window.confirm` / `confirm`) et appels `window.open` intégralement éliminés dans `src/` : `ConfirmDialog` déployé sur tous les modules admin, `ArticlesManager`, `NewsManager`, `EventsManager`, `EditArticle` et `Avent` ; liens `<a>`/`<Link>` sécurisés sur `DocumentsUtiles`, `EspaceDocuments`, `MesDocuments`, `AdminDocuments`, `AdminReclamations`, `AdminHomeEdit`, `ArticlesManager` et `PDFSearch` ; impression par iframe cachée sur `CarteAdherent`.
+- Gardes hors ligne `isSupabaseConfigured` complétés sur **tous** les modules admin (y compris `AdminAI`, `AssistantIAPage`, `AdminAvent` et `AdminSmartUsers`).
+- Bandeaux explicites de mode démonstration local ajoutés sur `AdminFAQ.tsx`, `AdminDroits.tsx` et `AdminBilan.tsx` (en attente d'un éventuel raccordement Supabase autorisé).
+- Audit statique Phase 9 réalisé (`DOMPurify.sanitize` confirmé sur chaque HTML dynamique ; 0 `window.confirm`/`window.alert`/`window.open` et 0 `#13233A`/`#13233a` restants dans `src/`) et consigné dans `docs/CHECKLIST_RECETTE_ET_SECURITE.md`.
+- Préparation Phase 10 formalisée dans `docs/GUIDE_PREPRODUCTION_PHASE10.md` (Go/No-Go, variables d'environnement sans secret, routage SPA, test de fumée et rollback) ; `theme-color` aligné sur `#14243b` dans `index.html`.
+- Aucun dépôt `.git` présent dans le bac à sable local : vérification directe des branches distantes impossible depuis cet environnement.
+- Aucun changement Supabase, DNS, secret ni déploiement effectué : la bascule effective reste soumise à la validation de la Phase 9 réelle et à l'accord Go/No-Go final.
 
 ## État au 18 décembre 2026
 - Les PR #34 à #38 sont fusionnées dans `main`.
@@ -98,3 +113,32 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Les règles de visibilité des liens ne remplacent pas les protections des routes ; aucune garde ni autorisation backend n'est changée.
 - Étape suivante : vérifier compilation/lint et comparer toutes les routes publiques ; vérifier la cohérence responsive et les éventuels doublons visuels sur aperçu. Ouvrir une PR après contrôles.
 - Fusion et déploiement interdits sans confirmation explicite.
+
+
+## Phase 3 — Modernisation des actualités et publications (socle livré localement)
+- [x] Mutualiser les utilitaires éditoriaux dans `src/lib/editorial.ts`.
+- [x] Moderniser `Actualites.tsx`, `ActualiteDetail.tsx`, `Publications.tsx` et `PublicationDetail.tsx` (filtres, recherche plein texte, temps de lecture, partage propre, états explicites).
+- [x] Harmoniser `AdminActualites.tsx` (indicateurs, filtres statut/catégorie, `adminPath()`, aperçu public, `AlertDialog`).
+- [x] Garder `PageHeader.tsx` et `Home.tsx` compatibles hors-ligne quand `VITE_SUPABASE_ANON_KEY` est absent.
+- [ ] Vérifier visuellement desktop/mobile avec les vraies données Supabase dans un environnement configuré.
+- [ ] Confirmer le numéro de téléphone de contact affiché sur `Home.tsx` (`01 23 45 67 89` vs `01 87 15 43 11` dans `siteContent.ts`).
+- Aucun changement Supabase, aucune migration et aucun déploiement sans accord explicite.
+
+
+## Phase 4 — Construire l'espace personnel (socle livré localement)
+- [x] Créer `src/components/PersonalSpaceNav.tsx` pour unifier la navigation entre profil, demandes, documents, notifications et permanences.
+- [x] Corriger la boucle de redirection vers l'accueil et afficher `AuthModal` sur `Profile.tsx`, `MesReclamations.tsx`, `MesDocuments.tsx` et `Notifications.tsx`.
+- [x] Aligner `Notifications.tsx` sur le socle v3 (avec `useAuth()`, assainissement de la recherche `.or(...)`, états d'erreur et réessai).
+- [x] Ajouter recherche, filtres avec compteurs, réinitialisation et téléchargements sécurisés sur `MesReclamations.tsx` et `MesDocuments.tsx`, et remplacer les `window.confirm` par des `AlertDialog`.
+- [x] Ajouter les gardes hors-ligne `isSupabaseConfigured` sur toutes les requêtes et canaux temps réel de l'espace personnel.
+- [ ] Vérifier le rendu desktop/mobile et les parcours authentifiés avec les vraies données Supabase dans un environnement configuré.
+- Prochaine étape de la feuille de route : **Phase 5 — Finaliser les permanences et l'agenda**.
+- Aucun changement Supabase, aucune migration et aucun déploiement sans accord explicite.
+
+
+## Alignement visuel global sur `/nouvel-espace-preview` (livré localement)
+- [x] Aligner `publicNavigation.ts`, `Sidebar.tsx`, `PageHeader.tsx` et `PublicLayout.tsx` sur la maquette `/nouvel-espace-preview` (sidebar blanche, topbar fil d'Ariane + recherche `⌘ K`, fond `#f5f7fa`, navigation mobile basse).
+- [x] Refondre `Home.tsx` selon le gabarit `/nouvel-espace-preview`, branché aux vraies requêtes Supabase en lecture seule (`articles`, `events`, `permanences`, `site_content`) avec gardes `isSupabaseConfigured`.
+- [ ] Vérifier le rendu desktop/mobile avec les vraies données Supabase dans un environnement configuré.
+- [ ] Poursuivre avec la **Phase 5 — Finaliser les permanences et l'agenda** pour harmoniser `/permanences` et `/agenda` avec ce nouveau shell.
+- Aucun changement Supabase, aucune migration et aucun déploiement sans accord explicite.

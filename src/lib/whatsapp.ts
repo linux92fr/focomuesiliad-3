@@ -5,7 +5,13 @@ export function whatsappShareUrl(text: string): string {
 }
 
 export function openWhatsAppShare(text: string): void {
-  window.open(whatsappShareUrl(text), "_blank", "noopener,noreferrer");
+  const link = document.createElement("a");
+  link.href = whatsappShareUrl(text);
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 export interface WhatsAppEventData {

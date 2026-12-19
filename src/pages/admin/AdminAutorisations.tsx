@@ -11,7 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
 
 type Access = { can_view: boolean; can_edit: boolean };
@@ -62,10 +63,12 @@ function PermissionsContent() {
   const [roleDraft, setRoleDraft] = useState<Record<string, Access>>({});
   const [userDraft, setUserDraft] = useState<Record<string, Access>>({});
   const [saving, setSaving] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const db = supabase as any;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-permissions-settings"],
+    enabled: isSupabaseConfigured,
     queryFn: async () => {
       const [rolesRes, usersRes, userRolesRes] = await Promise.all([
         db.from("admin_role_permissions").select("*"),
@@ -157,7 +160,7 @@ function PermissionsContent() {
   };
 
   const resetMember = async () => {
-    if (!selectedMember || !window.confirm("Supprimer les exceptions individuelles et revenir aux autorisations du rôle ?")) return;
+    if (!selectedMember) return;
     const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
     if (deleteError) { toast.error("Impossible de réinitialiser les autorisations."); return; }
     await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
@@ -175,6 +178,14 @@ function PermissionsContent() {
   };
 
   return <AdminLayout title="Gestion des autorisations" breadcrumb={["Administration", "Sécurité", "Autorisations"]}>
+    <ConfirmDialog
+      open={confirmResetOpen}
+      onOpenChange={setConfirmResetOpen}
+      title="Réinitialiser les autorisations ?"
+      description="Supprimer les exceptions individuelles et revenir aux autorisations du rôle ?"
+      confirmLabel="Réinitialiser"
+      onConfirm={() => void resetMember()}
+    />
     <div className="mb-6 flex flex-col md:flex-row md:items-start md:justify-between gap-4">
       <div><div className="flex items-center gap-2"><ShieldCheck className="w-7 h-7 text-red-600" /><h2 className="text-xl font-bold text-slate-900">Gestion des autorisations</h2></div><p className="text-sm text-slate-500 mt-2 max-w-3xl">Configurez les droits de consultation et de modification par rôle, puis ajoutez des exceptions pour un adhérent précis. Les changements sont enregistrés dans Supabase.</p></div>
       <Badge variant="outline" className="w-fit">Administrateurs uniquement</Badge>
@@ -197,7 +208,7 @@ function PermissionsContent() {
             <div className="space-y-2"><Label>Adhérent</Label><Select value={selectedMember} onValueChange={setSelectedMember}><SelectTrigger><SelectValue placeholder="Choisir un adhérent" /></SelectTrigger><SelectContent>{filteredMembers.map((m) => <SelectItem key={m.id} value={m.id}>{memberName(m)}{m.roles.length ? ` — ${m.roles.join(", ")}` : ""}</SelectItem>)}</SelectContent></Select></div>
           </div>
           {!selectedMember ? <div className="py-10 text-center text-sm text-slate-500">Sélectionnez un adhérent pour configurer ses exceptions.</div> : accessTable("user")}
-          <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={resetMember} disabled={!selectedMember || saving}><RotateCcw className="w-4 h-4 mr-2" />Revenir aux droits du rôle</Button><Button onClick={saveMember} disabled={!selectedMember || saving || isLoading} className="bg-red-600 hover:bg-red-700 text-white"><Save className="w-4 h-4 mr-2" />Enregistrer cet adhérent</Button></div>
+          <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setConfirmResetOpen(true)} disabled={!selectedMember || saving}><RotateCcw className="w-4 h-4 mr-2" />Revenir aux droits du rôle</Button><Button onClick={saveMember} disabled={!selectedMember || saving || isLoading} className="bg-red-600 hover:bg-red-700 text-white"><Save className="w-4 h-4 mr-2" />Enregistrer cet adhérent</Button></div>
         </CardContent></Card>
       </TabsContent>
     </Tabs>

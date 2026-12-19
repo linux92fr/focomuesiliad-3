@@ -56,22 +56,23 @@ export default function AdminLogin() {
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-0 h-[30rem] w-[30rem] rounded-full bg-teal-500/10 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute right-[12%] top-[-8rem] h-96 w-96 rounded-full border-[70px] border-white/[0.025]" />
 
-      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/10 bg-white shadow-[0_40px_120px_-35px_rgba(0,0,0,0.8)] lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#13233A] via-[#122238] to-[#0a1423] p-10 text-white lg:flex lg:flex-col lg:justify-between">
-          <div aria-hidden="true" className="absolute -bottom-24 -right-20 h-72 w-72 rounded-full bg-red-600/20 blur-3xl" />
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-[22px] border border-white/10 bg-white shadow-[0_40px_120px_-35px_rgba(0,0,0,0.8)] lg:grid-cols-[1.05fr_0.95fr]">
+        <section className="relative hidden overflow-hidden bg-[linear-gradient(112deg,#14243b_0%,#1d334c_66%,#0d615f_100%)] p-10 text-white lg:flex lg:flex-col lg:justify-between">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full border-[48px] border-white/[0.045]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 left-8 h-56 w-56 rounded-full border-[40px] border-white/[0.035]" />
           <div className="relative">
             <div className="flex items-center gap-3">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/10 shadow-xl backdrop-blur">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/10 bg-white/10 backdrop-blur">
                 <img src={logoFocom} alt="Logo FO COM" className="h-10 w-10 object-contain" />
               </div>
               <div>
                 <p className="text-base font-extrabold tracking-tight">FOCOM UES ILIAD</p>
-                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">Administration</p>
+                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#80d5ce]">Administration</p>
               </div>
             </div>
 
             <div className="mt-16">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-red-300">Console sécurisée</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#80d5ce]">Console sécurisée</p>
               <h1 className="mt-4 max-w-md text-4xl font-extrabold leading-tight tracking-tight">
                 Pilotez le site FO COM depuis un espace unique.
               </h1>
@@ -97,7 +98,7 @@ export default function AdminLogin() {
 
         <section className="p-6 sm:p-9 lg:p-10">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#13233A]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[linear-gradient(112deg,#14243b_0%,#0d615f_100%)]">
               <img src={logoFocom} alt="Logo FO COM" className="h-8 w-8 object-contain" />
             </div>
             <div>

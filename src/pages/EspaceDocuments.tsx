@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
   ClipboardList,
@@ -94,7 +94,10 @@ export default function EspaceDocuments() {
   const canUseEditor = !!guest || roles.some((role) => EDITOR_ROLES.includes(role));
 
   const fetchData = useCallback(async () => {
-    if (!user && !guest) return;
+    if (!isSupabaseConfigured || (!user && !guest)) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const [docsResult, catsResult, rolesResult] = await Promise.all([
       supabase
@@ -205,11 +208,18 @@ export default function EspaceDocuments() {
   }, [documents, searchQuery, selectedCategory]);
 
   const handleOpenInKdrive = async (doc: Doc) => {
+    if (!isSupabaseConfigured) return;
     const { data, error } = await supabase.functions.invoke("documents-kdrive?action=weburl", {
       body: { documentId: doc.id },
     });
     if (error || !data?.url) return toast.error("Lien kDrive indisponible");
-    window.open(data.url as string, "_blank", "noopener,noreferrer");
+    const link = document.createElement("a");
+    link.href = data.url as string;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   };
 
   const handleMigrateKdrive = async (doc: Doc) => {
@@ -236,8 +246,7 @@ export default function EspaceDocuments() {
 
   if (!user && !guest) {
     return (
-      <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-        <div className="mx-auto max-w-[1000px] space-y-6">
+      <div className="mx-auto w-full max-w-[1450px] space-y-6 px-4 pt-6 pb-8 sm:px-6 md:px-[clamp(22px,4vw,60px)]">
           <PageBreadcrumb steps={[{ label: "Espace documents" }]} />
           <PortalPageHero
             eyebrow="Espace de travail"
@@ -245,18 +254,18 @@ export default function EspaceDocuments() {
             description="Connectez-vous pour consulter et modifier les documents partagés directement dans votre navigateur, sans rien installer."
             icon={Lock}
           />
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-7 text-center shadow-sm sm:p-10">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
-              <Lock className="h-7 w-7" />
+          <section className="rounded-[13px] border border-[#e9edf2] bg-white p-7 text-center sm:p-10">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[11px] bg-[#f5f7fa] text-[#68778a]">
+              <Lock className="h-6 w-6" />
             </div>
-            <h2 className="mt-5 text-xl font-extrabold text-slate-900">Connexion requise</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+            <h2 className="mt-4 text-xl font-extrabold text-[#17243a]">Connexion requise</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#68778a]">
               L'édition en ligne est réservée aux membres connectés (administrateurs, représentants
               et gestionnaires de documents).
             </p>
           </section>
 
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-7 text-center shadow-sm sm:p-10">
+          <section className="rounded-[13px] border border-[#e9edf2] bg-white p-7 text-center sm:p-10">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
               <KeyRound className="h-7 w-7" />
             </div>
@@ -296,14 +305,12 @@ export default function EspaceDocuments() {
               </Button>
             </form>
           </section>
-        </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-slate-50 p-3 sm:p-4 lg:p-8">
-      <div className="mx-auto max-w-[1100px] space-y-6">
+    <div className="mx-auto w-full max-w-[1450px] space-y-6 px-4 pt-6 pb-8 sm:px-6 md:px-[clamp(22px,4vw,60px)]">
         <PageBreadcrumb steps={[{ label: "Espace documents" }]} />
         <PortalPageHero
           eyebrow="Espace de travail"
@@ -378,7 +385,7 @@ export default function EspaceDocuments() {
             {filtered.map((doc) => (
               <article
                 key={doc.id}
-                className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm"
+                className="flex flex-col gap-3 rounded-[13px] border border-[#e9edf2] bg-white p-5"
               >
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5 rounded-xl bg-slate-100 p-2 text-slate-500">
@@ -443,7 +450,7 @@ export default function EspaceDocuments() {
                       <Button
                         type="button"
                         size="sm"
-                        className="gap-2 bg-[#13233A] text-white hover:bg-[#1c3557]"
+                        className="gap-2 rounded-lg bg-[#0e756f] text-white hover:bg-[#0b5e59]"
                         onClick={() => setEditor({ doc, mode: "edit" })}
                       >
                         <FilePenLine className="h-4 w-4" />
@@ -484,8 +491,6 @@ export default function EspaceDocuments() {
             ))}
           </section>
         )}
-      </div>
-
       {editor && (
         <OnlyOfficeEditor
           documentId={editor.doc.id}
@@ -495,6 +500,6 @@ export default function EspaceDocuments() {
           accessToken={guest?.token ?? undefined}
         />
       )}
-    </main>
+    </div>
   );
 }

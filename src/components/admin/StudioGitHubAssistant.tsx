@@ -1,5 +1,6 @@
 import { useState, FormEvent } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { safeLinkUrl } from "@/lib/safe-url";
 import { GitPullRequest, Loader2, FileCode2, ShieldCheck, ExternalLink } from "lucide-react";
 
 type ProposedFile = { path: string; sha: string; originalContent: string; content: string; summary: string };
@@ -16,6 +17,7 @@ export default function StudioGitHubAssistant() {
   const [success, setSuccess] = useState<{ url: string; number: number; branch: string } | null>(null);
 
   const invoke = async (body: Record<string, unknown>) => {
+    if (!isSupabaseConfigured) throw new Error("Service indisponible hors ligne : Supabase n'est pas configuré.");
     const { data, error: fnError } = await supabase.functions.invoke("github-code-pr", { body });
     if (fnError) throw new Error(fnError.message);
     if (data?.error) throw new Error(data.error);
@@ -130,7 +132,7 @@ export default function StudioGitHubAssistant() {
       {success && <div className="space-y-2 rounded-lg border border-border bg-background p-4">
         <p className="font-semibold text-foreground">Pull request en brouillon créée : #{success.number}</p>
         <p className="text-sm text-muted-foreground">Branche : <code>{success.branch}</code>. Aucun changement n’a été fusionné dans main.</p>
-        <a href={success.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline">Examiner la pull request <ExternalLink className="h-4 w-4" /></a>
+        {safeLinkUrl(success.url) && <a href={safeLinkUrl(success.url)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline">Examiner la pull request <ExternalLink className="h-4 w-4" /></a>}
       </div>}
     </section>
   );

@@ -37,7 +37,7 @@ const TYPE_STYLES: Record<string, string> = {
 
 /* Couleur de la puce de filtre active (un jeu par type). */
 const TYPE_CHIP_ACTIVE: Record<string, string> = {
-  Tous: "bg-[#13233a] text-white",
+  Tous: "bg-[#14243b] text-white",
   CSE: "bg-blue-600 text-white",
   CSSCT: "bg-amber-500 text-white",
   NAO: "bg-purple-600 text-white",
@@ -301,13 +301,23 @@ export function PVSearchPage() {
     });
   };
 
+  const openExternalUrl = (url: string) => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
   const downloadFile = async (filename: string) => {
     if (isAuthenticated) {
       const { data, error } = await supabase.storage
         .from("pv-documents")
         .createSignedUrl(filename, 60);
       if (error || !data) return;
-      window.open(data.signedUrl, "_blank");
+      openExternalUrl(data.signedUrl);
       return;
     }
     try {
@@ -318,7 +328,7 @@ export function PVSearchPage() {
       });
       const data = await resp.json();
       if (!resp.ok || !data?.url) throw new Error(data?.error ?? "Téléchargement indisponible");
-      window.open(data.url, "_blank");
+      openExternalUrl(data.url);
     } catch {
       // lien signé indisponible : réessayer plus tard
     }
@@ -587,7 +597,7 @@ export function PVSearchPage() {
                   <button
                     onClick={() => openAccess(codeInput)}
                     disabled={checkingCode}
-                    className="px-3.5 py-1.5 text-sm text-white bg-[#13233a] rounded-full hover:bg-[#1a2f4d] transition-colors shadow-sm disabled:opacity-60"
+                    className="px-3.5 py-1.5 text-sm text-white bg-[#14243b] rounded-full hover:bg-[#1d334c] transition-colors shadow-sm disabled:opacity-60"
                   >
                     {checkingCode ? "Vérification…" : "Ouvrir l'accès"}
                   </button>
@@ -832,7 +842,7 @@ export function PVSearchPage() {
                       setTypeFilter("Tous");
                       handleSearch(submitted, "Tous");
                     }}
-                    className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#13233a] rounded-full hover:bg-[#1a2f4d] transition-colors"
+                    className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#14243b] rounded-full hover:bg-[#1d334c] transition-colors"
                   >
                     Relancer sur tous les types
                   </button>

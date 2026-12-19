@@ -2,8 +2,9 @@ import React, { useState, useCallback } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import PdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
 import { createWorker } from "tesseract.js";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { AdminAuthGuard } from "@/components/admin/AdminLayout";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 pdfjsLib.GlobalWorkerOptions.workerPort = new PdfjsWorker();
 import { Button } from "@/components/ui/button";
@@ -145,7 +146,7 @@ function findRootDuplicates(files: StoredFile[]): { path: string; twin: string }
 }
 function AdminPVDepotContent() {
   const [files, setFiles] = useState<StoredFile[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [dragging, setDragging] = useState(false);
   const [fileStatuses, setFileStatuses] = useState<Record<string, FileStatus>>({});
   const [selectedType, setSelectedType] = useState("CSE");
@@ -155,12 +156,20 @@ function AdminPVDepotContent() {
   const [purgingDuplicates, setPurgingDuplicates] = useState(false);
   const [accessCodeDraft, setAccessCodeDraft] = useState("");
   const [savingAccessCode, setSavingAccessCode] = useState(false);
+  const [confirmCleanOrphans, setConfirmCleanOrphans] = useState(false);
+  const [confirmPurgeDuplicates, setConfirmPurgeDuplicates] = useState(false);
+  const [fileToDelete, setFileToDelete] = useState<string | null>(null);
 
   React.useEffect(() => {
+    if (!isSupabaseConfigured) return;
     loadFiles();
   }, []);
 
   const loadFiles = async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       // Liste récursive depuis la racine
@@ -515,7 +524,6 @@ function AdminPVDepotContent() {
   };
 
   const cleanOrphanedEntries = async () => {
-    if (!confirm("Supprimer de l'index tous les documents dont le fichier n'existe plus dans le stockage ?")) return;
     setCleaningOrphans(true);
     try {
       // 1. Récupère tous les chemins de fichiers actuellement en storage
@@ -573,14 +581,6 @@ function AdminPVDepotContent() {
       toast.info("Aucun doublon racine détecté — rien à purger.");
       return;
     }
-    if (
-      !confirm(
-        `Supprimer les ${rootDuplicates.length} doublon(s) de la racine ?\n\n` +
-          rootDuplicates.map((d) => `• ${d.path} (doublon de ${d.twin})`).join("\n") +
-          `\n\nUne copie identique existe déjà dans les dossiers typés (Accord/, CSE/...). Fichiers et index seront supprimés.`
-      )
-    )
-      return;
     setPurgingDuplicates(true);
     try {
       const paths = rootDuplicates.map((d) => d.path);
@@ -634,7 +634,6 @@ function AdminPVDepotContent() {
   };
 
   const deleteFile = async (filePath: string) => {
-    if (!confirm(`Supprimer ce fichier et ses données d'indexation ?`)) return;
     await supabase.storage.from("pv-documents").remove([filePath]);
     await supabase.from("pv_documents").delete().eq("filename", filePath);
     setFileStatuses((prev) => {
@@ -669,6 +668,30 @@ function AdminPVDepotContent() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <ConfirmDialog
+        open={confirmCleanOrphans}
+        onOpenChange={setConfirmCleanOrphans}
+        title="Nettoyer les entrées orphelines ?"
+        description="Supprimer de l'index tous les documents dont le fichier n'existe plus dans le stockage ?"
+        confirmLabel="Nettoyer"
+        onConfirm={() => void cleanOrphanedEntries()}
+      />
+      <ConfirmDialog
+        open={confirmPurgeDuplicates}
+        onOpenChange={setConfirmPurgeDuplicates}
+        title={`Purger ${rootDuplicates.length} doublon(s) racine ?`}
+        description={`Une copie identique existe déjà dans les dossiers typés. Fichiers et index seront supprimés : ${rootDuplicates.map((d) => d.path).join(", ")}`}
+        confirmLabel="Purger"
+        onConfirm={() => void purgeRootDuplicates()}
+      />
+      <ConfirmDialog
+        open={Boolean(fileToDelete)}
+        onOpenChange={(open) => { if (!open) setFileToDelete(null); }}
+        title="Supprimer ce fichier ?"
+        description="Supprimer ce fichier et ses données d'indexation ?"
+        confirmLabel="Supprimer"
+        onConfirm={() => { if (fileToDelete) void deleteFile(fileToDelete); }}
+      />
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Dépôt des PV du CSE</h1>
         <p className="text-slate-500 mt-1">
@@ -821,7 +844,13 @@ function AdminPVDepotContent() {
             <Button
               variant="outline"
               size="sm"
-              onClick={purgeRootDuplicates}
+              onClick={() => {
+                if (rootDuplicates.length === 0) {
+                  toast.info("Aucun doublon racine détecté — rien à purger.");
+                  return;
+                }
+                setConfirmPurgeDuplicates(true);
+              }}
               disabled={purgingDuplicates || loading || rootDuplicates.length === 0}
               className="text-xs text-red-700 border-red-300 hover:bg-red-50"
               title="Supprime les fichiers de la racine du bucket dont une copie identique existe déjà dans les dossiers typés (détection automatique par nom normalisé)"
@@ -832,7 +861,7 @@ function AdminPVDepotContent() {
             <Button
               variant="outline"
               size="sm"
-              onClick={cleanOrphanedEntries}
+              onClick={() => setConfirmCleanOrphans(true)}
               disabled={cleaningOrphans || loading}
               className="text-xs text-amber-700 border-amber-300 hover:bg-amber-50"
               title="Supprimer les entrées d'index dont le fichier n'existe plus dans le stockage"
@@ -916,7 +945,7 @@ function AdminPVDepotContent() {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    onClick={() => deleteFile(file.path)}
+                                    onClick={() => setFileToDelete(file.path)}
                                     disabled={isProcessing}
                                     title="Supprimer"
                                     className="h-7 w-7 text-red-500 hover:text-red-700 hover:bg-red-50"

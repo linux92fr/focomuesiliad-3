@@ -9,8 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Event = Tables<"events">;
 type ModalMode = "add" | "edit" | "view";
@@ -61,15 +62,20 @@ const formatTime = (value: string) => new Date(value).toLocaleTimeString("fr-FR"
 
 export default function AdminAgenda() {
   const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState("Tous");
   const [modal, setModal] = useState<{ mode: ModalMode; item?: Event } | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [eventToDelete, setEventToDelete] = useState<Event | null>(null);
 
   const loadEvents = async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const { data, error } = await supabase
       .from("events")
@@ -85,7 +91,10 @@ export default function AdminAgenda() {
     setLoading(false);
   };
 
-  useEffect(() => { loadEvents(); }, []);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    loadEvents();
+  }, []);
 
   const filtered = useMemo(() => events.filter((event) => {
     const q = searchQuery.toLowerCase();
@@ -153,7 +162,6 @@ export default function AdminAgenda() {
   };
 
   const handleDelete = async (event: Event) => {
-    if (!window.confirm(`Supprimer "${event.title}" définitivement ?`)) return;
     const { error } = await supabase.from("events").delete().eq("id", event.id);
     if (error) return toast.error("Impossible de supprimer l'événement");
     setEvents((prev) => prev.filter((item) => item.id !== event.id));
@@ -246,7 +254,15 @@ export default function AdminAgenda() {
 
         <Card className="mb-6"><CardContent className="p-4"><div className="flex flex-col sm:flex-row gap-3"><div className="flex-1 relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Rechercher un événement..." className="pl-10" /></div><Button variant="outline" size="sm" onClick={() => { setSearchQuery(""); setSelectedType("Tous"); }} className="gap-2"><Filter className="w-4 h-4" />Réinitialiser</Button></div><div className="flex flex-wrap gap-2 mt-3"><button onClick={() => setSelectedType("Tous")} className={`px-3 py-1.5 rounded-full text-xs font-medium ${selectedType === "Tous" ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-600"}`}>Tous</button>{eventTypes.map((type) => <button key={type.value} onClick={() => setSelectedType(type.value)} className={`px-3 py-1.5 rounded-full text-xs font-medium ${selectedType === type.value ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-600"}`}>{type.label}</button>)}</div></CardContent></Card>
 
-        <Card><CardContent className="p-0">{loading ? <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-red-600" /></div> : <div className="overflow-x-auto"><table className="w-full"><thead className="bg-slate-50 border-b border-slate-200"><tr>{["Événement", "Type", "Date", "Lieu", "Visibilité", "Actions"].map((h, i) => <th key={h} className={`p-4 text-sm font-semibold text-slate-600 ${i === 5 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{filtered.map((event) => <tr key={event.id} className="border-b border-slate-100 hover:bg-slate-50"><td className="p-4"><p className="font-medium text-slate-900 text-sm">{event.title}</p><p className="text-xs text-slate-400 line-clamp-1">{event.description || "—"}</p></td><td className="p-4"><Badge variant="secondary">{eventTypeLabel[event.event_type] || event.event_type}</Badge></td><td className="p-4 text-sm text-slate-500"><div className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{formatDate(event.start_date)} {event.all_day ? "" : formatTime(event.start_date)}</div></td><td className="p-4 text-sm text-slate-500"><div className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" />{event.location || "—"}</div></td><td className="p-4"><Badge className={event.is_public !== false ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}>{event.is_public !== false ? "Public" : "Privé"}</Badge></td><td className="p-4"><div className="flex justify-end gap-1">{event.is_public !== false && (<Button variant="ghost" size="sm" onClick={() => handleNotifyWhatsApp(event)} disabled={notifyingId === event.id} title="Notifier les abonnés WhatsApp">{notifyingId === event.id ? <Loader2 className="w-4 h-4 animate-spin text-green-600" /> : <Send className="w-4 h-4 text-slate-400 hover:text-green-600" />}</Button>)}<Button variant="ghost" size="sm" onClick={() => openView(event)}><Eye className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button><Button variant="ghost" size="sm" onClick={() => openEdit(event)}><Edit className="w-4 h-4 text-slate-400 hover:text-blue-600" /></Button><Button variant="ghost" size="sm" onClick={() => handleDelete(event)}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></td></tr>)}</tbody></table>{filtered.length === 0 && <div className="text-center py-12"><CalendarDays className="w-12 h-12 text-slate-300 mx-auto mb-3" /><p className="text-slate-500">Aucun événement trouvé</p></div>}</div>}</CardContent></Card>
+        <Card><CardContent className="p-0">{loading ? <div className="flex justify-center py-16"><Loader2 className="w-8 h-8 animate-spin text-red-600" /></div> : <div className="overflow-x-auto"><table className="w-full"><thead className="bg-slate-50 border-b border-slate-200"><tr>{["Événement", "Type", "Date", "Lieu", "Visibilité", "Actions"].map((h, i) => <th key={h} className={`p-4 text-sm font-semibold text-slate-600 ${i === 5 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{filtered.map((event) => <tr key={event.id} className="border-b border-slate-100 hover:bg-slate-50"><td className="p-4"><p className="font-medium text-slate-900 text-sm">{event.title}</p><p className="text-xs text-slate-400 line-clamp-1">{event.description || "—"}</p></td><td className="p-4"><Badge variant="secondary">{eventTypeLabel[event.event_type] || event.event_type}</Badge></td><td className="p-4 text-sm text-slate-500"><div className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{formatDate(event.start_date)} {event.all_day ? "" : formatTime(event.start_date)}</div></td><td className="p-4 text-sm text-slate-500"><div className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" />{event.location || "—"}</div></td><td className="p-4"><Badge className={event.is_public !== false ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}>{event.is_public !== false ? "Public" : "Privé"}</Badge></td><td className="p-4"><div className="flex justify-end gap-1">{event.is_public !== false && (<Button variant="ghost" size="sm" onClick={() => handleNotifyWhatsApp(event)} disabled={notifyingId === event.id} title="Notifier les abonnés WhatsApp">{notifyingId === event.id ? <Loader2 className="w-4 h-4 animate-spin text-green-600" /> : <Send className="w-4 h-4 text-slate-400 hover:text-green-600" />}</Button>)}<Button variant="ghost" size="sm" onClick={() => openView(event)}><Eye className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button><Button variant="ghost" size="sm" onClick={() => openEdit(event)}><Edit className="w-4 h-4 text-slate-400 hover:text-blue-600" /></Button><Button variant="ghost" size="sm" onClick={() => setEventToDelete(event)}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></td></tr>)}</tbody></table>{filtered.length === 0 && <div className="text-center py-12"><CalendarDays className="w-12 h-12 text-slate-300 mx-auto mb-3" /><p className="text-slate-500">Aucun événement trouvé</p></div>}</div>}</CardContent></Card>
+        <ConfirmDialog
+          open={Boolean(eventToDelete)}
+          onOpenChange={(open) => { if (!open) setEventToDelete(null); }}
+          title="Supprimer l'événement ?"
+          description={eventToDelete ? `Supprimer « ${eventToDelete.title} » définitivement ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (eventToDelete) void handleDelete(eventToDelete); }}
+        />
       </AdminLayout>
     </AdminAuthGuard>
   );

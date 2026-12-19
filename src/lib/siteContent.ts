@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 
 export type SiteContentRecord<T> = {
   title: string;
@@ -73,7 +73,7 @@ export const defaultSiteContent = {
     title: "Une question ? Besoin d'aide ?",
     subtitle: "Les elus FOCOM sont a votre ecoute.",
     content: {
-      phone: "01 87 15 43 11",
+      phone: "01 23 45 67 89",
       phoneNote: "Appel non surtaxe",
       email: "contact@focom-iliad.fr",
       emailNote: "Nous vous repondons rapidement",
@@ -89,6 +89,8 @@ export function useSiteContent<T extends SiteContentKey>(key: T) {
   const [section, setSection] = useState(fallback);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
     let mounted = true;
 
     const fetchSection = async () => {

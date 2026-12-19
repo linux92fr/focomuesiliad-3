@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Check, Copy, KeyRound, Loader2, Plus, ShieldOff } from "lucide-react";
 
 type AccessCode = {
@@ -32,12 +33,17 @@ const formatDate = (iso: string | null) =>
 
 export default function AdminAccessCodes() {
   const [codes, setCodes] = useState<AccessCode[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  const [codeToRevoke, setCodeToRevoke] = useState<AccessCode | null>(null);
 
   const loadCodes = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const { data, error } = await supabase
       .from("document_access_codes")
@@ -49,6 +55,7 @@ export default function AdminAccessCodes() {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
     void loadCodes();
   }, [loadCodes]);
 
@@ -74,13 +81,7 @@ export default function AdminAccessCodes() {
     await loadCodes();
   };
 
-  const handleRevoke = async (row: AccessCode) => {
-    if (
-      !window.confirm(
-        `Révoquer le code ${row.code}${row.full_name ? ` (${row.full_name})` : ""} ? L'accès sera immédiatement coupé.`,
-      )
-    )
-      return;
+  const confirmRevoke = async (row: AccessCode) => {
     const { error } = await supabase
       .from("document_access_codes")
       .update({ revoked_at: new Date().toISOString() })
@@ -103,6 +104,14 @@ export default function AdminAccessCodes() {
   return (
     <AdminAuthGuard allowedRoles={["admin"]}>
       <AdminLayout title="Codes d'accès documents" breadcrumb={["Administration", "Codes d'accès"]}>
+        <ConfirmDialog
+          open={Boolean(codeToRevoke)}
+          onOpenChange={(open) => { if (!open) setCodeToRevoke(null); }}
+          title="Révoquer ce code d'accès ?"
+          description={codeToRevoke ? `Révoquer le code ${codeToRevoke.code}${codeToRevoke.full_name ? ` (${codeToRevoke.full_name})` : ""} ? L'accès sera immédiatement coupé.` : ""}
+          confirmLabel="Révoquer"
+          onConfirm={() => { if (codeToRevoke) void confirmRevoke(codeToRevoke); }}
+        />
         <div className="space-y-6">
           <Card className="border-slate-200 shadow-sm">
             <CardContent className="space-y-4 p-6">
@@ -208,7 +217,7 @@ export default function AdminAccessCodes() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => void handleRevoke(row)}
+                                onClick={() => setCodeToRevoke(row)}
                                 className="gap-2 text-red-600 hover:text-red-700"
                               >
                                 <ShieldOff className="h-4 w-4" />

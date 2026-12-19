@@ -9,8 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import OnlyOfficeEditor from "@/components/onlyoffice/OnlyOfficeEditor";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 type Category = { id: string; name: string };
 type Doc = {
@@ -41,7 +42,7 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { 
 export default function AdminDocuments() {
   const [documents, setDocuments] = useState<Doc[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isSupabaseConfigured);
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Toutes");
@@ -50,8 +51,13 @@ export default function AdminDocuments() {
   const [onlyOfficeDoc, setOnlyOfficeDoc] = useState<Doc | null>(null);
   const [migrating, setMigrating] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm());
+  const [docToDelete, setDocToDelete] = useState<Doc | null>(null);
 
   const loadData = async () => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const [docs, cats] = await Promise.all([
       supabase.from("documents").select("*, document_categories(name)").order("created_at", { ascending: false }),
@@ -68,7 +74,7 @@ export default function AdminDocuments() {
   };
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => { if (isSupabaseConfigured) loadData(); }, []);
 
   const categoryNames = useMemo(() => ["Toutes", ...categories.map((c) => c.name)], [categories]);
   const filtered = documents.filter((doc) => {
@@ -145,7 +151,6 @@ export default function AdminDocuments() {
   };
 
   const handleDelete = async (doc: Doc) => {
-    if (!window.confirm(`Supprimer "${doc.title}" définitivement ?`)) return;
     if (doc.file_path) await removeFile(doc, doc.file_path);
     const { error } = await supabase.from("documents").delete().eq("id", doc.id);
     if (error) return toast.error("Impossible de supprimer le document");
@@ -164,26 +169,38 @@ export default function AdminDocuments() {
     toast.success(doc.is_archived ? "Document désarchivé" : "Document archivé");
   };
 
+  const openSafeExternal = (url: string) => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
   const handleDownload = async (doc: Doc) => {
+    if (!isSupabaseConfigured) return toast.error("Supabase non configuré");
     if (doc.storage_provider !== "kdrive") {
       const { data } = supabase.storage.from(BUCKET).getPublicUrl(doc.file_path);
       if (!data.publicUrl) return toast.error("Lien indisponible");
-      window.open(data.publicUrl, "_blank", "noopener,noreferrer");
+      openSafeExternal(data.publicUrl);
       return;
     }
     const { data, error } = await supabase.functions.invoke("documents-kdrive?action=download", {
       body: { documentId: doc.id },
     });
     if (error || !data?.url) return toast.error("Téléchargement impossible");
-    window.open(data.url as string, "_blank", "noopener,noreferrer");
+    openSafeExternal(data.url as string);
   };
 
   const handleOpenInKdrive = async (doc: Doc) => {
+    if (!isSupabaseConfigured) return toast.error("Supabase non configuré");
     const { data, error } = await supabase.functions.invoke("documents-kdrive?action=weburl", {
       body: { documentId: doc.id },
     });
     if (error || !data?.url) return toast.error("Lien kDrive indisponible");
-    window.open(data.url as string, "_blank", "noopener,noreferrer");
+    openSafeExternal(data.url as string);
   };
 
   const handleMigrateKdrive = async (doc: Doc) => {
@@ -236,7 +253,7 @@ export default function AdminDocuments() {
                     <div className="flex justify-between text-sm"><span className="text-slate-500">Date</span><span>{formatDate(modal.item.created_at)}</span></div>
                     <Button onClick={() => handleDownload(modal.item!)} className="w-full mt-2 bg-teal-600 hover:bg-teal-700 text-white gap-2"><Download className="w-4 h-4" />Télécharger</Button>
                     {modal.item.storage_provider === "supabase" && canOpenInOnlyOffice(modal.item) && (
-                      <Button onClick={() => setOnlyOfficeDoc(modal.item!)} className="w-full gap-2 bg-[#13233A] text-white hover:bg-[#1c3557]"><FilePenLine className="w-4 h-4" />Modifier dans ONLYOFFICE</Button>
+                      <Button onClick={() => setOnlyOfficeDoc(modal.item!)} className="w-full gap-2 rounded-lg bg-[#0e756f] text-white hover:bg-[#0b5e59]"><FilePenLine className="w-4 h-4" />Modifier dans ONLYOFFICE</Button>
                     )}
                     {modal.item.storage_provider === "kdrive" && (
                       <Button onClick={() => handleMigrateKdrive(modal.item!)} disabled={migrating} className="w-full gap-2 bg-teal-600 hover:bg-teal-700 text-white">
@@ -266,6 +283,15 @@ export default function AdminDocuments() {
           </div>
         )}
 
+        <ConfirmDialog
+          open={Boolean(docToDelete)}
+          onOpenChange={(open) => { if (!open) setDocToDelete(null); }}
+          title="Supprimer le document ?"
+          description={docToDelete ? `Supprimer « ${docToDelete.title} » définitivement ?` : ""}
+          confirmLabel="Supprimer"
+          onConfirm={() => { if (docToDelete) void handleDelete(docToDelete); }}
+        />
+
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
           <div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center"><FolderOpen className="w-5 h-5 text-teal-600" /></div><div><h2 className="text-lg font-bold text-slate-900">Gestion des Documents</h2><p className="text-sm text-slate-500">{filtered.length} document{filtered.length > 1 ? "s" : ""} {showArchived ? "archivés" : "actifs"}</p></div></div>
           <div className="flex items-center gap-2">
@@ -279,7 +305,7 @@ export default function AdminDocuments() {
 
         <Card className="border-slate-200 shadow-sm mb-6"><CardContent className="p-4"><div className="flex flex-col sm:flex-row gap-3"><div className="flex-1 relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" /><Input placeholder="Rechercher un document..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-10" /></div><Button variant="outline" size="sm" onClick={() => { setSearchQuery(""); setSelectedCategory("Toutes"); }} className="gap-2"><Filter className="w-4 h-4" />Réinitialiser</Button></div><div className="flex flex-wrap gap-2 mt-3">{categoryNames.map((cat) => <button key={cat} onClick={() => setSelectedCategory(cat)} className={`px-3 py-1.5 rounded-full text-xs font-medium ${selectedCategory === cat ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{cat}</button>)}</div></CardContent></Card>
 
-        <Card className="border-slate-200 shadow-sm"><CardContent className="p-0">{loading ? <div className="flex items-center justify-center py-16 gap-3 text-slate-400"><Loader2 className="w-5 h-5 animate-spin" />Chargement…</div> : <div className="overflow-x-auto"><table className="w-full"><thead className="bg-slate-50 border-b border-slate-200"><tr>{["Document", "Catégorie", "Taille", "Date", "Actions"].map((h, i) => <th key={h} className={`p-4 text-sm font-semibold text-slate-600 ${i === 4 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{filtered.map((doc) => <tr key={doc.id} className="border-b border-slate-100 hover:bg-slate-50"><td className="p-4"><div className="flex items-center gap-3">{getIcon(doc.file_type)}<div><p className="font-medium text-slate-900 text-sm">{doc.title}</p><p className="text-xs text-slate-400">{doc.file_name}</p></div></div></td><td className="p-4"><Badge variant="secondary" className="text-[10px]">{doc.document_categories?.name || "Sans catégorie"}</Badge></td><td className="p-4 text-sm text-slate-500">{formatSize(doc.file_size)}</td><td className="p-4 text-sm text-slate-500">{formatDate(doc.created_at)}</td><td className="p-4"><div className="flex items-center justify-end gap-1"><Button variant="ghost" size="sm" onClick={() => openView(doc)}><Eye className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button><Button variant="ghost" size="sm" onClick={() => handleDownload(doc)}><Download className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button>{doc.storage_provider === "kdrive" && <Button variant="ghost" size="sm" onClick={() => handleOpenInKdrive(doc)} title="Ouvrir dans kDrive (édition OnlyOffice)"><ExternalLink className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button>}<Button variant="ghost" size="sm" onClick={() => openEdit(doc)}><Edit className="w-4 h-4 text-slate-400 hover:text-blue-600" /></Button><Button variant="ghost" size="sm" onClick={() => handleToggleArchive(doc)}>{doc.is_archived ? <ArchiveRestore className="w-4 h-4 text-slate-400 hover:text-teal-600" /> : <Archive className="w-4 h-4 text-slate-400 hover:text-amber-600" />}</Button><Button variant="ghost" size="sm" onClick={() => handleDelete(doc)}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></td></tr>)}</tbody></table></div>}{!loading && filtered.length === 0 && <div className="text-center py-12"><FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" /><p className="text-slate-500">Aucun document trouvé</p></div>}</CardContent></Card>
+        <Card className="border-slate-200 shadow-sm"><CardContent className="p-0">{loading ? <div className="flex items-center justify-center py-16 gap-3 text-slate-400"><Loader2 className="w-5 h-5 animate-spin" />Chargement…</div> : <div className="overflow-x-auto"><table className="w-full"><thead className="bg-slate-50 border-b border-slate-200"><tr>{["Document", "Catégorie", "Taille", "Date", "Actions"].map((h, i) => <th key={h} className={`p-4 text-sm font-semibold text-slate-600 ${i === 4 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead><tbody>{filtered.map((doc) => <tr key={doc.id} className="border-b border-slate-100 hover:bg-slate-50"><td className="p-4"><div className="flex items-center gap-3">{getIcon(doc.file_type)}<div><p className="font-medium text-slate-900 text-sm">{doc.title}</p><p className="text-xs text-slate-400">{doc.file_name}</p></div></div></td><td className="p-4"><Badge variant="secondary" className="text-[10px]">{doc.document_categories?.name || "Sans catégorie"}</Badge></td><td className="p-4 text-sm text-slate-500">{formatSize(doc.file_size)}</td><td className="p-4 text-sm text-slate-500">{formatDate(doc.created_at)}</td><td className="p-4"><div className="flex items-center justify-end gap-1"><Button variant="ghost" size="sm" onClick={() => openView(doc)}><Eye className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button><Button variant="ghost" size="sm" onClick={() => handleDownload(doc)}><Download className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button>{doc.storage_provider === "kdrive" && <Button variant="ghost" size="sm" onClick={() => handleOpenInKdrive(doc)} title="Ouvrir dans kDrive (édition OnlyOffice)"><ExternalLink className="w-4 h-4 text-slate-400 hover:text-teal-600" /></Button>}<Button variant="ghost" size="sm" onClick={() => openEdit(doc)}><Edit className="w-4 h-4 text-slate-400 hover:text-blue-600" /></Button><Button variant="ghost" size="sm" onClick={() => handleToggleArchive(doc)}>{doc.is_archived ? <ArchiveRestore className="w-4 h-4 text-slate-400 hover:text-teal-600" /> : <Archive className="w-4 h-4 text-slate-400 hover:text-amber-600" />}</Button><Button variant="ghost" size="sm" onClick={() => setDocToDelete(doc)}><Trash2 className="w-4 h-4 text-slate-400 hover:text-red-600" /></Button></div></td></tr>)}</tbody></table></div>}{!loading && filtered.length === 0 && <div className="text-center py-12"><FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" /><p className="text-slate-500">Aucun document trouvé</p></div>}</CardContent></Card>
       </AdminLayout>
     </AdminAuthGuard>
   );
