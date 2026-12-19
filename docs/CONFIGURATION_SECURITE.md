@@ -53,3 +53,9 @@ Le README de v3 indique qu'aucun déploiement n'est configuré à la date de sa 
 - Quatorze Edge Functions ont été identifiées avec `Access-Control-Allow-Origin: *` dans le code inspecté. Ce constat ne démontre pas à lui seul une absence d'authentification ; les contrôles serveur doivent être conservés et les origines clientes v3/historique/préproduction confirmées avant correction.
 - Aucun changement Supabase, SQL d'écriture, migration, Edge Function, secret, variable distante ou déploiement n'a été effectué dans cette phase de préparation.
 - La recette de sécurité réelle (tests HTTP, comptes et rôles, parcours historiques et v3) reste à exécuter avant Go/No-Go.
+
+## Compatibilité des rôles du dépôt PV historique — 19 décembre 2026
+- La page historique `AdminPVDepot` était accessible à tout utilisateur authentifié admis dans l'administration ; les rôles métier exclus pouvaient voir les commandes de gestion.
+- PR #332 du dépôt historique prépare une restriction de la navigation et de la garde de page aux rôles `admin`, `representant`, `gestionnaire_documents` : https://github.com/linux92fr/focom-ues-iliad2/pull/332.
+- La PR est encore en brouillon ; ne pas appliquer les politiques Storage proposées en PR #47 avant revue/fusion du correctif historique et tests réels de rôles. Le contrôle frontend n'est pas un substitut à RLS/Storage.
+- Aucun SQL d'écriture, aucune politique Storage, aucune donnée, Edge Function, secret ou déploiement modifié.
