@@ -151,3 +151,11 @@ INVENTAIRE_FONCTIONNEL.md, PLAN_DE_REPRISE.md, ARCHITECTURE_FONCTIONNELLE.md, AU
 - Les contrôles d'authentification existants doivent rester intacts ; préflight, rôles, flux invités, tokens email, tâches cron et clients des deux applications à tester.
 - Aucun SQL d'écriture, aucune migration Supabase, aucune modification ou redéploiement d'Edge Function, aucun secret/configuration modifié.
 - Revue de la proposition avant application ; fusion de la PR et toute action distante restent soumises à confirmation explicite.
+
+
+## Correctif Deno — test chat-juridique
+- Branche dédiée : `fix/deno-std-assert-dependency`.
+- Le lint Deno ciblé passe ; le test échouait sur l'import `@std/assert` non déclaré.
+- Le test utilise désormais `node:assert/strict`, intégré à Deno 2, afin d'éviter l'ajout d'une dépendance ou d'un fichier de configuration global.
+- PR et CI : à vérifier. Ne pas fusionner sans confirmation explicite.
+- Aucun changement des Edge Functions en production, de Supabase, de migration, de secret ou de déploiement.
