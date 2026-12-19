@@ -2,19 +2,33 @@
 
 Date : 19 décembre 2026  
 Dépôt : linux92fr/focomuesiliad-3  
-Branche : security/phase9-storage-cors-remediation
+Branche : docs/confirm-pv-storage-role-contract
 
 ## 1. Storage — faits distants confirmés en lecture seule
 
-Le bucket `pv-documents` est privé. Les quatre politiques Storage actuelles sont limitées par `bucket_id = 'pv-documents'` et `auth.role() = 'authenticated'`, mais ne vérifient aucun rôle métier.
+Le bucket `pv-documents` est privé. Les quatre politiques Storage observées sont limitées à `bucket_id = 'pv-documents'` et `auth.role() = 'authenticated'`, mais ne vérifient aucun rôle métier.
 
 Les politiques de la table `public.pv_documents` ont un contrat plus strict :
 - SELECT : `authenticated_read`, tout utilisateur authentifié ;
 - INSERT, UPDATE, DELETE : `admin`, `representant`, `gestionnaire_documents`.
 
-La proposition conserve volontairement la lecture à tous les utilisateurs authentifiés afin de ne pas casser le comportement existant de consultation des PV. Elle restreint INSERT/UPDATE/DELETE aux trois rôles déjà autorisés par la table. Le contrôle `WITH CHECK` sur UPDATE empêche de déplacer un objet vers un autre bucket.
+### Décision métier confirmée
 
-Le SQL est placé sous `docs/security/` et n'est pas une migration Supabase. Il ne sera pas exécuté automatiquement par le pipeline de migrations. Il reste à vérifier que les deux applications utilisent bien ces mêmes rôles pour upload, remplacement et suppression.
+Le 19 décembre 2026, l'utilisateur a confirmé explicitement que le dépôt des PV (création, remplacement et suppression des objets) doit être réservé aux trois rôles suivants :
+- `admin`
+- `representant`
+- `gestionnaire_documents`
+
+Les autres utilisateurs authentifiés conservent la lecture des PV. Les rôles historiques `secretaire`, `redacteur` et `tresorier` ne disposent donc pas des droits d'écriture Storage sur ce bucket, même s'ils peuvent accéder à d'autres fonctions de l'administration historique.
+
+La proposition SQL de `docs/security/proposed-pv-documents-storage-policies.sql` correspond à cette décision :
+- SELECT pour tout utilisateur authentifié, limité au bucket `pv-documents` ;
+- INSERT/UPDATE/DELETE réservés aux trois rôles confirmés ;
+- `USING` et `WITH CHECK` sur UPDATE pour contrôler l'objet source et la destination.
+
+Le contrôle reste à compléter sur les parcours historiques et v3 : upload, remplacement/upsert, téléchargement/consultation et suppression. En particulier, il faut vérifier que les écrans et appels clients ne présentent pas aux trois autres rôles des actions d'écriture qui échoueront côté Storage.
+
+Le SQL est placé sous `docs/security/` et n'est pas une migration Supabase. Il ne sera pas exécuté automatiquement par le pipeline de migrations. La décision métier ne constitue pas une autorisation d'application distante.
 
 ## 2. CORS — constats et risques
 
@@ -22,12 +36,12 @@ Les 14 fonctions identifiées par le protocole ont un CORS `*` dans le code dép
 
 Le plan sépare les fonctions sensibles (Lot A) des fonctions publiques à jeton/code (Lot B). Il exige de confirmer les origines v3 et historique avant de définir la liste blanche. Aucun domaine supplémentaire n'est inventé.
 
-## 3. Périmètre de cette PR
+## 3. Périmètre de cette PR documentaire
 
 Inclus :
-- proposition SQL non exécutable automatiquement ;
-- plan de correction CORS par lots ;
-- critères de tests et de rollback.
+- consignation de la décision métier sur les rôles Storage PV ;
+- clarification de la correspondance avec la proposition SQL existante ;
+- rappel des vérifications de compatibilité à réaliser avant application.
 
 Exclus :
 - toute migration Supabase ;
@@ -37,20 +51,22 @@ Exclus :
 - toute modification du site historique ;
 - tout déploiement.
 
-## 4. Points à faire examiner avant application
+## 4. Points restant à vérifier avant application
 
-1. Confirmer que SELECT de `pv-documents` doit rester ouvert à tout utilisateur authentifié, comme aujourd'hui.
-2. Confirmer les trois rôles autorisés en écriture PV (ils correspondent aux politiques de la table distante).
-3. Vérifier les usages upload/upsert/download/delete dans les deux applications.
+1. Vérifier les usages upload/upsert/download/delete dans les deux applications et l'affichage des actions selon les rôles.
+2. Confirmer que SELECT de `pv-documents` doit rester ouvert à tout utilisateur authentifié, conformément au contrat actuel de la table.
+3. Reconfirmer les politiques effectives Storage au moment de l'intervention, y compris toute autre politique qui pourrait autoriser des écritures.
 4. Confirmer toutes les origines clientes exactes, notamment préproduction et site historique.
-5. Valider les méthodes et en-têtes fonction par fonction.
-6. Valider les tests négatifs RBAC et CORS avant tout déploiement.
+5. Valider les méthodes et en-têtes fonction par fonction pour le chantier CORS.
+6. Préparer les tests négatifs RBAC et CORS ainsi que le plan de retour arrière.
 
 ## 5. État de validation
 
-- Lecture du code et des politiques : effectuée partiellement en lecture seule.
+- Décision métier sur les rôles d'écriture PV : confirmée par l'utilisateur le 19 décembre 2026.
+- Correspondance statique entre cette décision et la proposition SQL : vérifiée.
+- Vérification complète des parcours upload/remplacement/téléchargement/suppression dans les deux applications : à terminer.
 - Tests HTTP / navigateur : non effectués.
 - Tests RBAC avec comptes réels : non effectués.
 - Application Supabase : non effectuée.
 - Déploiement Edge Functions : non effectué.
-- Approbation sécurité finale : en attente.
+- Approbation technique finale avant application : en attente.
