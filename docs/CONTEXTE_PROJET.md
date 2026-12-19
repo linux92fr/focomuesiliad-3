@@ -95,3 +95,12 @@ L'audit repose sur les fichiers du dépôt. Il ne confirme pas l'état du PC, le
 - `src/pages/Agenda.tsx` : la date de chaque cellule est dérivée des composants année/mois/jour locaux de la grille ; les bornes minuit Paris sont calculées à partir de ces composants, sans réinterpréter l'instant minuit local comme une date Paris.
 - Correctif limité à l'affichage/calcul des dates côté frontend. Aucun changement Supabase, aucune migration, aucune lecture/écriture de lignes, aucun déploiement.
 - Build, CI et validation navigateur multi-fuseaux : à vérifier sur la PR.
+
+
+## État vérifié sur GitHub — 19 décembre 2026 (après PR #50)
+- HEAD de `main` : `97e66e9342d466522e4a5c562769c195f9b9deee`.
+- Les PR #34 à #50 sont fusionnées. La PR #50 corrige les tests Deno de `chat-juridique` en utilisant un helper local `assertEqual`, sans dépendance Node ; Deno, Frontend CI, CodeQL et ExcelJS dependency security sont tous réussis sur le HEAD de la PR.
+- Les sections historiques datées du 18 décembre ci-dessus ne décrivent plus l'état courant ; les correctifs accueil, calendrier et navigation ont été intégrés dans les PR ultérieures (#40 à #46).
+- La PR #47 ne fait qu'ajouter des propositions et un plan de revue : aucune politique Storage n'a été appliquée et aucun CORS d'Edge Function n'a été modifié/redéployé.
+- La validation fonctionnelle avec de vraies données, les tests RBAC et la préproduction restent à faire. Une CI verte ne prouve pas le comportement runtime.
+- Supabase partagé, Edge Functions, secrets, hébergement, DNS et déploiement restent inchangés par les interventions documentaires et la PR #50.

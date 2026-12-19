@@ -44,3 +44,12 @@ Le README de v3 indique qu'aucun déploiement n'est configuré à la date de sa 
 - [ ] Tester accès directs aux routes et changements de rôle.
 - [ ] Prévoir sauvegarde et retour arrière avant migration.
 - [ ] Préproduction avant mise en service.
+
+
+## Mise à jour Phase 9 — 19 décembre 2026
+
+- La PR #47 a documenté une proposition de restriction du bucket privé `pv-documents` : lecture conservée aux utilisateurs authentifiés ; écritures réservées aux rôles `admin`, `representant` et `gestionnaire_documents`, en cohérence avec les politiques de la table `public.pv_documents` observées en lecture seule.
+- Cette proposition n'a pas été appliquée. Les quatre politiques Storage effectives doivent être revérifiées, y compris toute autre politique qui pourrait autoriser des écritures, avant une éventuelle exécution SQL.
+- Quatorze Edge Functions ont été identifiées avec `Access-Control-Allow-Origin: *` dans le code inspecté. Ce constat ne démontre pas à lui seul une absence d'authentification ; les contrôles serveur doivent être conservés et les origines clientes v3/historique/préproduction confirmées avant correction.
+- Aucun changement Supabase, SQL d'écriture, migration, Edge Function, secret, variable distante ou déploiement n'a été effectué dans cette phase de préparation.
+- La recette de sécurité réelle (tests HTTP, comptes et rôles, parcours historiques et v3) reste à exécuter avant Go/No-Go.

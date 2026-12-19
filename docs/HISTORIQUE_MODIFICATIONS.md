@@ -210,3 +210,13 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Correctif proposé : supprimer l'import Node et utiliser un helper local `assertEqual` fondé sur une comparaison stricte et une exception en cas d'échec. Les deux tests et leurs cas vérifiés sont conservés ; la séquence `\\n` du test reste littérale, comme dans le test existant.
 - Fichier applicatif modifié : `supabase/functions/chat-juridique/index_test.ts` uniquement ; aucune modification de `index.ts` ni de la logique Edge Function.
 - PR de revue à ouvrir ; lint/tests CI à confirmer. Aucun changement Supabase, migration, donnée, secret, configuration distante ou déploiement.
+
+
+## 19 décembre 2026 — PR #50 fusionnée et vérification de l'état global
+- HEAD de `main` vérifié : `97e66e9342d466522e4a5c562769c195f9b9deee`.
+- PR #50 fusionnée le 19 décembre 2026 (merge commit `97e66e9342d466522e4a5c562769c195f9b9deee`).
+- Le test `supabase/functions/chat-juridique/index_test.ts` n'importe plus `node:assert/strict` ni `@std/assert` ; il utilise un helper local `assertEqual` avec comparaison stricte et exception en cas d'échec. Les deux tests sont conservés.
+- CI sur le HEAD de PR `f899388bc674f26dc1dd920c8ae20d704f848d73` : Deno, Frontend CI, CodeQL et ExcelJS dependency security : tous `completed/success`.
+- Vérification GitHub des PR récentes : PR #34 à #50 fusionnées ; aucune PR ouverte parmi les 20 résultats récents.
+- Aucune modification de `supabase/functions/chat-juridique/index.ts`, aucune modification ou redéploiement d'Edge Function, aucun changement Supabase, migration, donnée, secret, configuration distante ou déploiement.
+- Les priorités restantes sont la revue Storage `pv-documents`, la cartographie et correction CORS par lots, la recette fonctionnelle réelle, puis la préproduction et le Go/No-Go.
