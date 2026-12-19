@@ -220,3 +220,10 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Vérification GitHub des PR récentes : PR #34 à #50 fusionnées ; aucune PR ouverte parmi les 20 résultats récents.
 - Aucune modification de `supabase/functions/chat-juridique/index.ts`, aucune modification ou redéploiement d'Edge Function, aucun changement Supabase, migration, donnée, secret, configuration distante ou déploiement.
 - Les priorités restantes sont la revue Storage `pv-documents`, la cartographie et correction CORS par lots, la recette fonctionnelle réelle, puis la préproduction et le Go/No-Go.
+
+## 19 décembre 2026 — Préparation de la restriction du dépôt PV historique (PR focom-ues-iliad2 #332)
+- Audit du dépôt historique : `AdminPVDepot` était protégé uniquement par authentification ; le contexte d'authentification réduisait le rôle Supabase réel à `admin` / `editor`, ce qui ne permettait pas de distinguer les six rôles métier.
+- PR dédiée ouverte en brouillon dans le dépôt historique : https://github.com/linux92fr/focom-ues-iliad2/pull/332, branche `security/restrict-historical-pv-depot-roles`.
+- Le correctif conserve le rôle Supabase brut dans le contexte, rend le lien « Dépôt des PV » visible uniquement aux rôles `admin`, `representant`, `gestionnaire_documents`, et protège aussi l'accès direct à la page avec `AdminAuthGuard allowedRoles`.
+- La PR ne modifie ni les politiques Storage, ni les tables, ni les Edge Functions, ni les secrets, ni les déploiements. La consultation publique des PV n'est pas modifiée.
+- CI PR non remontée au moment de la mise à jour ; build et tests runtime par rôles restent à vérifier. Ne pas fusionner sans revue et confirmation explicite.
