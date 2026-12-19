@@ -202,3 +202,11 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Le workflow Deno ciblé sur `supabase/functions` passe le lint (23 fichiers), mais le test `supabase/functions/chat-juridique/index_test.ts` échouait car `@std/assert` n'était pas déclaré dans une configuration Deno (aucun `deno.json`/ `deno.jsonc` à la racine ni dans la fonction).
 - Correctif : remplacer cette dépendance non déclarée par le module intégré `node:assert/strict` et ses assertions `assert.equal`. Aucun changement de logique Edge Function.
 - Tests CI à confirmer sur la PR. Aucun changement Supabase, aucune migration, aucun secret/configuration distante et aucun déploiement.
+
+
+## 19 décembre 2026 — Correctif autonome des assertions Deno (PR de revue)
+- Branche dédiée : `fix/deno-test-assertions-no-node-types`, créée depuis `main` au commit `a9eaa1a7809ac42f2796b36504ad7a3c2110f227` après fusion de la PR #49.
+- Diagnostic CI PR #49 : `deno lint supabase/functions` réussit ; `deno test -A supabase/functions` échoue avant l'exécution des tests car la résolution de `node:assert/strict` demande `@types/node`, absent du dépôt et du `node_modules` CI.
+- Correctif proposé : supprimer l'import Node et utiliser un helper local `assertEqual` fondé sur une comparaison stricte et une exception en cas d'échec. Les deux tests et leurs cas vérifiés sont conservés ; la séquence `\\n` du test reste littérale, comme dans le test existant.
+- Fichier applicatif modifié : `supabase/functions/chat-juridique/index_test.ts` uniquement ; aucune modification de `index.ts` ni de la logique Edge Function.
+- PR de revue à ouvrir ; lint/tests CI à confirmer. Aucun changement Supabase, migration, donnée, secret, configuration distante ou déploiement.
