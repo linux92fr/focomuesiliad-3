@@ -195,3 +195,10 @@ Date, objectif, décisions, fichiers, commit/PR, tests et résultats, état de m
 - Ajout d'une proposition SQL non placée dans `supabase/migrations` : lecture authentifiée conservée ; écritures restreintes aux trois rôles métier existants.
 - Ajout d'un plan CORS par lots pour les 14 Edge Functions identifiées, avec distinction des opérations admin, flux publics à jeton/code et tâches cron.
 - Aucun SQL d'écriture exécuté, aucune migration, aucun changement de fonction, secret, configuration ou déploiement. Revue et validation avant application obligatoires.
+
+
+## 19 décembre 2026 — Correctif du test Deno chat-juridique (PR à préparer)
+- Branche dédiée : `fix/deno-std-assert-dependency`, créée depuis le HEAD de `main` après fusion de la PR #47.
+- Le workflow Deno ciblé sur `supabase/functions` passe le lint (23 fichiers), mais le test `supabase/functions/chat-juridique/index_test.ts` échouait car `@std/assert` n'était pas déclaré dans une configuration Deno (aucun `deno.json`/ `deno.jsonc` à la racine ni dans la fonction).
+- Correctif : remplacer cette dépendance non déclarée par le module intégré `node:assert/strict` et ses assertions `assert.equal`. Aucun changement de logique Edge Function.
+- Tests CI à confirmer sur la PR. Aucun changement Supabase, aucune migration, aucun secret/configuration distante et aucun déploiement.
