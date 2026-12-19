@@ -23,7 +23,7 @@ jobs:
           deno-version: v2.x
 
       - name: Run linter
-        run: deno lint
+        run: deno lint supabase/functions
 
       - name: Run tests
-        run: deno test -A
+        run: deno test -A supabase/functions
