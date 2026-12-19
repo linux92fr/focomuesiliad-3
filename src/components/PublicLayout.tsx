@@ -133,7 +133,7 @@ export default function PublicLayout() {
     >
       {isMaquettePreview ? (
         <Suspense fallback={<div className="min-h-screen bg-slate-50" aria-live="polite">Chargement de la prévisualisation…</div>}>
-          <StandalonePreview>
+          <StandalonePreview key={location.pathname}>
             {location.pathname === "/" ? null : <Outlet />}
           </StandalonePreview>
         </Suspense>
