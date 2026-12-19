@@ -191,3 +191,10 @@ Cette section prévaut sur les anciennes listes de tâches et mentions « en pr�
 3. Exécuter la recette fonctionnelle publique, personnelle et admin avec des comptes de test.
 4. Décider si les trois écrans simulés doivent être raccordés à Supabase.
 5. Compléter la préparation de préproduction et le Go/No-Go, sans déployer avant accord explicite.
+
+## Mise en cohérence du dépôt PV historique — 19 décembre 2026
+- PR brouillon dans le dépôt historique : https://github.com/linux92fr/focom-ues-iliad2/pull/332.
+- Périmètre : conserver le rôle Supabase réel dans le contexte d'authentification, afficher le lien du dépôt PV uniquement aux trois rôles autorisés et bloquer l'accès direct à la page pour les autres rôles.
+- La page de gestion PV historique était auparavant protégée seulement par authentification ; les actions de dépôt/remplacement/suppression et les commandes de maintenance étaient donc visibles à des rôles qui seront exclus par la future politique Storage.
+- Étapes avant application des politiques Storage : revue de la PR #332, CI/build, tests de navigation et d'accès direct avec les six rôles, puis vérification des parcours d'upload/remplacement/suppression avec les trois rôles autorisés.
+- La PR #332 est encore en brouillon et n'est pas fusionnée. Aucune politique Storage n'a été appliquée ; aucun changement Supabase, Edge Function, secret ou déploiement n'a été effectué.
