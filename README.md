@@ -8,7 +8,7 @@ Les deux Edge Functions exigent `SURVEY_EMAIL_HASH_SECRET`, sans repli sur `SUPA
 
 ## Contenu
 - `202612170001_atomic_external_survey_votes.sql` : transaction de vote, validation des réponses et verrou par sondage/e-mail.
-- `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail et 15/IP, par sondage, par fenêtre fixe de 15 minutes démarrant à la première demande), empreintes uniquement; fonction de purge des compteurs inactifs depuis 24 h.
+- `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail par sondage et 15 demandes/IP globalement tous sondages confondus, par fenêtre fixe de 15 minutes démarrant à la première demande), empreintes uniquement; fonction de purge des compteurs inactifs depuis 24 h.
 - `202612170003_secure_survey_results.sql` : résultats agrégés réservés à `admin`, `representant`, `secretaire` (et service_role).
 - `202612170004_atomic_survey_code_issuance.sql` : émission atomique d'un code, invalidation des codes précédents et verrou partagé avec la soumission du vote.
 - `send-survey-code/index.ts` : HMAC de l'IP, utilisation exclusive de `cf-connecting-ip` (sans repli sur `x-real-ip`/`x-forwarded-for`), refus temporaire si l’en-tête est absent/invalide, validation des littéraux IPv4/IPv6, invalidation atomique des codes précédents non utilisés lors de l’émission et activation du nouveau code uniquement après acceptation de l’e-mail par Resend; si l’émission SQL échoue ensuite, le code reçu par e-mail n’est pas activé.
@@ -20,7 +20,7 @@ Les deux Edge Functions exigent `SURVEY_EMAIL_HASH_SECRET`, sans repli sur `SUPA
 3. Appliquer les migrations dans l'ordre `001`, `002`, `003`, `004` uniquement après validation explicite.
 4. Déployer ensuite les deux Edge Functions correspondantes.
 5. Planifier l’appel périodique de `public.purge_survey_code_rate_limits()` avec un ordonnanceur (par exemple quotidiennement via Supabase Cron si disponible); la fonction n’est pas planifiée automatiquement par cette migration.
-6. Tester : vote simple, vote multiple autorisé, code expiré, code déjà utilisé, échec Resend sans création/activation de nouveau code, échec RPC après acceptation Resend, rate limit email/IP (limite IP par sondage), purge des compteurs de plus de 24 h, réponses invalides, accès résultats selon les trois rôles et refus des autres rôles.
+6. Tester : vote simple, vote multiple autorisé, code expiré, code déjà utilisé, échec Resend sans création/activation de nouveau code, échec RPC après acceptation Resend, rate limit e-mail par sondage et IP globalement tous sondages confondus, purge des compteurs de plus de 24 h, réponses invalides, accès résultats selon les trois rôles et refus des autres rôles.
 
 ## Important
 Les fichiers de correction sont déposés sur la branche `security/harden-external-surveys`. Aucune migration n'a été appliquée et aucune Edge Function n'a été déployée en production.
