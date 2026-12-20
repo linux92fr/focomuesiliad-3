@@ -1,0 +1,114 @@
+# Plan de tests reproductibles — sondages externes
+
+## Statut
+
+Plan préparatoire uniquement. Aucun test n'a été exécuté et aucun environnement Supabase n'a été utilisé pour ce plan.
+
+**Interdiction de lancer ces tests sur la production.** Utiliser un projet Supabase de test isolé, avec données fictives, clés dédiées et services e-mail de test. Ne pas utiliser le projet Proto Linux92 sans accord distinct.
+
+## 1. Pré-requis et garde-fous
+
+- [ ] Projet Supabase de test dédié, distinct de UES ILIAD et Proto Linux92.
+- [ ] Schéma de test contenant les tables et types attendus par les quatre migrations.
+- [ ] Sauvegarde/export du schéma de test avant application.
+- [ ] Variables locales : `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` de test, `SURVEY_EMAIL_HASH_SECRET` aléatoire dédié, `SURVEY_FROM_EMAIL`.
+- [ ] Compte Resend sandbox/test ou endpoint simulé; aucun e-mail réel à un adhérent.
+- [ ] Données synthétiques uniquement.
+- [ ] Confirmer que les commandes pointent vers le projet de test avant chaque migration ou déploiement.
+
+## 2. Contrôles statiques
+
+Depuis une copie locale de la branche `security/harden-external-surveys` :
+
+```sh
+git status --short
+git diff --check main...security/harden-external-surveys
+deno check supabase/functions/send-survey-code/index.ts
+deno check supabase/functions/submit-external-survey-vote/index.ts
+```
+
+Résultat attendu : aucun whitespace error et deux vérifications Deno sans erreur. `deno check` peut nécessiter l'accès réseau initial pour résoudre les imports; utiliser un cache contrôlé si nécessaire.
+
+## 3. Application en environnement isolé
+
+Appliquer strictement dans cet ordre, après confirmation du projet cible :
+
+1. `202612170001_atomic_external_survey_votes.sql`
+2. `202612170002_survey_code_rate_limits.sql`
+3. `202612170003_secure_survey_results.sql`
+4. `202612170004_atomic_survey_code_issuance.sql`
+
+Après chaque migration, vérifier qu'elle est enregistrée et que la transaction s'est terminée sans erreur. Ne pas poursuivre si une étape échoue.
+
+## 4. Vérifications SQL après migration
+
+Exécuter dans le projet de test :
+
+- [ ] Les fonctions suivantes existent avec les signatures attendues :
+  - `submit_external_survey_vote(uuid,text,text,text,text,jsonb)`
+  - `consume_survey_code_rate_limit(text,text,uuid)`
+  - `purge_survey_code_rate_limits()`
+  - `get_survey_results(uuid)`
+  - `issue_survey_email_verification(uuid,text,text,timestamptz)`
+- [ ] `anon` et `authenticated` ne peuvent pas exécuter les RPC internes de vote, de rate-limit et d'émission.
+- [ ] `service_role` peut exécuter les RPC internes.
+- [ ] `get_survey_results` est exécutable par `authenticated` et `service_role`, mais l'appel authenticated est refusé pour un utilisateur sans rôle autorisé.
+- [ ] RLS reste activée sur `survey_code_rate_limits`; aucun accès direct anon/authenticated n'est accordé.
+- [ ] Le retour de `get_survey_results` conserve les quatre colonnes attendues.
+
+## 5. Tests fonctionnels — émission de code
+
+Avec un sondage actif de test et un e-mail du domaine autorisé :
+
+- [ ] Demande valide : un code à six chiffres est envoyé et stocké uniquement sous forme hachée.
+- [ ] Deux demandes successives pour le même sondage/e-mail : le second code est le seul code non consommé; le premier est refusé.
+- [ ] Deux demandes simultanées : après leur achèvement, un seul code reste utilisable. Vérifier également l'ordre d'arrivée des e-mails simulés.
+- [ ] Code expiré : refusé.
+- [ ] Réponse Resend non-2xx : le code correspondant est invalidé.
+- [ ] Erreur réseau Resend : le code correspondant est invalidé.
+- [ ] E-mail hors domaine, sondage inactif, avant ouverture, après clôture ou réservé aux adhérents : refus.
+- [ ] En-tête `cf-connecting-ip` absent ou invalide : réponse 503; aucun repli sur `x-real-ip` ou `x-forwarded-for`.
+- [ ] IPv4 valide et IPv6 valide acceptées; valeurs malformées rejetées.
+- [ ] 3 demandes e-mail dans une fenêtre fixe : acceptées; la 4e est limitée.
+- [ ] 15 demandes IP par sondage dans une fenêtre fixe : acceptées; la 16e est limitée.
+- [ ] Après expiration de la fenêtre fixe, une nouvelle demande est comptée dans une nouvelle fenêtre.
+
+## 6. Tests fonctionnels — soumission du vote
+
+Préparer un sondage avec au moins une question de chaque type et des options associées :
+
+- [ ] Vote valide avec question texte, choix simple et choix multiples : insertion atomique du participant et des réponses; code marqué utilisé.
+- [ ] Code erroné, expiré ou déjà utilisé : refus; aucune ligne participant/réponse créée.
+- [ ] Deux soumissions concurrentes avec le même code : une seule réussit.
+- [ ] Deux votes concurrents pour le même e-mail lorsque `allow_multiple_votes=false` : un seul réussit.
+- [ ] Lorsque `allow_multiple_votes=true`, deux codes valides distincts permettent deux participations selon la règle métier.
+- [ ] Question appartenant à un autre sondage : refus sans insertion partielle.
+- [ ] Option appartenant à une autre question : refus sans insertion partielle.
+- [ ] Question dupliquée, option dupliquée, tableau vide, tableau trop long, JSON de mauvais type : refus sans insertion partielle.
+- [ ] Texte vide ou dépassant 10 000 caractères : refus.
+- [ ] Vérifier qu'une erreur à n'importe quelle étape ne laisse ni participant partiel, ni réponse partielle, ni code consommé.
+
+## 7. Résultats et rôles
+
+Créer des utilisateurs de test ayant les rôles `admin`, `representant`, `secretaire` et un rôle non autorisé :
+
+- [ ] Les trois rôles autorisés obtiennent les résultats agrégés.
+- [ ] Le rôle non autorisé reçoit une erreur d'autorisation.
+- [ ] `anon` est refusé.
+- [ ] `service_role` peut exécuter la fonction pour les appels serveur.
+- [ ] La forme et les valeurs des agrégats sont comparées à un jeu de réponses connu.
+
+## 8. Purge et concurrence
+
+- [ ] Insérer des compteurs synthétiques avec `updated_at` de plus de 24 h et de moins de 24 h.
+- [ ] Appeler `purge_survey_code_rate_limits()` avec service_role : seuls les compteurs inactifs depuis plus de 24 h sont supprimés.
+- [ ] Vérifier le nombre de lignes retourné.
+- [ ] Exécuter les scénarios de demandes de codes et de soumission en concurrence, plusieurs fois, pour détecter les courses.
+
+## 9. Rapport de validation
+
+Pour chaque test, consigner : date, environnement (identifiant non secret), commit testé, migration/version, préconditions, résultat attendu, résultat obtenu, logs expurgés et statut PASS/FAIL/BLOCKED.
+
+Ne jamais joindre de clé, code de vérification, adresse e-mail réelle, IP brute ou donnée personnelle au rapport.
+
+**Critère de sortie :** aucun FAIL; tous les tests critiques PASS; aucun test critique BLOCKED. Les résultats doivent être revus avant toute demande d'autorisation de déploiement en production.
