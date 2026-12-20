@@ -9,7 +9,7 @@ jobs:
   optimize:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: maintenance/optimize-focom-logo
       - name: Install oxipng
