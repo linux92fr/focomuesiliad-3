@@ -102,7 +102,7 @@ Préparer un sondage avec au moins une question de chaque type et des options as
 - [ ] Code erroné, expiré ou déjà utilisé : refus; aucune ligne participant/réponse créée.
 - [ ] Deux soumissions concurrentes avec le même code : une seule réussit.
 - [ ] Deux votes concurrents pour le même e-mail lorsque `allow_multiple_votes=false` : un seul réussit.
-- [ ] Lorsque `allow_multiple_votes=true`, deux codes valides distincts permettent deux participations selon la règle métier.
+- [ ] Lorsque `allow_multiple_votes=true`, deux participations sont possibles avec deux codes distincts, à condition de consommer le premier code (soumettre le premier vote) avant de demander le second : toute nouvelle émission invalide les anciens codes non utilisés pour ce sondage/e-mail.
 - [ ] Question appartenant à un autre sondage : refus sans insertion partielle.
 - [ ] Option appartenant à une autre question : refus sans insertion partielle.
 - [ ] Question dupliquée, option dupliquée, option JSON `null` dans `option_ids`, tableau vide, tableau trop long, JSON de mauvais type : refus sans insertion partielle.
