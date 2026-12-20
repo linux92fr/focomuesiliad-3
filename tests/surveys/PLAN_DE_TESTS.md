@@ -79,7 +79,7 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 - [ ] Erreur réseau Resend : aucun nouveau code n'est créé ou activé; un code antérieur non expiré reste utilisable.
 - [ ] Resend accepte l'e-mail mais le RPC d'émission échoue : le code envoyé n'est pas activé; la réponse indique que l'utilisateur doit demander un nouveau code.
 - [ ] E-mail hors domaine, sondage inactif, avant ouverture, après clôture ou réservé aux adhérents : refus.
-- [ ] En-tête `cf-connecting-ip` absent ou invalide : réponse 503; aucun repli sur `x-real-ip` ou `x-forwarded-for`.
+- [ ] Sur l’endpoint Supabase hébergé, confirmer par un test d’intégration que `cf-connecting-ip` est bien présent et correspond à l’adresse IP attendue; la documentation publique consultée ne garantit pas explicitement ce contrat pour les Edge Functions. Si l’en-tête est absent ou invalide : réponse 503; aucun repli sur `x-real-ip` ou `x-forwarded-for`.
 - [ ] IPv4 valide et IPv6 valide acceptées; valeurs malformées rejetées.
 - [ ] 3 demandes e-mail dans une fenêtre fixe : acceptées; la 4e est limitée.
 - [ ] 15 demandes IP globales, tous sondages confondus, dans une fenêtre fixe : acceptées; la 16e est limitée même si elle vise un autre sondage.
@@ -97,7 +97,7 @@ Préparer un sondage avec au moins une question de chaque type et des options as
 - [ ] Lorsque `allow_multiple_votes=true`, deux codes valides distincts permettent deux participations selon la règle métier.
 - [ ] Question appartenant à un autre sondage : refus sans insertion partielle.
 - [ ] Option appartenant à une autre question : refus sans insertion partielle.
-- [ ] Question dupliquée, option dupliquée, tableau vide, tableau trop long, JSON de mauvais type : refus sans insertion partielle.
+- [ ] Question dupliquée, option dupliquée, option JSON `null` dans `option_ids`, tableau vide, tableau trop long, JSON de mauvais type : refus sans insertion partielle.
 - [ ] Texte vide ou dépassant 10 000 caractères : refus.
 - [ ] Vérifier qu'une erreur à n'importe quelle étape ne laisse ni participant partiel, ni réponse partielle, ni code consommé.
 
