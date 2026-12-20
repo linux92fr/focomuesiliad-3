@@ -125,26 +125,22 @@ serve(async (req) => {
     }
     if (rateAllowed !== true) return json({ error: "Trop de demandes de codes. Réessayez dans 15 minutes." }, 429);
 
-    // Invalidate any earlier unused code for this survey/email before issuing a new one.
-    const { error: invalidatePreviousError } = await supabase
-      .from("survey_email_verifications")
-      .update({ used_at: new Date().toISOString() })
-      .eq("survey_id", survey_id)
-      .eq("email_hash", emailHash)
-      .is("used_at", null);
-    if (invalidatePreviousError) {
-      console.error("Could not invalidate previous survey verification codes", invalidatePreviousError);
-      return json({ error: "Service de vérification temporairement indisponible" }, 503);
-    }
-
     const code = generateCode();
     const codeHash = await sha256(`${normalizedEmail}:${code}:${HASH_SECRET}`);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    const { data: verification, error: insertError } = await supabase
-      .from("survey_email_verifications")
-      .insert({ survey_id, email_hash: emailHash, code_hash: codeHash, expires_at: expiresAt })
-      .select("id").single();
-    if (insertError) throw insertError;
+    const { data: verificationId, error: issueError } = await supabase.rpc(
+      "issue_survey_email_verification",
+      {
+        p_survey_id: survey_id,
+        p_email_hash: emailHash,
+        p_code_hash: codeHash,
+        p_expires_at: expiresAt,
+      },
+    );
+    if (issueError || typeof verificationId !== "string") {
+      console.error("Could not atomically issue survey verification code", issueError);
+      return json({ error: "Service de vérification temporairement indisponible" }, 503);
+    }
 
     try {
       const response = await fetch("https://api.resend.com/emails", {
@@ -165,7 +161,7 @@ serve(async (req) => {
       if (!response.ok) {
         const body = await response.text().catch(() => "");
         console.error("Resend error", response.status, body);
-        await invalidateCode(verification.id);
+        await invalidateCode(verificationId);
         return json({ error: "Erreur lors de l’envoi du code" }, 502);
       }
     } catch (sendError) {
