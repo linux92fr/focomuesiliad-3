@@ -32,11 +32,15 @@ async function hmacSha256(value: string, secret: string) {
 
 function normalizeEmail(email: string) { return email.trim().toLowerCase(); }
 function getDomain(email: string) { return email.split("@").pop()?.toLowerCase() ?? ""; }
-function getClientIp(req: Request) {
-  const raw = req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
-  const ip = raw.trim();
-  return ip.length > 0 && ip.length <= 128 ? ip : "unknown";
+function getClientIp(req: Request): string | null {
+  // Trust only the client-IP header supplied by the Cloudflare edge.
+  // Never fall back to caller-controlled forwarding headers.
+  const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (!ip || ip.length > 45 || /[,\\s]/.test(ip)) return null;
+
+  const ipv4 = /^(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)$/.test(ip);
+  const ipv6 = ip.includes(":") && /^[0-9a-fA-F:.]+$/.test(ip);
+  return ipv4 || ipv6 ? ip : null;
 }
 function generateCode() {
   const values = new Uint32Array(1);
@@ -98,7 +102,12 @@ serve(async (req) => {
       if ((count ?? 0) > 0) return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
     }
 
-    const ipHash = await hmacSha256(getClientIp(req), HASH_SECRET);
+    const clientIp = getClientIp(req);
+    if (!clientIp) {
+      console.error("Trusted client IP header missing or invalid");
+      return json({ error: "Service de vérification temporairement indisponible" }, 503);
+    }
+    const ipHash = await hmacSha256(clientIp, HASH_SECRET);
     const { data: rateAllowed, error: rateError } = await supabase.rpc("consume_survey_code_rate_limit", {
       p_ip_hash: ipHash, p_email_hash: emailHash, p_survey_id: survey_id,
     });
