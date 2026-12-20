@@ -6,7 +6,7 @@ Ce paquet contient trois migrations SQL et deux Edge Functions corrigées.
 - `202612170001_atomic_external_survey_votes.sql` : transaction de vote, validation des réponses et verrou par sondage/e-mail.
 - `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail et 15/IP, par sondage, sur une fenêtre glissante de 15 minutes), empreintes uniquement; fonction de purge des compteurs inactifs depuis 24 h.
 - `202612170003_secure_survey_results.sql` : résultats agrégés réservés à `admin`, `representant`, `secretaire` (et service_role).
-- `send-survey-code/index.ts` : HMAC de l'IP, utilisation exclusive de `cf-connecting-ip` (sans repli sur `x-real-ip`/`x-forwarded-for`), refus temporaire si l'en-tête est absent/invalide, et invalidation du code en cas d'échec Resend.
+- `send-survey-code/index.ts` : HMAC de l'IP, utilisation exclusive de `cf-connecting-ip` (sans repli sur `x-real-ip`/`x-forwarded-for`), refus temporaire si l’en-tête est absent/invalide, validation des littéraux IPv4/IPv6, invalidation des codes précédents non utilisés avant émission et invalidation du nouveau code en cas d’échec Resend.
 - `submit-external-survey-vote/index.ts` : validation des entrées et messages d'erreur génériques.
 
 ## Ordre et précautions
