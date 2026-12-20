@@ -72,6 +72,26 @@ begin
 end;
 $$;
 
+-- Purge des empreintes inactives : à appeler périodiquement par un ordonnanceur.
+create or replace function public.purge_survey_code_rate_limits()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_deleted bigint;
+begin
+  delete from public.survey_code_rate_limits
+  where updated_at < now() - interval '24 hours';
+  get diagnostics v_deleted = row_count;
+  return v_deleted;
+end;
+$;
+
+revoke all on function public.purge_survey_code_rate_limits() from public, anon, authenticated;
+grant execute on function public.purge_survey_code_rate_limits() to service_role;
+
 revoke all on function public.consume_survey_code_rate_limit(text, text, uuid) from public, anon, authenticated;
 grant execute on function public.consume_survey_code_rate_limit(text, text, uuid) to service_role;
 
