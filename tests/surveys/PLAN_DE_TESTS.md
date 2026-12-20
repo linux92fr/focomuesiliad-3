@@ -29,11 +29,13 @@ deno check supabase/functions/send-survey-code/index.ts
 deno check supabase/functions/submit-external-survey-vote/index.ts
 ```
 
-Résultat attendu : aucun whitespace error et deux vérifications Deno sans erreur.
+Résultat attendu : aucun whitespace error et deux vérifications Deno sans erreur. Vérifier également que les payloads sont convertis en `Record<string, unknown>` uniquement après le contrôle d'objet JSON.
 
 Tests HTTP complémentaires :
 - [ ] Méthode autre que POST/OPTIONS : 405.
 - [ ] POST sans `Content-Type: application/json` : 415.
+- [ ] POST avec un type MIME seulement similaire (par exemple `application/jsonp`) : 415.
+- [ ] POST avec `application/json; charset=utf-8` : accepté pour les contrôles suivants.
 - [ ] JSON malformé, vide, `null`, tableau ou valeur primitive : 400.
 - [ ] Corps JSON supérieur à 64 Kio, avec ou sans `Content-Length` fiable : 413.
 - [ ] Variables Supabase obligatoires absentes : 503 sans appel à la base.
@@ -81,6 +83,8 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 - [ ] E-mail hors domaine, sondage inactif, avant ouverture, après clôture ou réservé aux adhérents : refus.
 - [ ] Sur l’endpoint Supabase hébergé, confirmer par un test d’intégration que `cf-connecting-ip` est bien présent et correspond à l’adresse IP attendue; la documentation publique consultée ne garantit pas explicitement ce contrat pour les Edge Functions. Si l’en-tête est absent ou invalide : réponse 503; aucun repli sur `x-real-ip` ou `x-forwarded-for`.
 - [ ] IPv4 valide et IPv6 valide acceptées; valeurs malformées rejetées.
+- [ ] Le contrôle de rate limit est exécuté avant la première lecture du sondage et avant la recherche d'un participant existant.
+- [ ] Une requête avec un UUID de sondage valide mais inconnu consomme aussi le quota IP/e-mail, sans effectuer de lecture métier avant le contrôle.
 - [ ] 3 demandes e-mail dans une fenêtre fixe : acceptées; la 4e est limitée.
 - [ ] 15 demandes IP globales, tous sondages confondus, dans une fenêtre fixe : acceptées; la 16e est limitée même si elle vise un autre sondage.
 - [ ] Les compteurs e-mail restent indépendants d'un sondage à l'autre : 3 demandes par e-mail et par sondage; la 4e sur le même sondage est limitée.
