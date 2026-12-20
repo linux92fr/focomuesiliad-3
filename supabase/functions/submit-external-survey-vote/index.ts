@@ -24,6 +24,10 @@ function getDomain(email: string) { return email.split("@").pop()?.toLowerCase()
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
+function isJsonContentType(value: string | null): boolean {
+  if (!value) return false;
+  return value.split(";", 1)[0].trim().toLowerCase() === "application/json";
+}
 
 async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
   const contentLength = req.headers.get("content-length");
@@ -64,7 +68,7 @@ async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
+  if (!isJsonContentType(req.headers.get("content-type"))) {
     return json({ error: "Content-Type application/json requis" }, 415);
   }
 
@@ -83,8 +87,8 @@ serve(async (req) => {
     if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
       return json({ error: "Corps JSON invalide" }, 400);
     }
-    const payload = parsedBody.value;
-    const { survey_id, first_name, last_name, email, code, answers } = payload ?? {};
+    const payload = parsedBody.value as Record<string, unknown>;
+    const { survey_id, first_name, last_name, email, code, answers } = payload;
     if (typeof survey_id !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
         typeof first_name !== "string" || typeof last_name !== "string" ||
