@@ -73,7 +73,8 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 - [ ] En-tête `cf-connecting-ip` absent ou invalide : réponse 503; aucun repli sur `x-real-ip` ou `x-forwarded-for`.
 - [ ] IPv4 valide et IPv6 valide acceptées; valeurs malformées rejetées.
 - [ ] 3 demandes e-mail dans une fenêtre fixe : acceptées; la 4e est limitée.
-- [ ] 15 demandes IP par sondage dans une fenêtre fixe : acceptées; la 16e est limitée.
+- [ ] 15 demandes IP globales, tous sondages confondus, dans une fenêtre fixe : acceptées; la 16e est limitée même si elle vise un autre sondage.
+- [ ] Les compteurs e-mail restent indépendants d'un sondage à l'autre : 3 demandes par e-mail et par sondage; la 4e sur le même sondage est limitée.
 - [ ] Après expiration de la fenêtre fixe, une nouvelle demande est comptée dans une nouvelle fenêtre.
 
 ## 6. Tests fonctionnels — soumission du vote
