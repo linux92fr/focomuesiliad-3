@@ -11,7 +11,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? "";
 const DEFAULT_DOMAIN = "iliad-free.fr";
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+function getSupabaseClient() {\n  return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });\n}
 
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -23,12 +23,63 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
+async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
+  const contentLength = req.headers.get("content-length");
+  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > 65536) {
+    return { ok: false, status: 413 };
+  }
+  if (!req.body) return { ok: false, status: 400 };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 65536) {
+        await reader.cancel();
+        return { ok: false, status: 413 };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { ok: false, status: 400 };
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
+    return json({ error: "Content-Type application/json requis" }, 415);
+  }
 
-  try {
-    const payload = await req.json();
+  if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
+    console.error("Supabase server configuration is incomplete");
+    return json({ error: "Service temporairement indisponible" }, 503);
+  }
+
+  const supabase = getSupabaseClient();\n\n  try {
+    const parsedBody = await readJsonBody(req);
+    if (!parsedBody.ok) {
+      return json({ error: parsedBody.status === 413 ? "Requête trop volumineuse" : "Corps JSON invalide" }, parsedBody.status);
+    }
+    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+      return json({ error: "Corps JSON invalide" }, 400);
+    }
+    const payload = parsedBody.value;
     const { survey_id, first_name, last_name, email, code, answers } = payload ?? {};
     if (typeof survey_id !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
