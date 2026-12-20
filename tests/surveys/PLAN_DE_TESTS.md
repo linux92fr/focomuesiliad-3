@@ -62,7 +62,7 @@ Exécuter dans le projet de test :
   - `issue_survey_email_verification(uuid,text,text,timestamptz)`
 - [ ] `anon` et `authenticated` ne peuvent pas exécuter les RPC internes de vote, de rate-limit et d'émission.
 - [ ] `service_role` peut exécuter les RPC internes.
-- [ ] `get_survey_results` est exécutable par `authenticated` et `service_role`, mais l'appel authenticated est refusé pour un utilisateur sans rôle autorisé.
+- [ ] `get_survey_results` est exécutable par `authenticated` et `service_role`, mais l'appel authenticated est refusé pour un utilisateur sans rôle autorisé; la branche `service_role` est déterminée par le claim JWT vérifié, sans `auth.role()`.
 - [ ] RLS reste activée sur `survey_code_rate_limits`; aucun accès direct anon/authenticated n'est accordé.
 - [ ] Le retour de `get_survey_results` conserve les quatre colonnes attendues.
 
@@ -72,6 +72,7 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 
 - [ ] Demande valide : un code à six chiffres est envoyé et stocké uniquement sous forme hachée.
 - [ ] Deux demandes successives pour le même sondage/e-mail : le second code est le seul code non consommé; le premier est refusé.
+- [ ] La RPC SQL refuse une expiration passée, immédiate ou supérieure à 10 minutes à partir de l'exécution; une expiration inférieure ou égale à 10 minutes est acceptée.
 - [ ] Deux demandes simultanées : après leur achèvement, un seul code reste utilisable. Vérifier également l'ordre d'arrivée des e-mails simulés.
 - [ ] Code expiré : refusé.
 - [ ] Réponse Resend non-2xx : aucun nouveau code n'est créé ou activé; un code antérieur non expiré reste utilisable.
