@@ -14,17 +14,30 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = Deno.env.get("SURVEY_FROM_EMAIL") ?? "FO COM UES ILIAD <contact@focomues-iliad.fr>";
 const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? SERVICE_ROLE_KEY;
 const DEFAULT_DOMAIN = "iliad-free.fr";
-
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
 async function sha256(value: string) {
-  const data = new TextEncoder().encode(value);
-  const hash = await crypto.subtle.digest("SHA-256", data);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function hmacSha256(value: string, secret: string) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(signature)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function normalizeEmail(email: string) { return email.trim().toLowerCase(); }
 function getDomain(email: string) { return email.split("@").pop()?.toLowerCase() ?? ""; }
+function getClientIp(req: Request) {
+  const raw = req.headers.get("cf-connecting-ip") ??
+    req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
+  const ip = raw.trim();
+  return ip.length > 0 && ip.length <= 128 ? ip : "unknown";
+}
 function generateCode() {
   const values = new Uint32Array(1);
   const limit = Math.floor(0x100000000 / 900000) * 900000;
@@ -35,14 +48,10 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
-function getClientIp(req: Request) {
-  // Cloudflare's connecting-IP header is preferred; use gateway forwarding headers as fallbacks.
-  const raw = req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-real-ip") ??
-    req.headers.get("x-forwarded-for")?.split(",")[0] ??
-    "";
-  const ip = raw.trim();
-  return ip.length > 0 && ip.length <= 128 ? ip : "unknown";
+async function invalidateCode(id: string) {
+  const { error } = await supabase.from("survey_email_verifications")
+    .update({ used_at: new Date().toISOString() }).eq("id", id).is("used_at", null);
+  if (error) console.error("Could not invalidate failed survey verification code", error);
 }
 
 serve(async (req) => {
@@ -52,27 +61,24 @@ serve(async (req) => {
   try {
     const payload = await req.json();
     const { survey_id, email } = payload ?? {};
-    if (typeof survey_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
+    if (typeof survey_id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
         typeof email !== "string") {
       return json({ error: "Identifiant du sondage ou adresse email invalide" }, 400);
     }
-    if (!RESEND_API_KEY) return json({ error: "Service d'envoi temporairement indisponible" }, 503);
+    if (!RESEND_API_KEY || !HASH_SECRET) return json({ error: "Service d'envoi temporairement indisponible" }, 503);
 
     const normalizedEmail = normalizeEmail(email);
     if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return json({ error: "Adresse email invalide" }, 400);
     }
 
-    const { data: survey, error: surveyError } = await supabase
-      .from("surveys")
+    const { data: survey, error: surveyError } = await supabase.from("surveys")
       .select("id, title, is_active, starts_at, ends_at, allow_multiple_votes, participation_mode, allowed_email_domain")
-      .eq("id", survey_id)
-      .maybeSingle();
-
+      .eq("id", survey_id).maybeSingle();
     if (surveyError) throw surveyError;
     if (!survey) return json({ error: "Sondage introuvable" }, 404);
     if (!survey.is_active) return json({ error: "Ce sondage n’est plus actif" }, 400);
-
     const now = new Date();
     if (survey.starts_at && new Date(survey.starts_at) > now) return json({ error: "Ce sondage n’est pas encore ouvert" }, 400);
     if (survey.ends_at && new Date(survey.ends_at) < now) return json({ error: "Ce sondage est clôturé" }, 400);
@@ -84,70 +90,60 @@ serve(async (req) => {
     }
 
     const emailHash = await sha256(`${normalizedEmail}:${HASH_SECRET}`);
-
-    // Multiple-vote surveys must permit requesting a fresh verification code
-    // even when this address has already submitted a previous participation.
     if (!survey.allow_multiple_votes) {
-      const { count, error: participantError } = await supabase
-        .from("survey_external_participants")
+      const { count, error } = await supabase.from("survey_external_participants")
         .select("id", { count: "exact", head: true })
-        .eq("survey_id", survey_id)
-        .eq("email_hash", emailHash);
-      if (participantError) throw participantError;
-      if ((count ?? 0) > 0) {
-        return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
-      }
+        .eq("survey_id", survey_id).eq("email_hash", emailHash);
+      if (error) throw error;
+      if ((count ?? 0) > 0) return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
     }
 
+    const ipHash = await hmacSha256(getClientIp(req), HASH_SECRET);
     const { data: rateAllowed, error: rateError } = await supabase.rpc("consume_survey_code_rate_limit", {
-      p_ip_address: getClientIp(req),
-      p_email_hash: emailHash,
-      p_survey_id: survey_id,
+      p_ip_hash: ipHash, p_email_hash: emailHash, p_survey_id: survey_id,
     });
     if (rateError) {
       console.error("Survey code rate-limit error", rateError);
       return json({ error: "Service de vérification temporairement indisponible" }, 503);
     }
-    if (rateAllowed !== true) {
-      return json({ error: "Trop de demandes de codes. Réessayez dans 15 minutes." }, 429);
-    }
+    if (rateAllowed !== true) return json({ error: "Trop de demandes de codes. Réessayez dans 15 minutes." }, 429);
 
     const code = generateCode();
     const codeHash = await sha256(`${normalizedEmail}:${code}:${HASH_SECRET}`);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-
-    const { error: insertError } = await supabase.from("survey_email_verifications").insert({
-      survey_id, email_hash: emailHash, code_hash: codeHash, expires_at: expiresAt,
-    });
+    const { data: verification, error: insertError } = await supabase
+      .from("survey_email_verifications")
+      .insert({ survey_id, email_hash: emailHash, code_hash: codeHash, expires_at: expiresAt })
+      .select("id").single();
     if (insertError) throw insertError;
 
-    const resendResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: FROM_EMAIL,
-        to: [normalizedEmail],
-        subject: `Code de vérification sondage FO COM - ${survey.title}`,
-        html: `
-          <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
-            <div style="text-align:center;margin-bottom:18px;"><img src="https://focomues-iliad.fr/logo-focom.png" width="84" height="84" alt="FO COM UES ILIAD" style="width:84px;height:84px;border-radius:12px;" /></div>
-            <h2 style="color:#dc2626;margin:0 0 16px;">Code de vérification FO COM UES ILIAD</h2>
-            <p>Bonjour,</p>
-            <p>Voici votre code de sécurité pour participer au sondage :</p>
-            <div style="font-size:28px;font-weight:bold;letter-spacing:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px;text-align:center;margin:20px 0;">${code}</div>
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: FROM_EMAIL, to: [normalizedEmail],
+          subject: `Code de vérification sondage FO COM - ${survey.title}`,
+          html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
+            <h2 style="color:#dc2626;">Code de vérification FO COM UES ILIAD</h2>
+            <p>Bonjour, voici votre code de sécurité pour participer au sondage :</p>
+            <div style="font-size:28px;font-weight:bold;letter-spacing:6px;padding:18px;text-align:center;">${code}</div>
             <p>Ce code est valable 10 minutes.</p>
-            <p style="font-size:13px;color:#64748b;">Votre adresse email professionnelle est utilisée uniquement pour vérifier la pertinence du vote et vous envoyer ce code de sécurité. Elle n’est pas conservée en clair dans notre base de données.</p>
-            <p style="font-size:13px;color:#64748b;">Solidairement,<br />L'équipe FO COM UES ILIAD</p>
-          </div>
-        `,
-      }),
-    });
-
-    const resendBody = await resendResponse.text();
-    if (!resendResponse.ok) {
-      console.error("Resend error", resendResponse.status, resendBody);
-      return json({ error: "Erreur lors de l’envoi du code" }, 502);
+            <p style="font-size:13px;color:#64748b;">Votre adresse email professionnelle est utilisée pour vérifier votre participation et vous envoyer ce code.</p>
+            <p>Solidairement,<br />L'équipe FO COM UES ILIAD</p></div>`,
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        console.error("Resend error", response.status, body);
+        await invalidateCode(verification.id);
+        return json({ error: "Erreur lors de l’envoi du code" }, 502);
+      }
+    } catch (sendError) {
+      await invalidateCode(verification.id);
+      throw sendError;
     }
+
     return json({ success: true, message: "Code envoyé" });
   } catch (error) {
     console.error("send-survey-code error", error);
