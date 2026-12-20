@@ -14,7 +14,9 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = Deno.env.get("SURVEY_FROM_EMAIL") ?? "FO COM UES ILIAD <contact@focomues-iliad.fr>";
 const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? "";
 const DEFAULT_DOMAIN = "iliad-free.fr";
-function getSupabaseClient() {\n  return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });\n}
+function getSupabaseClient() {
+  return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+}
 
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -113,7 +115,9 @@ serve(async (req) => {
     return json({ error: "Service temporairement indisponible" }, 503);
   }
 
-  const supabase = getSupabaseClient();\n\n  try {
+  const supabase = getSupabaseClient();
+
+  try {
     const parsedBody = await readJsonBody(req);
     if (!parsedBody.ok) {
       return json({ error: parsedBody.status === 413 ? "Requête trop volumineuse" : "Corps JSON invalide" }, parsedBody.status);
@@ -184,7 +188,8 @@ serve(async (req) => {
         headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           from: FROM_EMAIL, to: [normalizedEmail],
-          subject: `Code de vérification sondage FO COM - ${survey.title.replace(/[\\r\\n]/g, " ")}`,
+          subject: `Code de vérification sondage FO COM - ${survey.title.replace(/[\\r\
+]/g, " ")}`,
           html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
             <h2 style="color:#dc2626;">Code de vérification FO COM UES ILIAD</h2>
             <p>Bonjour, voici votre code de sécurité pour participer au sondage <strong>${escapeHtml(survey.title ?? "")}</strong> :</p>
