@@ -1,43 +1,22 @@
-# FOCOM UES ILIAD 3
+# FOCOM3 — corrections de sécurité des sondages externes
 
-Nouvelle génération du portail FO COM UES ILIAD : une expérience numérique plus claire, plus rapide et adaptée au mobile, construite autour des usages salariés et adhérents.
+Ce paquet contient trois migrations SQL et deux Edge Functions corrigées.
 
-## Intention
+## Contenu
+- `202612170001_atomic_external_survey_votes.sql` : transaction de vote, validation des réponses et verrou par sondage/e-mail.
+- `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail et 15/IP par fenêtre de 15 minutes), empreintes uniquement.
+- `202612170003_secure_survey_results.sql` : résultats agrégés réservés à `admin`, `representant`, `secretaire` (et service_role).
+- `send-survey-code/index.ts` : HMAC de l'IP et invalidation du code en cas d'échec Resend.
+- `submit-external-survey-vote/index.ts` : validation des entrées et messages d'erreur génériques.
 
-Créer une identité d’interface inspirée de la précision et de la lisibilité de Linear, avec une expression propre à FO COM : rouge FO pour les appels à l’action et les alertes, bleu-vert Iliad pour l’accompagnement et les services, fonds clairs et structure bleu nuit.
+## Ordre et précautions
+1. Examiner les diffs avec les fichiers de `main`.
+2. Vérifier les types SQL, les policies et les signatures RPC sur une copie de test.
+3. Appliquer les migrations dans l'ordre `001`, `002`, `003` uniquement après validation explicite.
+4. Déployer ensuite les deux Edge Functions correspondantes.
+5. Tester : vote simple, vote multiple autorisé, code expiré, code déjà utilisé, code Resend échoué, rate limit email/IP, réponses invalides, accès résultats selon les trois rôles et refus des autres rôles.
 
-## Direction visuelle
+## Important
+Aucun fichier n'a été poussé sur GitHub. Aucune migration n'a été appliquée et aucune Edge Function n'a été déployée en production.
 
-- Navigation latérale compacte sur ordinateur, navigation mobile adaptée aux petits écrans.
-- Interface éditoriale et fonctionnelle : actualités à la une, prochaines permanences, demandes suivies et accès rapides.
-- Typographie sans empattement, cartes à bordures discrètes, états et statuts compréhensibles.
-- Mouvement sobre, états de chargement explicites, navigation clavier et contraste lisible.
-- Les contenus de démonstration sont clairement distincts des données réelles.
-
-Palette de départ : rouge FO `#dc2626`, rouge foncé `#991b1b`, bleu-vert `#0d9488`, bleu-vert foncé `#0f766e`, fond `#f8fafc`, texte `#0f172a`, texte secondaire `#64748b`.
-
-## Référence visuelle
-
-Voir [`public/maquette-accueil-focom.png`](public/maquette-accueil-focom.png). Cette image est une proposition de direction et non une capture de l’application finale.
-
-## Source fonctionnelle
-
-Le projet de référence est [`linux92fr/focom-ues-iliad2`](https://github.com/linux92fr/focom-ues-iliad2). La nouvelle application reprend ses parcours, contenus et capacités utiles, tout en réévaluant leur organisation. Elle utilisera le même projet Supabase (`qinekdmyycyujsrcsfbe`) afin que les deux sites accèdent aux mêmes données.
-
-Pour configurer l’application, définir `VITE_SUPABASE_URL=https://qinekdmyycyujsrcsfbe.supabase.co` et `VITE_SUPABASE_ANON_KEY` avec la clé anon/publishable du projet, en la reprenant depuis la configuration du déploiement actuel. Ne jamais utiliser ni publier la clé `service_role`. Le branchement de l’interface commence en lecture seule ; vérifier les policies RLS avant d’activer de nouvelles écritures. Les migrations ne doivent pas être appliquées aveuglément à la base partagée.
-
-Voir [`docs/INVENTAIRE_FONCTIONNEL.md`](docs/INVENTAIRE_FONCTIONNEL.md), [`docs/IDENTITE_VISUELLE.md`](docs/IDENTITE_VISUELLE.md) et [`docs/PLAN_DE_REPRISE.md`](docs/PLAN_DE_REPRISE.md).
-
-L’architecture cible et l’audit des données sont décrits dans [`docs/ARCHITECTURE_FONCTIONNELLE.md`](docs/ARCHITECTURE_FONCTIONNELLE.md) et [`docs/AUDIT_DONNEES_SUPABASE.md`](docs/AUDIT_DONNEES_SUPABASE.md).
-
-## Aperçu de la nouvelle interface
-
-La première proposition responsive est accessible sur `/nouvel-espace-preview`. Elle est isolée de l’accueil actuel et utilise uniquement des contenus fictifs, sans connexion aux données de production.
-
-## Stack de départ proposée
-
-Réutiliser l’écosystème éprouvé du projet source : React, TypeScript, Vite, Tailwind, composants Radix/shadcn, React Router, TanStack Query et Supabase. Actualiser les versions et la configuration en contrôlant la compatibilité au moment d’implémenter.
-
-## Statut
-
-Phase de cadrage et d’amorçage. Le dépôt GitHub est [`linux92fr/focomuesiliad-3`](https://github.com/linux92fr/focomuesiliad-3). Aucun déploiement n’est configuré.
+Le contrôle métier des questions obligatoires n'est pas ajouté : le schéma fourni ne permet pas de confirmer une règle `required` sur les questions.
