@@ -156,8 +156,7 @@ begin
         select value from jsonb_array_elements_text(v_answer->'option_ids')
       loop
         if v_option_text is null
-           or v_option_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-          raise exception 'Identifiant d’option invalide' using errcode = '22023';
+           or v_option_text !~* '^[0-9a-f]{8}-[0-9a-f4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
         end if;
         v_option_id := v_option_text::uuid;
         if v_option_id = any(v_seen_options) then
