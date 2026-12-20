@@ -29,7 +29,15 @@ deno check supabase/functions/send-survey-code/index.ts
 deno check supabase/functions/submit-external-survey-vote/index.ts
 ```
 
-Résultat attendu : aucun whitespace error et deux vérifications Deno sans erreur. `deno check` peut nécessiter l'accès réseau initial pour résoudre les imports; utiliser un cache contrôlé si nécessaire.
+Résultat attendu : aucun whitespace error et deux vérifications Deno sans erreur.
+
+Tests HTTP complémentaires :
+- [ ] Méthode autre que POST/OPTIONS : 405.
+- [ ] POST sans `Content-Type: application/json` : 415.
+- [ ] JSON malformé, vide, `null`, tableau ou valeur primitive : 400.
+- [ ] Corps JSON supérieur à 64 Kio, avec ou sans `Content-Length` fiable : 413.
+- [ ] Variables Supabase obligatoires absentes : 503 sans appel à la base.
+- [ ] Le titre du sondage contenant des caractères HTML est échappé dans l’e-mail; les caractères CR/LF ne sont pas repris tels quels dans l’objet. `deno check` peut nécessiter l'accès réseau initial pour résoudre les imports; utiliser un cache contrôlé si nécessaire.
 
 ## 3. Application en environnement isolé
 
