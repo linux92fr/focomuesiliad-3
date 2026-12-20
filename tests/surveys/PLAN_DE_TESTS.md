@@ -12,6 +12,8 @@ Plan préparatoire uniquement. Aucun test n'a été exécuté et aucun environne
 - [ ] Schéma de test contenant les tables et types attendus par les quatre migrations.
 - [ ] Sauvegarde/export du schéma de test avant application.
 - [ ] Variables locales : `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY` de test, `SURVEY_EMAIL_HASH_SECRET` aléatoire dédié, `SURVEY_FROM_EMAIL`.
+- [ ] Configurer exactement le même `SURVEY_EMAIL_HASH_SECRET` dans les deux Edge Functions; ne jamais utiliser `SUPABASE_SERVICE_ROLE_KEY` comme secret de hachage de repli.
+- [ ] Sans `SURVEY_EMAIL_HASH_SECRET`, les deux fonctions refusent la requête avec une réponse 503 avant tout accès métier ou appel Resend.
 - [ ] Compte Resend sandbox/test ou endpoint simulé; aucun e-mail réel à un adhérent.
 - [ ] Données synthétiques uniquement.
 - [ ] Confirmer que les commandes pointent vers le projet de test avant chaque migration ou déploiement.
