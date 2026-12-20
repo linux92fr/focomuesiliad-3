@@ -38,7 +38,7 @@ function getClientIp(req: Request): string | null {
   const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
   if (!ip || ip.length > 45 || /[,\s]/.test(ip)) return null;
 
-  const ipv4 = /^(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)$/.test(ip);
+  const ipv4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(ip);
   let ipv6 = false;
   if (ip.includes(":")) {
     try {
