@@ -2,6 +2,10 @@
 
 Ce paquet contient quatre migrations SQL et deux Edge Functions corrigées.
 
+## Secret de hachage obligatoire
+
+Les deux Edge Functions exigent `SURVEY_EMAIL_HASH_SECRET`, sans repli sur `SUPABASE_SERVICE_ROLE_KEY`. Configurer le même secret aléatoire dédié dans les deux fonctions et le conserver identique entre leurs déploiements. Si le secret est absent, la fonction concernée répond 503.
+
 ## Contenu
 - `202612170001_atomic_external_survey_votes.sql` : transaction de vote, validation des réponses et verrou par sondage/e-mail.
 - `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail et 15/IP, par sondage, par fenêtre fixe de 15 minutes démarrant à la première demande), empreintes uniquement; fonction de purge des compteurs inactifs depuis 24 h.
