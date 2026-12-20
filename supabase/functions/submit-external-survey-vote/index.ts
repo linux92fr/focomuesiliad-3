@@ -9,7 +9,7 @@ const corsHeaders = {
 };
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? SERVICE_ROLE_KEY;
+const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? "";
 const DEFAULT_DOMAIN = "iliad-free.fr";
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
