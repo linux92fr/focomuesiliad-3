@@ -14,7 +14,7 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = Deno.env.get("SURVEY_FROM_EMAIL") ?? "FO COM UES ILIAD <contact@focomues-iliad.fr>";
 const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? "";
 const DEFAULT_DOMAIN = "iliad-free.fr";
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+function getSupabaseClient() {\n  return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });\n}
 
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -30,6 +30,11 @@ async function hmacSha256(value: string, secret: string) {
   return Array.from(new Uint8Array(signature)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] ?? character);
+}
 function normalizeEmail(email: string) { return email.trim().toLowerCase(); }
 function getDomain(email: string) { return email.split("@").pop()?.toLowerCase() ?? ""; }
 function getClientIp(req: Request): string | null {
@@ -60,12 +65,63 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
+async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
+  const contentLength = req.headers.get("content-length");
+  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > 65536) {
+    return { ok: false, status: 413 };
+  }
+  if (!req.body) return { ok: false, status: 400 };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 65536) {
+        await reader.cancel();
+        return { ok: false, status: 413 };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { ok: false, status: 400 };
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
+    return json({ error: "Content-Type application/json requis" }, 415);
+  }
 
-  try {
-    const payload = await req.json();
+  if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
+    console.error("Supabase server configuration is incomplete");
+    return json({ error: "Service temporairement indisponible" }, 503);
+  }
+
+  const supabase = getSupabaseClient();\n\n  try {
+    const parsedBody = await readJsonBody(req);
+    if (!parsedBody.ok) {
+      return json({ error: parsedBody.status === 413 ? "Requête trop volumineuse" : "Corps JSON invalide" }, parsedBody.status);
+    }
+    if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
+      return json({ error: "Corps JSON invalide" }, 400);
+    }
+    const payload = parsedBody.value;
     const { survey_id, email } = payload ?? {};
     if (typeof survey_id !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
@@ -128,10 +184,10 @@ serve(async (req) => {
         headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           from: FROM_EMAIL, to: [normalizedEmail],
-          subject: `Code de vérification sondage FO COM - ${survey.title}`,
+          subject: `Code de vérification sondage FO COM - ${survey.title.replace(/[\\r\\n]/g, " ")}`,
           html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
             <h2 style="color:#dc2626;">Code de vérification FO COM UES ILIAD</h2>
-            <p>Bonjour, voici votre code de sécurité pour participer au sondage :</p>
+            <p>Bonjour, voici votre code de sécurité pour participer au sondage <strong>${escapeHtml(survey.title ?? "")}</strong> :</p>
             <div style="font-size:28px;font-weight:bold;letter-spacing:6px;padding:18px;text-align:center;">${code}</div>
             <p>Ce code est valable 10 minutes.</p>
             <p style="font-size:13px;color:#64748b;">Votre adresse email professionnelle est utilisée pour vérifier votre participation et vous envoyer ce code.</p>
