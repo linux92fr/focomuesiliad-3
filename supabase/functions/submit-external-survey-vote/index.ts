@@ -11,7 +11,9 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? "";
 const DEFAULT_DOMAIN = "iliad-free.fr";
-function getSupabaseClient() {\n  return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });\n}
+function getSupabaseClient() {
+  return createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+}
 
 async function sha256(value: string) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -71,7 +73,9 @@ serve(async (req) => {
     return json({ error: "Service temporairement indisponible" }, 503);
   }
 
-  const supabase = getSupabaseClient();\n\n  try {
+  const supabase = getSupabaseClient();
+
+  try {
     const parsedBody = await readJsonBody(req);
     if (!parsedBody.ok) {
       return json({ error: parsedBody.status === 413 ? "Requête trop volumineuse" : "Corps JSON invalide" }, parsedBody.status);
