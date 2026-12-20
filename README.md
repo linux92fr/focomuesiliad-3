@@ -12,7 +12,7 @@ Les deux Edge Functions exigent `SURVEY_EMAIL_HASH_SECRET`, sans repli sur `SUPA
 - `202612170003_secure_survey_results.sql` : résultats agrégés réservés à `admin`, `representant`, `secretaire` (et service_role).
 - `202612170004_atomic_survey_code_issuance.sql` : émission atomique d'un code, invalidation des codes précédents et verrou partagé avec la soumission du vote.
 - `send-survey-code/index.ts` : HMAC de l'IP, utilisation exclusive de `cf-connecting-ip` (sans repli sur `x-real-ip`/`x-forwarded-for`), refus temporaire si l’en-tête est absent/invalide, validation des littéraux IPv4/IPv6, invalidation atomique des codes précédents non utilisés lors de l’émission et activation du nouveau code uniquement après acceptation de l’e-mail par Resend; si l’émission SQL échoue ensuite, le code reçu par e-mail n’est pas activé.
-- `submit-external-survey-vote/index.ts` : validation des entrées et messages d'erreur génériques.
+- `submit-external-survey-vote/index.ts` : validation des entrées et messages d'erreur génériques. Les deux endpoints exigent `application/json`, rejettent les JSON invalides (400) et les corps de plus de 64 Kio (413), et vérifient la configuration Supabase avant tout accès métier. Le titre du sondage est échappé avant son insertion dans le HTML de l’e-mail.
 
 ## Ordre et précautions
 1. Examiner les diffs avec les fichiers de `main`.
