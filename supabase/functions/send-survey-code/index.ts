@@ -38,8 +38,16 @@ function getClientIp(req: Request): string | null {
   const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
   if (!ip || ip.length > 45 || /[,\s]/.test(ip)) return null;
 
-  const ipv4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(ip);
-  const ipv6 = ip.includes(":") && /^[0-9a-fA-F:.]+$/.test(ip);
+  const ipv4 = /^(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)$/.test(ip);
+  let ipv6 = false;
+  if (ip.includes(":")) {
+    try {
+      // The URL parser validates the IPv6 literal, including compression and embedded IPv4.
+      ipv6 = new URL(`http://[${ip}]/`).hostname.startsWith("[");
+    } catch {
+      ipv6 = false;
+    }
+  }
   return ipv4 || ipv6 ? ip : null;
 }
 function generateCode() {
@@ -116,6 +124,18 @@ serve(async (req) => {
       return json({ error: "Service de vérification temporairement indisponible" }, 503);
     }
     if (rateAllowed !== true) return json({ error: "Trop de demandes de codes. Réessayez dans 15 minutes." }, 429);
+
+    // Invalidate any earlier unused code for this survey/email before issuing a new one.
+    const { error: invalidatePreviousError } = await supabase
+      .from("survey_email_verifications")
+      .update({ used_at: new Date().toISOString() })
+      .eq("survey_id", survey_id)
+      .eq("email_hash", emailHash)
+      .is("used_at", null);
+    if (invalidatePreviousError) {
+      console.error("Could not invalidate previous survey verification codes", invalidatePreviousError);
+      return json({ error: "Service de vérification temporairement indisponible" }, 503);
+    }
 
     const code = generateCode();
     const codeHash = await sha256(`${normalizedEmail}:${code}:${HASH_SECRET}`);
