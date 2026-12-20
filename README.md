@@ -4,7 +4,7 @@ Ce paquet contient trois migrations SQL et deux Edge Functions corrigées.
 
 ## Contenu
 - `202612170001_atomic_external_survey_votes.sql` : transaction de vote, validation des réponses et verrou par sondage/e-mail.
-- `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail et 15/IP par fenêtre de 15 minutes), empreintes uniquement.
+- `202612170002_survey_code_rate_limits.sql` : limitation atomique (3 demandes/e-mail et 15/IP, par sondage, sur une fenêtre glissante de 15 minutes), empreintes uniquement; fonction de purge des compteurs inactifs depuis 24 h.
 - `202612170003_secure_survey_results.sql` : résultats agrégés réservés à `admin`, `representant`, `secretaire` (et service_role).
 - `send-survey-code/index.ts` : HMAC de l'IP et invalidation du code en cas d'échec Resend.
 - `submit-external-survey-vote/index.ts` : validation des entrées et messages d'erreur génériques.
@@ -14,7 +14,8 @@ Ce paquet contient trois migrations SQL et deux Edge Functions corrigées.
 2. Vérifier les types SQL, les policies et les signatures RPC sur une copie de test.
 3. Appliquer les migrations dans l'ordre `001`, `002`, `003` uniquement après validation explicite.
 4. Déployer ensuite les deux Edge Functions correspondantes.
-5. Tester : vote simple, vote multiple autorisé, code expiré, code déjà utilisé, code Resend échoué, rate limit email/IP, réponses invalides, accès résultats selon les trois rôles et refus des autres rôles.
+5. Planifier l’appel périodique de `public.purge_survey_code_rate_limits()` avec un ordonnanceur (par exemple quotidiennement via Supabase Cron si disponible); la fonction n’est pas planifiée automatiquement par cette migration.
+6. Tester : vote simple, vote multiple autorisé, code expiré, code déjà utilisé, code Resend échoué, rate limit email/IP (limite IP par sondage), purge des compteurs de plus de 24 h, réponses invalides, accès résultats selon les trois rôles et refus des autres rôles.
 
 ## Important
 Les fichiers de correction sont déposés sur la branche `security/harden-external-surveys`. Aucune migration n'a été appliquée et aucune Edge Function n'a été déployée en production.
