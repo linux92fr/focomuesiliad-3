@@ -76,6 +76,8 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 - [ ] Deux demandes successives pour le même sondage/e-mail : le second code est le seul code non consommé; le premier est refusé.
 - [ ] La RPC SQL refuse une expiration passée, immédiate ou supérieure à 10 minutes à partir de l'exécution; une expiration inférieure ou égale à 10 minutes est acceptée.
 - [ ] Appel direct de `issue_survey_email_verification` pour un sondage inexistant, inactif, pas encore ouvert, clôturé ou réservé aux adhérents : refus; aucun ancien code n'est invalidé et aucun nouveau code n'est inséré.
+- [ ] Lorsque `allow_multiple_votes=false` et qu'une participation existe déjà pour le même sondage/e-mail, l'appel direct à `issue_survey_email_verification` est refusé avec `23505`; aucun ancien code non utilisé n'est invalidé et aucun nouveau code n'est inséré.
+- [ ] Simuler la course entre le précontrôle HTTP et une participation concurrente : si le vote est enregistré avant l'acquisition du verrou par la RPC d'émission, aucun nouveau code n'est activé; si l'émission acquiert le verrou en premier, la soumission concurrente attend puis applique la règle de participation au moment du vote.
 - [ ] Fermer/désactiver le sondage en concurrence avec l'émission : le verrou `FOR SHARE` et la validation dans la RPC empêchent l'émission si la modification du sondage a été validée avant la lecture verrouillée; vérifier l'ordre des transactions.
 - [ ] Deux demandes simultanées : après leur achèvement, un seul code reste utilisable. Vérifier également l'ordre d'arrivée des e-mails simulés.
 - [ ] Code expiré : refusé.
