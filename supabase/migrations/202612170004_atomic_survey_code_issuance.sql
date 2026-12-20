@@ -14,6 +14,7 @@ set search_path = ''
 as $$
 declare
   v_id uuid;
+  v_survey public.surveys%rowtype;
 begin
   if p_survey_id is null
      or p_email_hash is null
@@ -30,6 +31,19 @@ begin
   perform pg_advisory_xact_lock(
     hashtextextended(p_survey_id::text || ':' || p_email_hash, 0)
   );
+
+  select * into v_survey
+  from public.surveys
+  where id = p_survey_id
+  for share;
+
+  if not found
+     or not v_survey.is_active
+     or (v_survey.starts_at is not null and v_survey.starts_at > now())
+     or (v_survey.ends_at is not null and v_survey.ends_at < now())
+     or v_survey.participation_mode = 'adherents_only' then
+    raise exception 'Sondage fermé ou non accessible' using errcode = '22023';
+  end if;
 
   update public.survey_email_verifications
   set used_at = now()
