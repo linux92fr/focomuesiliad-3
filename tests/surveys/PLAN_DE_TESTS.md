@@ -75,6 +75,8 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 - [ ] Demande valide : un code à six chiffres est envoyé et stocké uniquement sous forme hachée.
 - [ ] Deux demandes successives pour le même sondage/e-mail : le second code est le seul code non consommé; le premier est refusé.
 - [ ] La RPC SQL refuse une expiration passée, immédiate ou supérieure à 10 minutes à partir de l'exécution; une expiration inférieure ou égale à 10 minutes est acceptée.
+- [ ] Appel direct de `issue_survey_email_verification` pour un sondage inexistant, inactif, pas encore ouvert, clôturé ou réservé aux adhérents : refus; aucun ancien code n'est invalidé et aucun nouveau code n'est inséré.
+- [ ] Fermer/désactiver le sondage en concurrence avec l'émission : le verrou `FOR SHARE` et la validation dans la RPC empêchent l'émission si la modification du sondage a été validée avant la lecture verrouillée; vérifier l'ordre des transactions.
 - [ ] Deux demandes simultanées : après leur achèvement, un seul code reste utilisable. Vérifier également l'ordre d'arrivée des e-mails simulés.
 - [ ] Code expiré : refusé.
 - [ ] Réponse Resend non-2xx : aucun nouveau code n'est créé ou activé; un code antérieur non expiré reste utilisable.
