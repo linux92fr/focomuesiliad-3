@@ -13,8 +13,17 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  v_jwt_role text;
 begin
-  if coalesce(auth.role(), '') <> 'service_role' then
+  -- Le rôle est issu des claims JWT vérifiés par Supabase/PostgREST.
+  -- On évite auth.role(), qui est déprécié.
+  v_jwt_role := coalesce(
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role',
+    ''
+  );
+
+  if v_jwt_role <> 'service_role' then
     if auth.uid() is null
        or not public.has_any_role(
          auth.uid(),
