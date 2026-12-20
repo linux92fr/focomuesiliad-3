@@ -64,8 +64,9 @@ Avec un sondage actif de test et un e-mail du domaine autorisé :
 - [ ] Deux demandes successives pour le même sondage/e-mail : le second code est le seul code non consommé; le premier est refusé.
 - [ ] Deux demandes simultanées : après leur achèvement, un seul code reste utilisable. Vérifier également l'ordre d'arrivée des e-mails simulés.
 - [ ] Code expiré : refusé.
-- [ ] Réponse Resend non-2xx : le code correspondant est invalidé.
-- [ ] Erreur réseau Resend : le code correspondant est invalidé.
+- [ ] Réponse Resend non-2xx : aucun nouveau code n'est créé ou activé; un code antérieur non expiré reste utilisable.
+- [ ] Erreur réseau Resend : aucun nouveau code n'est créé ou activé; un code antérieur non expiré reste utilisable.
+- [ ] Resend accepte l'e-mail mais le RPC d'émission échoue : le code envoyé n'est pas activé; la réponse indique que l'utilisateur doit demander un nouveau code.
 - [ ] E-mail hors domaine, sondage inactif, avant ouverture, après clôture ou réservé aux adhérents : refus.
 - [ ] En-tête `cf-connecting-ip` absent ou invalide : réponse 503; aucun repli sur `x-real-ip` ou `x-forwarded-for`.
 - [ ] IPv4 valide et IPv6 valide acceptées; valeurs malformées rejetées.
