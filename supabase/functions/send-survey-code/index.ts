@@ -36,7 +36,7 @@ function getClientIp(req: Request): string | null {
   // Trust only the client-IP header supplied by the Cloudflare edge.
   // Never fall back to caller-controlled forwarding headers.
   const ip = req.headers.get("cf-connecting-ip")?.trim() ?? "";
-  if (!ip || ip.length > 45 || /[,\\s]/.test(ip)) return null;
+  if (!ip || ip.length > 45 || /[,\s]/.test(ip)) return null;
 
   const ipv4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/.test(ip);
   const ipv6 = ip.includes(":") && /^[0-9a-fA-F:.]+$/.test(ip);
