@@ -21,7 +21,8 @@ begin
      or p_email_hash !~ '^[0-9a-f]{64}$'
      or p_code_hash !~ '^[0-9a-f]{64}$'
      or p_expires_at is null
-     or p_expires_at <= now() then
+     or p_expires_at <= now()
+     or p_expires_at > now() + interval '10 minutes' then
     raise exception 'Paramètres de vérification invalides' using errcode = '22023';
   end if;
 
