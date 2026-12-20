@@ -17,6 +17,6 @@ Ce paquet contient trois migrations SQL et deux Edge Functions corrigées.
 5. Tester : vote simple, vote multiple autorisé, code expiré, code déjà utilisé, code Resend échoué, rate limit email/IP, réponses invalides, accès résultats selon les trois rôles et refus des autres rôles.
 
 ## Important
-Aucun fichier n'a été poussé sur GitHub. Aucune migration n'a été appliquée et aucune Edge Function n'a été déployée en production.
+Les fichiers de correction sont déposés sur la branche `security/harden-external-surveys`. Aucune migration n'a été appliquée et aucune Edge Function n'a été déployée en production.
 
 Le contrôle métier des questions obligatoires n'est pas ajouté : le schéma fourni ne permet pas de confirmer une règle `required` sur les questions.
