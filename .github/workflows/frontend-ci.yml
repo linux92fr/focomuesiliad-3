@@ -26,7 +26,7 @@ jobs:
       - name: Regenerate and validate lockfile
         run: npm install --package-lock-only --ignore-scripts
       - name: Upload regenerated lockfile
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: exceljs-lockfile-candidate
           path: package-lock.json
@@ -91,7 +91,7 @@ jobs:
           '
       - name: Upload npm audit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: npm-audit-report
           path: npm-audit.json
