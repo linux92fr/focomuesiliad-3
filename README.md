@@ -1,6 +1,6 @@
 # FOCOM3 — corrections de sécurité des sondages externes
 
-Ce paquet contient trois migrations SQL et deux Edge Functions corrigées.
+Ce paquet contient quatre migrations SQL et deux Edge Functions corrigées.
 
 ## Contenu
 - `202612170001_atomic_external_survey_votes.sql` : transaction de vote, validation des réponses et verrou par sondage/e-mail.
