@@ -45,6 +45,17 @@ begin
     raise exception 'Sondage fermé ou non accessible' using errcode = '22023';
   end if;
 
+  -- Réapplique la règle anti-double-participation sous le même verrou que le vote.
+  -- Ce contrôle évite d'envoyer/activer un code devenu inutile après le précontrôle HTTP.
+  if not v_survey.allow_multiple_votes and exists (
+    select 1
+    from public.survey_external_participants
+    where survey_id = p_survey_id
+      and email_hash = p_email_hash
+  ) then
+    raise exception 'Participation déjà enregistrée' using errcode = '23505';
+  end if;
+
   update public.survey_email_verifications
   set used_at = now()
   where survey_id = p_survey_id
