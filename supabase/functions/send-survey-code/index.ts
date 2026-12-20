@@ -60,12 +60,6 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
-async function invalidateCode(id: string) {
-  const { error } = await supabase.from("survey_email_verifications")
-    .update({ used_at: new Date().toISOString() }).eq("id", id).is("used_at", null);
-  if (error) console.error("Could not invalidate failed survey verification code", error);
-}
-
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -128,20 +122,6 @@ serve(async (req) => {
     const code = generateCode();
     const codeHash = await sha256(`${normalizedEmail}:${code}:${HASH_SECRET}`);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    const { data: verificationId, error: issueError } = await supabase.rpc(
-      "issue_survey_email_verification",
-      {
-        p_survey_id: survey_id,
-        p_email_hash: emailHash,
-        p_code_hash: codeHash,
-        p_expires_at: expiresAt,
-      },
-    );
-    if (issueError || typeof verificationId !== "string") {
-      console.error("Could not atomically issue survey verification code", issueError);
-      return json({ error: "Service de vérification temporairement indisponible" }, 503);
-    }
-
     try {
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -161,12 +141,28 @@ serve(async (req) => {
       if (!response.ok) {
         const body = await response.text().catch(() => "");
         console.error("Resend error", response.status, body);
-        await invalidateCode(verificationId);
         return json({ error: "Erreur lors de l’envoi du code" }, 502);
       }
     } catch (sendError) {
-      await invalidateCode(verificationId);
+      console.error("Resend network error", sendError);
       throw sendError;
+    }
+
+    // Persist and activate the code only after Resend has accepted the email.
+    // If this RPC fails, the delivered code is unusable rather than leaving an
+    // unmailed code valid in the database.
+    const { data: verificationId, error: issueError } = await supabase.rpc(
+      "issue_survey_email_verification",
+      {
+        p_survey_id: survey_id,
+        p_email_hash: emailHash,
+        p_code_hash: codeHash,
+        p_expires_at: expiresAt,
+      },
+    );
+    if (issueError || typeof verificationId !== "string") {
+      console.error("Could not atomically issue survey verification code after email acceptance", issueError);
+      return json({ error: "L’e-mail a été accepté, mais l’activation du code a échoué. Veuillez demander un nouveau code." }, 503);
     }
 
     return json({ success: true, message: "Code envoyé" });
