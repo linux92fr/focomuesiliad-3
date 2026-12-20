@@ -189,7 +189,6 @@ serve(async (req) => {
         body: JSON.stringify({
           from: FROM_EMAIL, to: [normalizedEmail],
           subject: `Code de vérification sondage FO COM - ${(survey.title ?? "").replace(/[\r\n]/g, " ")}`,
-]/g, " ")}`,
           html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
             <h2 style="color:#dc2626;">Code de vérification FO COM UES ILIAD</h2>
             <p>Bonjour, voici votre code de sécurité pour participer au sondage <strong>${escapeHtml(survey.title ?? "")}</strong> :</p>
