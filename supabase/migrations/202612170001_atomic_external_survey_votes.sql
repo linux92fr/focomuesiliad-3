@@ -155,7 +155,79 @@ begin
       for v_option_text in
         select value from jsonb_array_elements_text(v_answer->'option_ids')
       loop
-        if v_option_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        if v_option_text is null
+           or v_option_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+          raise exception 'Identifiant d’option invalide' using errcode = '22023';
+        end if;
+        v_option_id := v_option_text::uuid;
+        if v_option_id = any(v_seen_options) then
+          raise exception 'Option répétée' using errcode = '22023';
+        end if;
+        v_seen_options := array_append(v_seen_options, v_option_id);
+        if not exists (
+          select 1 from public.survey_options
+          where id = v_option_id and question_id = v_question_id
+        ) then
+          raise exception 'Option étrangère à la question' using errcode = '22023';
+        end if;
+      end loop;
+    else
+      raise exception 'Type de question non pris en charge' using errcode = '22023';
+    end if;
+
+    v_answer_count := v_answer_count + 1;
+  end loop;
+
+  insert into public.survey_external_participants
+    (survey_id, first_name, last_name, email_hash)
+  values
+    (p_survey_id, btrim(p_first_name), btrim(p_last_name), p_email_hash)
+  returning id into v_participant_id;
+
+  for v_answer in select value from jsonb_array_elements(p_answers)
+  loop
+    v_question_id := (v_answer->>'question_id')::uuid;
+    select * into v_question
+    from public.survey_questions
+    where id = v_question_id and survey_id = p_survey_id;
+
+    if v_question.question_type = 'text' then
+      insert into public.survey_responses
+        (survey_id, question_id, text_response, external_participant_id, user_id)
+      values
+        (p_survey_id, v_question_id, btrim(v_answer->>'text_response'), v_participant_id, null);
+    elsif v_question.question_type = 'single_choice' then
+      insert into public.survey_responses
+        (survey_id, question_id, option_id, external_participant_id, user_id)
+      values
+        (p_survey_id, v_question_id, (v_answer->>'option_id')::uuid, v_participant_id, null);
+    else
+      for v_option_text in
+        select value from jsonb_array_elements_text(v_answer->'option_ids')
+      loop
+        insert into public.survey_responses
+          (survey_id, question_id, option_id, external_participant_id, user_id)
+        values
+          (p_survey_id, v_question_id, v_option_text::uuid, v_participant_id, null);
+      end loop;
+    end if;
+  end loop;
+
+  update public.survey_email_verifications
+  set used_at = now()
+  where id = v_verification.id and used_at is null;
+  if not found then
+    raise exception 'Code déjà consommé' using errcode = '40001';
+  end if;
+
+  return v_participant_id;
+end;
+$$;
+
+revoke all on function public.submit_external_survey_vote(uuid, text, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.submit_external_survey_vote(uuid, text, text, text, text, jsonb) to service_role;
+
+commit; then
           raise exception 'Identifiant d’option invalide' using errcode = '22023';
         end if;
         v_option_id := v_option_text::uuid;
