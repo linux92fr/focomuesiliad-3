@@ -7,20 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Max-Age": "86400",
 };
-
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? SERVICE_ROLE_KEY;
 const DEFAULT_DOMAIN = "iliad-free.fr";
-
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
 async function sha256(value: string) {
-  const data = new TextEncoder().encode(value);
-  const hash = await crypto.subtle.digest("SHA-256", data);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-
 function normalizeEmail(email: string) { return email.trim().toLowerCase(); }
 function getDomain(email: string) { return email.split("@").pop()?.toLowerCase() ?? ""; }
 function json(body: unknown, status = 200) {
@@ -34,14 +30,15 @@ serve(async (req) => {
   try {
     const payload = await req.json();
     const { survey_id, first_name, last_name, email, code, answers } = payload ?? {};
-
-    if (typeof survey_id !== "string" || typeof first_name !== "string" ||
-        typeof last_name !== "string" || typeof email !== "string" ||
-        (typeof code !== "string" && typeof code !== "number")) {
+    if (typeof survey_id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
+        typeof first_name !== "string" || typeof last_name !== "string" ||
+        typeof email !== "string" || (typeof code !== "string" && typeof code !== "number")) {
       return json({ error: "Nom, prénom, email professionnel et code sont requis" }, 400);
     }
-    if (first_name.trim().length === 0 || first_name.length > 120 ||
-        last_name.trim().length === 0 || last_name.length > 120) {
+    const firstName = first_name.trim();
+    const lastName = last_name.trim();
+    if (!firstName || firstName.length > 120 || !lastName || lastName.length > 120) {
       return json({ error: "Nom ou prénom invalide" }, 400);
     }
     const normalizedEmail = normalizeEmail(email);
@@ -50,21 +47,18 @@ serve(async (req) => {
     }
     const normalizedCode = String(code).trim();
     if (!/^\d{6}$/.test(normalizedCode)) return json({ error: "Code invalide" }, 400);
-    if (!Array.isArray(answers) || answers.length === 0 || answers.length > 100) {
+    if (!Array.isArray(answers) || answers.length < 1 || answers.length > 100) {
       return json({ error: "Nombre de réponses invalide" }, 400);
     }
+    if (!HASH_SECRET) return json({ error: "Service temporairement indisponible" }, 503);
 
-    const { data: survey, error: surveyError } = await supabase
-      .from("surveys")
+    const { data: survey, error: surveyError } = await supabase.from("surveys")
       .select("id, is_active, starts_at, ends_at, participation_mode, allowed_email_domain")
-      .eq("id", survey_id)
-      .maybeSingle();
-
+      .eq("id", survey_id).maybeSingle();
     if (surveyError) throw surveyError;
     if (!survey) return json({ error: "Sondage introuvable" }, 404);
     if (survey.participation_mode === "adherents_only") return json({ error: "Ce sondage est réservé aux adhérents actifs" }, 403);
     if (!survey.is_active) return json({ error: "Ce sondage n’est plus actif" }, 400);
-
     const now = new Date();
     if (survey.starts_at && new Date(survey.starts_at) > now) return json({ error: "Ce sondage n’est pas encore ouvert" }, 400);
     if (survey.ends_at && new Date(survey.ends_at) < now) return json({ error: "Ce sondage est clôturé" }, 400);
@@ -76,30 +70,24 @@ serve(async (req) => {
 
     const emailHash = await sha256(`${normalizedEmail}:${HASH_SECRET}`);
     const codeHash = await sha256(`${normalizedEmail}:${normalizedCode}:${HASH_SECRET}`);
-
     const { data: participantId, error: voteError } = await supabase.rpc("submit_external_survey_vote", {
-      p_survey_id: survey_id,
-      p_email_hash: emailHash,
-      p_code_hash: codeHash,
-      p_first_name: first_name.trim(),
-      p_last_name: last_name.trim(),
-      p_answers: answers,
+      p_survey_id: survey_id, p_email_hash: emailHash, p_code_hash: codeHash,
+      p_first_name: firstName, p_last_name: lastName, p_answers: answers,
     });
 
     if (voteError) {
-      const message = voteError.message ?? "";
-      if (voteError.code === "23505" || message.includes("participation a déjà été enregistrée")) {
+      if (voteError.code === "23505") {
         return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
       }
       if (voteError.code === "22023" || voteError.code === "P0002") {
-        return json({ error: message || "Code invalide ou sondage indisponible" }, 400);
+        return json({ error: "Code invalide ou sondage indisponible" }, 400);
       }
-      throw voteError;
+      console.error("Vote RPC error", voteError);
+      return json({ error: "Impossible d'enregistrer le vote pour le moment" }, 500);
     }
-
     return json({ success: true, participant_id: participantId });
   } catch (error) {
     console.error("submit-external-survey-vote error", error);
-    return json({ error: error instanceof Error ? error.message : "Erreur serveur" }, 500);
+    return json({ error: "Une erreur est survenue lors de l'enregistrement du vote" }, 500);
   }
 });
