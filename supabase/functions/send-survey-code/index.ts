@@ -66,6 +66,10 @@ function generateCode() {
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
+function isJsonContentType(value: string | null): boolean {
+  if (!value) return false;
+  return value.split(";", 1)[0].trim().toLowerCase() === "application/json";
+}
 
 async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
   const contentLength = req.headers.get("content-length");
@@ -106,7 +110,7 @@ async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
+  if (!isJsonContentType(req.headers.get("content-type"))) {
     return json({ error: "Content-Type application/json requis" }, 415);
   }
 
@@ -125,8 +129,8 @@ serve(async (req) => {
     if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value)) {
       return json({ error: "Corps JSON invalide" }, 400);
     }
-    const payload = parsedBody.value;
-    const { survey_id, email } = payload ?? {};
+    const payload = parsedBody.value as Record<string, unknown>;
+    const { survey_id, email } = payload;
     if (typeof survey_id !== "string" ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(survey_id) ||
         typeof email !== "string") {
@@ -138,6 +142,23 @@ serve(async (req) => {
     if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return json({ error: "Adresse email invalide" }, 400);
     }
+
+
+    const emailHash = await sha256(`${normalizedEmail}:${HASH_SECRET}`);
+    const clientIp = getClientIp(req);
+    if (!clientIp) {
+      console.error("Trusted client IP header missing or invalid");
+      return json({ error: "Service de vérification temporairement indisponible" }, 503);
+    }
+    const ipHash = await hmacSha256(clientIp, HASH_SECRET);
+    const { data: rateAllowed, error: rateError } = await supabase.rpc("consume_survey_code_rate_limit", {
+      p_ip_hash: ipHash, p_email_hash: emailHash, p_survey_id: survey_id,
+    });
+    if (rateError) {
+      console.error("Survey code rate-limit error", rateError);
+      return json({ error: "Service de vérification temporairement indisponible" }, 503);
+    }
+    if (rateAllowed !== true) return json({ error: "Trop de demandes de codes. Réessayez dans 15 minutes." }, 429);
 
     const { data: survey, error: surveyError } = await supabase.from("surveys")
       .select("id, title, is_active, starts_at, ends_at, allow_multiple_votes, participation_mode, allowed_email_domain")
@@ -155,7 +176,6 @@ serve(async (req) => {
       return json({ error: `Adresse professionnelle @${allowedDomain} requise` }, 400);
     }
 
-    const emailHash = await sha256(`${normalizedEmail}:${HASH_SECRET}`);
     if (!survey.allow_multiple_votes) {
       const { count, error } = await supabase.from("survey_external_participants")
         .select("id", { count: "exact", head: true })
@@ -163,21 +183,6 @@ serve(async (req) => {
       if (error) throw error;
       if ((count ?? 0) > 0) return json({ error: "Une participation a déjà été enregistrée avec cette adresse professionnelle" }, 409);
     }
-
-    const clientIp = getClientIp(req);
-    if (!clientIp) {
-      console.error("Trusted client IP header missing or invalid");
-      return json({ error: "Service de vérification temporairement indisponible" }, 503);
-    }
-    const ipHash = await hmacSha256(clientIp, HASH_SECRET);
-    const { data: rateAllowed, error: rateError } = await supabase.rpc("consume_survey_code_rate_limit", {
-      p_ip_hash: ipHash, p_email_hash: emailHash, p_survey_id: survey_id,
-    });
-    if (rateError) {
-      console.error("Survey code rate-limit error", rateError);
-      return json({ error: "Service de vérification temporairement indisponible" }, 503);
-    }
-    if (rateAllowed !== true) return json({ error: "Trop de demandes de codes. Réessayez dans 15 minutes." }, 429);
 
     const code = generateCode();
     const codeHash = await sha256(`${normalizedEmail}:${code}:${HASH_SECRET}`);
