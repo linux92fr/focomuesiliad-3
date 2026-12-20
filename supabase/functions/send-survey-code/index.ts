@@ -165,7 +165,7 @@ serve(async (req) => {
         return json({ error: "Erreur lors de l’envoi du code" }, 502);
       }
     } catch (sendError) {
-      await invalidateCode(verification.id);
+      await invalidateCode(verificationId);
       throw sendError;
     }
 
