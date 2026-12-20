@@ -67,7 +67,7 @@ function json(body: unknown, status = 200) {
 
 async function readJsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: number }> {
   const contentLength = req.headers.get("content-length");
-  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > 65536) {
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > 65536) {
     return { ok: false, status: 413 };
   }
   if (!req.body) return { ok: false, status: 400 };
