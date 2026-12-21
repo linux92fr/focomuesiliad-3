@@ -18,6 +18,19 @@ const ALLOWED_TYPES = new Set([
   "text/plain",
 ]);
 
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const value = parsed.default;
+    return typeof value === "string" && value.length > 0 ? value : null;
+  } catch {
+    console.error(`[upload-user-document] Invalid ${dictionaryName} JSON`);
+    return null;
+  }
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -53,10 +66,19 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization") ?? "";
-    const anonClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-    );
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const publishableKey = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS")
+      ?? Deno.env.get("SUPABASE_ANON_KEY");
+    const secretKey = readDefaultApiKey("SUPABASE_SECRET_KEYS")
+      ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !publishableKey || !secretKey) {
+      console.error("[upload-user-document] Supabase environment is incomplete");
+      return json({ error: "Configuration serveur indisponible" }, 500);
+    }
+
+    const anonClient = createClient(supabaseUrl, publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { data: { user }, error: authError } = await anonClient.auth.getUser(
       authHeader.replace("Bearer ", ""),
     );
@@ -78,8 +100,8 @@ Deno.serve(async (req) => {
     if (!hasSignature(bytes, finalContentType)) return json({ error: "Le contenu du fichier ne correspond pas à son type déclaré" }, 415);
 
     const admin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      supabaseUrl,
+      secretKey,
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
 
