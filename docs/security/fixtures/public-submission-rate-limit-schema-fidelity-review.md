@@ -95,6 +95,19 @@ Sur le projet jetable :
 - les formulaires UI réels ;
 - l'intégration complète des fonctions Edge et des notifications.
 
+## Revue statique complémentaire — 22 décembre 2026
+
+La revue de la migration a relevé et corrigé les points suivants dans la branche :
+- le contrôle des fonctions appelantes exige désormais exactement trois fonctions valides ; l'ancien test pouvait laisser passer une fonction absente car `NULL` n'était pas compté ;
+- les quatre tables attendues sont vérifiées avant modification ;
+- l'activation RLS de `public_submission_events` est vérifiée ;
+- le nombre de triggers de garde actifs est contrôlé ;
+- le rollback vérifie que les objets existent et que les fonctions sont bien dans l'état durci attendu avant de restaurer les grants.
+
+Limites maintenues : la migration ne prétend pas valider l'ensemble des ACL héritées ou des appartenances de rôles, ni l'exposition Data API. Ces points exigent une capture des ACL effectives et de la configuration PostgREST dans un environnement isolé fidèle. Le rollback restaure explicitement la baseline cataloguée le 21/12/2026 ; il réintroduit des privilèges directs larges et ne doit pas être exécuté si cette baseline n'a pas été comparée à l'état actuel.
+
+La migration et le rollback n'ont pas été réexécutés après ces modifications. Les résultats précédents concernent les versions antérieures et ne doivent pas être présentés comme une validation des nouvelles préconditions.
+
 ## Recommandations avant une validation renforcée
 
 1. Créer un clone isolé fidèle du schéma (DDL uniquement, sans données personnelles), avec les vraies tables, contraintes, index, policies, grants, propriétaires, fonctions et triggers. Ne pas utiliser la fixture actuelle comme substitut.
