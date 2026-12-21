@@ -12,6 +12,23 @@ const json = (body: Record<string, unknown>, status = 200) =>
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
 
+function readDefaultSecretKey(): string | null {
+  const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === "object" && parsed !== null && "default" in parsed) {
+        const value = (parsed as Record<string, unknown>).default;
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
+    } catch {
+      console.error("Invalid SUPABASE_SECRET_KEYS environment variable");
+    }
+  }
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  return legacy?.trim() || null;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ success: false, error: "Méthode non autorisée" }, 405);
@@ -23,14 +40,14 @@ Deno.serve(async (req: Request) => {
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const secretKey = readDefaultSecretKey();
     const resendKey = Deno.env.get("RESEND_API_KEY");
-    if (!supabaseUrl || !serviceKey || !resendKey) {
+    if (!supabaseUrl || !secretKey || !resendKey) {
       console.error("[notify-formation-request] Configuration serveur incomplète");
       return json({ success: false, error: "Service de notification indisponible" }, 503);
     }
 
-    const supabase = createClient(supabaseUrl, serviceKey);
+    const supabase = createClient(supabaseUrl, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const ip = (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown").split(",")[0].trim().slice(0, 100);
     const now = new Date();
     const { data: limit } = await supabase.from("rate_limits").select("id,request_count,window_start")
