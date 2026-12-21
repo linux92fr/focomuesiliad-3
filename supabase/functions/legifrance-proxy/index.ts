@@ -71,12 +71,19 @@ function isAllowedOrigin(origin: string | null): boolean {
 }
 
 function getCorsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "Access-Control-Allow-Origin": isAllowedOrigin(origin) ? origin! : "null",
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
+
+  // Ne jamais renvoyer la valeur littérale "null" : elle autoriserait
+  // les documents navigateur ayant une origine opaque.
+  if (isAllowedOrigin(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin!;
+  }
+
+  return headers;
 }
 
 function json(data: unknown, status: number, headers: Record<string, string>) {
