@@ -36,6 +36,21 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.focomues-iliad.fr",
 ]);
 
+/** Liste blanche : action → endpoint POST de l'API Légifrance. */
+const ACTIONS: Record<string, string> = {
+  search: "/search",
+  suggest: "/suggest",
+  getArticle: "/consult/getArticle",
+  getArticleWithId: "/consult/getArticleWithIdEliOrAlias",
+  consultCode: "/consult/code",
+  consultLegi: "/consult/legiPart",
+  consultJuri: "/consult/juri",
+  consultKaliText: "/consult/kaliText",
+  consultJorf: "/consult/jorf",
+  tableMatieres: "/consult/code/tableMatieres",
+  ping: "/search/ping",
+};
+
 // Ports de développement utilisés par les applications historique et v3.
 const LOCAL_DEVELOPMENT_PORTS = new Set(["3000", "5173", "8080"]);
 

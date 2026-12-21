@@ -36,6 +36,15 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.focomues-iliad.fr",
 ]);
 
+/** Liste blanche : action → endpoint GET de l'API JUDILIBRE. */
+const ACTIONS: Record<string, string> = {
+  search: "/search",
+  decision: "/decision",
+  taxonomy: "/taxonomy",
+  healthcheck: "/healthcheck",
+  stats: "/stats",
+};
+
 // Ports de développement utilisés par les applications historique et v3.
 const LOCAL_DEVELOPMENT_PORTS = new Set(["3000", "5173", "8080"]);
 
