@@ -233,9 +233,28 @@ Deno.serve(async (req) => {
       }
       const dlBody = await req.json();
       const filename = typeof dlBody?.filename === "string" ? dlBody.filename : "";
-      if (!filename || filename.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(filename)) {
+      const pathSegments = filename.split("/");
+      if (
+        !filename ||
+        filename.length > 500 ||
+        !/^[A-Za-z0-9._/-]+$/.test(filename) ||
+        pathSegments.some((segment) => !segment || segment === "." || segment === "..")
+      ) {
         return json({ error: "Chemin de fichier invalide" }, 400);
       }
+
+      // Ne signer que les documents présents dans l'index de recherche.
+      // Cela empêche cette route privilégiée de devenir un accès arbitraire
+      // à n'importe quel objet connu du bucket privé.
+      const { data: indexedDocument, error: indexError } = await supabase
+        .from("pv_documents")
+        .select("filename")
+        .eq("filename", filename)
+        .limit(1)
+        .maybeSingle();
+      if (indexError) throw indexError;
+      if (!indexedDocument) return json({ error: "Document introuvable" }, 404);
+
       const { data: urlData, error: urlError } = await supabase.storage
         .from("pv-documents")
         .createSignedUrl(filename, 120);
