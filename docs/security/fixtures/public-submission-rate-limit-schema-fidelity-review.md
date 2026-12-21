@@ -213,3 +213,18 @@ Le désabonnement public ne passe pas par un UPDATE direct depuis le navigateur 
 2. si l'intention fonctionnelle est que l'inscription publique reste très simple, conserver une seule policy INSERT explicite dont le contrôle correspond exactement aux invariants attendus.
 
 Ne pas supprimer de policy avant d'avoir identifié son origine et vérifié les parcours public, admin et réactivation. Aucun changement de policy ni de donnée n'a été appliqué.
+
+
+## Vérification de la réactivation depuis l'administration et origine de la policy — 22 décembre 2026
+
+Le composant `src/pages/admin/AdminNewsletter.tsx` expose une action de bascule actif/inactif. La mutation :
+- inverse `is_active` ;
+- lors d'une désactivation, écrit `unsubscribed_at = now()` ;
+- lors d'une réactivation, remet `unsubscribed_at = null` ;
+- met à jour la ligne par son identifiant et rafraîchit la liste après succès.
+
+Cette action est dans une page protégée par `AdminAuthGuard allowedRoles={["admin"]}`. La policy live `Allow admins to manage all subscriptions` autorise le rôle authenticated uniquement si `has_role(auth.uid(),'admin')`; elle couvre UPDATE et son USING/WITH CHECK. La réactivation est donc cohérente avec l'autorisation RLS admin observée. La policy publique de désinscription par `auth.email() = email` n'accorde pas l'accès à un visiteur anonyme sans identité authentifiée et n'est pas nécessaire au bouton admin.
+
+L'origine de la policy live supplémentaire `Allow public to subscribe` n'a pas été retrouvée dans les fichiers de migration versionnés du dépôt v3 consultés ni dans la recherche GitHub du dépôt. Les migrations versionnées inspectées créent `newsletter_sub_insert` et la migration ultérieure ne fait que sécuriser le désabonnement. L'absence de résultat dans la recherche ne prouve pas qu'aucune migration externe ou modification manuelle n'a existé : la provenance reste inconnue.
+
+**Décision de préparation :** ne pas supprimer la policy supplémentaire dans le cadre de la PR #66. La réactivation admin dépend de la policy admin et ne justifie pas le maintien du `WITH CHECK (true)` public. Préparer séparément une migration qui supprime uniquement `Allow public to subscribe`, sous réserve d'une dernière vérification de son origine hors dépôt, des grants SQL et d'un test réel des parcours public/admin/désinscription. Ne pas toucher à `newsletter_sub_insert` tant que son expression stricte et les contraintes de table restent compatibles avec le formulaire.
