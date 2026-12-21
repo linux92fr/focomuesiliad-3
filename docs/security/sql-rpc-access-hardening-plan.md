@@ -500,3 +500,30 @@ La documentation Supabase confirme que le workflow local s'appuie sur les migrat
 **Limite opérationnelle :** l'environnement d'exécution actuel ne fournit pas de terminal/CLI Supabase permettant de lancer `supabase --version`, `supabase migration new`, `supabase db pull` ou `supabase db reset`. Aucune migration n'a donc été créée et aucun schéma n'a été modifié. La suite exige un espace de travail local avec le dépôt, Docker et une version CLI épinglée ; les étapes exactes doivent être vérifiées avec `supabase --help` et les sous-commandes correspondantes avant exécution.
 
 Sources de référence : workflow local Supabase et migration CLI v3 (breaking change du ciblage local par défaut).
+
+
+### Préparation concrète du dépôt pour un environnement local reproductible
+
+Inspection du dépôt sur la branche de travail :
+
+- `supabase/config.toml` existe, mais son `project_id` pointe sur le projet Supabase principal. Toute commande CLI doit donc être explicitement limitée au local ; ne pas lancer de commande distante depuis cette configuration sans contrôle de cible.
+- Aucun `supabase/seed.sql` ni `supabase/seed/seed.sql` n'existe actuellement.
+- `package.json` ne déclare pas la CLI Supabase dans les dépendances de développement. Le projet exige Node.js `>=22 <23`.
+- Le dossier migrations contient une longue suite de migrations historiques ; il comporte aussi au moins un chemin de migration non standard avec un espace initial dans son nom. Cette anomalie doit être examinée avant d'automatiser un reset complet, car le tri et le chargement CLI doivent être vérifiés.
+- La documentation Supabase recommande une baseline de schéma complète, un seed synthétique et une validation par `supabase start` puis `supabase db reset`. Pour le schéma déjà existant, elle décrit `supabase db pull` pour établir la baseline, puis un examen manuel des SQL générés. Les schémas Auth/Storage personnalisés et policies doivent être récupérés séparément si nécessaire.
+- La CLI v3 est désormais local-first pour les commandes DB ; la cible distante requiert `--remote`. Le guide de migration CLI v3, mis à jour le 16 décembre 2026, confirme ce comportement. Les migrations locales doivent donc être exécutées avec une cible locale explicite et vérifiée.
+
+#### Plan d'exécution dès qu'un poste de travail est disponible
+
+1. Cloner la branche dédiée dans un environnement isolé avec Node 22, Docker et une version CLI Supabase épinglée.
+2. Examiner `supabase/config.toml`, le nommage/tri de toutes les migrations, les extensions et les rôles requis ; corriger les anomalies dans une PR dédiée après revue.
+3. Établir la baseline depuis le schéma distant en lecture seule, sans exporter de données utilisateur ; inspecter chaque migration générée et comparer les objets couverts.
+4. Capturer séparément les personnalisations Auth/Storage pertinentes et leurs policies ; configurer le bucket privé local `documents-archives` sans données de production.
+5. Écrire un seed entièrement synthétique (utilisateurs de test et documents fictifs), sans secrets ni données personnelles.
+6. Lancer le stack local, puis un reset local complet ; vérifier la chaîne de migrations, les fonctions, triggers, policies et bucket.
+7. Exécuter les advisors locaux et comparer leurs résultats aux constats du projet Test.
+8. Seulement après cette validation, préparer la migration d'archives XLSX et les tests Edge Function.
+
+**Limite de cette session :** aucun terminal, Docker ou exécuteur CLI n'est disponible via les connecteurs actifs. Je ne peux donc pas cloner le dépôt, lancer `supabase --version`, inspecter le tri réel sur disque, démarrer Postgres local ou certifier un reset. Je n'ai pas tenté de simuler ces validations par des requêtes SQL sur un projet hébergé.
+
+**Aucune modification de base de données, bucket, objet Storage ou Edge Function n'a été effectuée.**
