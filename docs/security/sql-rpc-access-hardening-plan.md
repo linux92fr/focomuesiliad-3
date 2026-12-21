@@ -116,3 +116,31 @@ These examples are not ready to run. The second example is unsafe until the func
 ## Safety boundary
 
 No SQL was executed that changes schema, policies, grants, data, or functions. No production function was redeployed. This branch contains documentation only at this stage.
+
+
+## Production catalog verification — 2026-12-21
+
+A read-only catalog query was run against the linked production project. It confirmed the live definitions, owners, SECURITY DEFINER flags, function configuration and effective EXECUTE privileges for the three RPCs below. No function was invoked.
+
+| Function | Owner | SECURITY DEFINER | anon EXECUTE | authenticated EXECUTE | search_path |
+|---|---|---:|---:|---:|---|
+| get_survey_results(uuid) | postgres | yes | yes | yes | public |
+| try_xlsx_lock(uuid, integer) | postgres | yes | yes | yes | not explicitly set |
+| release_xlsx_lock(uuid) | postgres | yes | yes | yes | not explicitly set |
+
+### Exact live definition: get_survey_results
+
+The live function selects all responses for the supplied survey ID, groups by question and option, and returns total response counts plus a distinct participant count. Its body has no check of auth.uid(), survey visibility, publication status, or manager/admin role. Because anon and authenticated both have EXECUTE, the aggregate is currently callable by unauthenticated clients. Whether this is a policy defect depends on the intended publication contract, but the access is confirmed rather than hypothetical.
+
+### Exact live definitions: XLSX locks
+
+The live try_xlsx_lock inserts or updates a lock by document ID and lease end time. It does not record an owner, validate the caller, verify document access, or clamp the supplied duration. The live release_xlsx_lock deletes by document ID alone. Both remain executable by anon and authenticated. This confirms the direct-RPC lock contention/release risk at catalog level; no live RPC call or lock manipulation was attempted.
+
+### Required next design decisions
+
+- Decide whether survey aggregates are public, authenticated-member-only, or admin/manager-only. If public, define a publication gate and minimum cohort threshold to reduce small-group disclosure.
+- Replace direct client-facing lock RPC access with a narrowly scoped server-mediated contract. Prefer making the lock functions service-role-only and ensuring the Edge Function remains the sole caller; additionally bind release to a unique lock token/owner so an unrelated operation cannot release another operation's lock.
+- Set an explicit safe search_path on both lock functions and schema-qualify all references.
+- For get_survey_results, add an authorization/publication check inside the SECURITY DEFINER body; EXECUTE ACL narrowing must match the chosen product contract.
+
+This verification is catalog/definition inspection only. It does not demonstrate a successful external exploit, and no production privileges, definitions, data, or configuration were changed.
