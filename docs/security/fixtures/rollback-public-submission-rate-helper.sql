@@ -100,7 +100,109 @@ BEGIN
     WHERE p.oid = 'public.enforce_public_submission_rate(text,text,integer,integer)'::pg_catalog.regprocedure
       AND p.prosecdef
       AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
-      AND p.proconfig = ARRAY['search_path=']::text[]
+      AND EXISTS (SELECT 1 FROM pg_catalog.unnest(p.proconfig) AS cfg WHERE cfg ~ '^search_path=(""|)
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : helper pas dans l’état durci attendu';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid IN (
+      'public.guard_formation_submission()'::pg_catalog.regprocedure,
+      'public.guard_contact_submission()'::pg_catalog.regprocedure,
+      'public.guard_newsletter_submission()'::pg_catalog.regprocedure
+    ) AND (NOT p.prosecdef OR pg_catalog.pg_get_userbyid(p.proowner) <> 'postgres'
+           OR NOT EXISTS (SELECT 1 FROM pg_catalog.unnest(p.proconfig) AS cfg WHERE cfg ~ '^search_path=(""|)
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : fonctions trigger pas dans l’état durci attendu';
+  END IF;
+END;
+$rollback_preflight$;
+
+-- Reconstituer les privilèges directs catalogués avant la candidate.
+GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+ON TABLE public.public_submission_events TO anon, authenticated, service_role;
+
+GRANT USAGE, SELECT ON SEQUENCE public.public_submission_events_id_seq
+TO anon, authenticated, service_role;
+
+GRANT EXECUTE
+ON FUNCTION public.enforce_public_submission_rate(text, text, integer, integer)
+TO PUBLIC, anon, authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION public.guard_formation_submission()
+TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_contact_submission()
+TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_newsletter_submission()
+TO PUBLIC, anon, authenticated, service_role;
+
+COMMIT;
+)
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : helper pas dans l’état durci attendu';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid IN (
+      'public.guard_formation_submission()'::pg_catalog.regprocedure,
+      'public.guard_contact_submission()'::pg_catalog.regprocedure,
+      'public.guard_newsletter_submission()'::pg_catalog.regprocedure
+    ) AND (NOT p.prosecdef OR pg_catalog.pg_get_userbyid(p.proowner) <> 'postgres'
+           OR p.proconfig <> ARRAY['search_path=']::text[])
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : fonctions trigger pas dans l’état durci attendu';
+  END IF;
+END;
+$rollback_preflight$;
+
+-- Reconstituer les privilèges directs catalogués avant la candidate.
+GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+ON TABLE public.public_submission_events TO anon, authenticated, service_role;
+
+GRANT USAGE, SELECT ON SEQUENCE public.public_submission_events_id_seq
+TO anon, authenticated, service_role;
+
+GRANT EXECUTE
+ON FUNCTION public.enforce_public_submission_rate(text, text, integer, integer)
+TO PUBLIC, anon, authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION public.guard_formation_submission()
+TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_contact_submission()
+TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_newsletter_submission()
+TO PUBLIC, anon, authenticated, service_role;
+
+COMMIT;
+))
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : fonctions trigger pas dans l’état durci attendu';
+  END IF;
+END;
+$rollback_preflight$;
+
+-- Reconstituer les privilèges directs catalogués avant la candidate.
+GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+ON TABLE public.public_submission_events TO anon, authenticated, service_role;
+
+GRANT USAGE, SELECT ON SEQUENCE public.public_submission_events_id_seq
+TO anon, authenticated, service_role;
+
+GRANT EXECUTE
+ON FUNCTION public.enforce_public_submission_rate(text, text, integer, integer)
+TO PUBLIC, anon, authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION public.guard_formation_submission()
+TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_contact_submission()
+TO PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.guard_newsletter_submission()
+TO PUBLIC, anon, authenticated, service_role;
+
+COMMIT;
+)
   ) THEN
     RAISE EXCEPTION 'Rollback refusé : helper pas dans l’état durci attendu';
   END IF;
