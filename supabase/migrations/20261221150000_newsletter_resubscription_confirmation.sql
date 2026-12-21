@@ -20,7 +20,10 @@ GRANT ALL ON public.newsletter_resubscription_requests TO service_role;
 CREATE INDEX IF NOT EXISTS newsletter_resubscription_expiry_idx
   ON public.newsletter_resubscription_requests (expires_at);
 
--- Edge Function calls this existing rate limiter with a dedicated bucket.
+-- The rate limiter is an internal primitive; only trusted server-side code may call it.
+-- Trigger functions invoke it as their owner, while Edge Functions use service_role.
+REVOKE ALL ON FUNCTION public.enforce_public_submission_rate(text, text, integer, integer)
+  FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.enforce_public_submission_rate(text, text, integer, integer)
   TO service_role;
 
