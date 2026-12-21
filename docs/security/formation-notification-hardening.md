@@ -88,3 +88,34 @@ L'e-mail et PostgreSQL ne forment pas une transaction distribuée. Un verrou exp
 - Aucune migration ajoutée ou appliquée.
 - Aucune Edge Function modifiée ou déployée.
 - Aucune donnée, politique, secret ou configuration distante modifiée.
+
+
+## Audit complémentaire Supabase — lecture seule (21 décembre 2026)
+
+Projet examiné : UES ILIAD `qinekdmyycyujsrcsfbe`. Les requêtes exécutées étaient des lectures de catalogues PostgreSQL uniquement.
+
+### Schémas
+
+- Aucun schéma applicatif `private` n'existe actuellement.
+- Le schéma `public` existe et accorde `USAGE` à `anon`, `authenticated` et `service_role`.
+- Les schémas internes `supabase_migrations` et `cron` ne sont pas accessibles en `USAGE` aux rôles API examinés.
+- Conclusion : la proposition de table de suivi dans un schéma privé nécessite d'abord la création et la configuration de ce schéma ; elle ne peut pas être considérée comme déjà disponible.
+
+### Privilèges SQL et RLS
+
+L'inventaire `information_schema.role_table_grants` montre des privilèges SQL directs très larges sur `public.formation_requests` et `public.rate_limits` pour `anon` et `authenticated` (notamment SELECT, INSERT, UPDATE et DELETE), en plus de `service_role`.
+
+Cela ne prouve pas à lui seul un accès effectif aux lignes : les politiques RLS limitent les opérations. En particulier, l'état précédemment relevé de `rate_limits` ne prévoit qu'une politique réservée à `service_role`, et les politiques de `formation_requests` restreignent les opérations de lecture/modification. Toutefois, les privilèges SQL sont une couche distincte de RLS : cette attribution large est un point de durcissement à examiner séparément, sans révocation improvisée qui pourrait casser le formulaire public ou des clients existants.
+
+Les fonctions `update_formation_updated_at` et `decrement_places_formation` sont des fonctions ordinaires (`SECURITY INVOKER`) avec EXECUTE public selon leur ACL actuelle. `guard_formation_submission` est `SECURITY DEFINER` et son ACL observée inclut PUBLIC, anon, authenticated et service_role. Son corps, son search_path, ses appels et ses effets doivent être audités avant toute décision ; ce constat ne justifie pas une révocation immédiate.
+
+### Décision d'architecture
+
+Avant de créer la table de suivi :
+1. confirmer la liste exacte des schémas exposés par la Data API/PostgREST et le rôle de configuration correspondant ;
+2. proposer un schéma dédié non exposé, puis vérifier ses privilèges `USAGE` et ceux des objets ;
+3. limiter les privilèges de table au strict nécessaire, indépendamment de RLS ;
+4. restreindre les fonctions RPC à `service_role` avec ACL explicite ;
+5. vérifier séparément les droits hérités, les ACL de séquence éventuelles et les politiques RLS.
+
+L'audit actuel n'a pas permis de confirmer la configuration Data API des schémas exposés ; ne pas assimiler l'absence de `USAGE` à une preuve complète de non-exposition API. Aucun privilège, schéma, fonction, rôle ou paramètre distant n'a été modifié.
