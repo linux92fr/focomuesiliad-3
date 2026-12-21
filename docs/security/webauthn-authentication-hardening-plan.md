@@ -108,3 +108,26 @@ The official Supabase dependency guide confirms npm packages can be imported in 
 References:
 - https://supabase.com/docs/guides/functions/dependencies
 - https://simplewebauthn.dev/docs/packages/server/
+
+
+## Frontend protocol integration findings
+
+The active frontend call sites were inspected on `main` (read-only):
+
+- `src/components/Profile.tsx` performs registration. It currently sends `email` and `userId` in both phases, and sends no ceremony identifier when returning the credential.
+- `src/components/AuthModal.tsx` performs authentication. It sends `email` for option generation, but the verification request contains only `credential`; it sends no ceremony identifier.
+- `src/pages/Settings.tsx` does not implement passkey registration.
+
+The replacement protocol must therefore make a coordinated frontend change:
+1. Options endpoint returns `{ options, ceremonyId }`.
+2. Browser retains that opaque `ceremonyId` only for the current ceremony.
+3. Verification sends `{ action, ceremonyId, credential }`; the server obtains user identity from the stored ceremony and/or verified JWT, never from client-supplied `userId` or `email`.
+4. Registration endpoint requires a valid Supabase access token and binds the challenge to `auth.getUser(token).data.user.id`.
+5. Authentication remains discoverable by email only at options time; the credential ID and ceremony must be bound server-side. The email is not accepted as identity proof at verification time.
+6. Existing frontend must handle generic account/passkey errors and clear the ceremony identifier on success, failure and cancellation.
+
+## Compatibility and rollout consequence
+
+Existing passkey records cannot be assumed valid: the deployed registration function stored the full `attestationObject` in `public_key`, while the verifier needs the extracted credential public key in the exact encoding expected by the pinned SimpleWebAuthn server library. A migration must not attempt an unsafe in-place conversion without parsing and validating the attestation. Preferred rollout is a re-enrolment path after the secure registration endpoint is live; preserve password and Google sign-in as recovery methods during the transition.
+
+No frontend or backend code has been modified in this follow-up. This section documents verified integration requirements only.
