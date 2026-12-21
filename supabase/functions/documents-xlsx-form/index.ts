@@ -189,19 +189,23 @@ async function saveWorkbook(doc: DocumentRow, wb: ExcelJS.Workbook): Promise<num
   return bytes.byteLength;
 }
 
-async function acquireLock(docId: string): Promise<boolean> {
-  const { data } = await serviceClient().rpc("try_xlsx_lock", {
+async function acquireLock(docId: string): Promise<string | null> {
+  const { data, error } = await serviceClient().rpc("acquire_xlsx_lock", {
     p_document_id: docId,
     p_seconds: 45,
   });
-  return data === true;
+  if (error) throw new HttpError(503, "Impossible d'acquérir le verrou du document.");
+  return typeof data === "string" && data ? data : null;
 }
 
-async function releaseLock(docId: string) {
-  try {
-    await serviceClient().rpc("release_xlsx_lock", { p_document_id: docId });
-  } catch {
-    /* le verrou expire de lui-même */
+async function releaseLock(docId: string, lockToken: string) {
+  const { error } = await serviceClient().rpc("release_xlsx_lock_v2", {
+    p_document_id: docId,
+    p_lock_token: lockToken,
+  });
+  if (error) {
+    // Le bail expire automatiquement ; ne jamais libérer sans le jeton exact.
+    console.error("xlsx lock release failed");
   }
 }
 
@@ -396,8 +400,8 @@ async function epSubmit(identity: Identity, body: Record<string, unknown>) {
     }
   }
   const doc = await resolveDoc(EP_FILE_NAME);
-  const locked = await acquireLock(doc.id);
-  if (!locked) {
+  const lockToken = await acquireLock(doc.id);
+  if (!lockToken) {
     throw new HttpError(429, "Une autre saisie est en cours sur ce fichier, réessayez dans quelques secondes.");
   }
   try {
@@ -444,7 +448,7 @@ async function epSubmit(identity: Identity, body: Record<string, unknown>) {
     await logSubmission("ep", doc.id, identity, { year, sheet: sheet.name, row: rowNumber, ep: written });
     return { ok: true, sheet: sheet.name, row: rowNumber, size };
   } finally {
-    await releaseLock(doc.id);
+    await releaseLock(doc.id, lockToken);
   }
 }
 
