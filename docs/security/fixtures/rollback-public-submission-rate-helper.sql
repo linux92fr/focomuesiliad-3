@@ -80,6 +80,45 @@ BEGIN
 END;
 $function$;
 
+-- Préconditions : ce rollback restaure la baseline de grants relevée le 21/12/2026.
+-- Ne pas l'utiliser si les ACL ont évolué depuis cette date sans comparer les ACL
+-- actuelles et la baseline. Les GRANT ci-dessous réintroduisent volontairement
+-- les privilèges historiques, y compris les droits directs larges sur la table.
+DO $rollback_preflight$
+BEGIN
+  IF pg_catalog.to_regprocedure('public.enforce_public_submission_rate(text,text,integer,integer)') IS NULL
+     OR pg_catalog.to_regprocedure('public.guard_formation_submission()') IS NULL
+     OR pg_catalog.to_regprocedure('public.guard_contact_submission()') IS NULL
+     OR pg_catalog.to_regprocedure('public.guard_newsletter_submission()') IS NULL
+     OR pg_catalog.to_regclass('public.public_submission_events') IS NULL
+     OR pg_catalog.to_regclass('public.public_submission_events_id_seq') IS NULL THEN
+    RAISE EXCEPTION 'Rollback refusé : objets attendus absents';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid = 'public.enforce_public_submission_rate(text,text,integer,integer)'::pg_catalog.regprocedure
+      AND p.prosecdef
+      AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
+      AND p.proconfig = ARRAY['search_path=']::text[]
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : helper pas dans l’état durci attendu';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid IN (
+      'public.guard_formation_submission()'::pg_catalog.regprocedure,
+      'public.guard_contact_submission()'::pg_catalog.regprocedure,
+      'public.guard_newsletter_submission()'::pg_catalog.regprocedure
+    ) AND (NOT p.prosecdef OR pg_catalog.pg_get_userbyid(p.proowner) <> 'postgres'
+           OR p.proconfig <> ARRAY['search_path=']::text[])
+  ) THEN
+    RAISE EXCEPTION 'Rollback refusé : fonctions trigger pas dans l’état durci attendu';
+  END IF;
+END;
+$rollback_preflight$;
+
 -- Reconstituer les privilèges directs catalogués avant la candidate.
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
 ON TABLE public.public_submission_events TO anon, authenticated, service_role;
