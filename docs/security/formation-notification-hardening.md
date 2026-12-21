@@ -315,3 +315,18 @@ Le rollback restaure les corps et `search_path=public` relevés lors de l'audit,
 6. Faire relire la migration et son rollback avant toute exécution.
 
 Aucun SQL de cette migration ou du rollback n'a été exécuté. Aucun objet Supabase, privilège, trigger, fonction, donnée ou configuration distante n'a été modifié.
+
+
+### Revue SQL complémentaire — séquence et signature (lecture seule, 22 décembre 2026)
+
+Un contrôle supplémentaire des catalogues du projet UES ILIAD a confirmé :
+- la séquence de la colonne `id` de `public.public_submission_events` est bien `public.public_submission_events_id_seq` ;
+- le helper live expose les arguments avec valeurs par défaut `p_window_seconds DEFAULT 900` et `p_max_requests DEFAULT 3` ;
+- son `proconfig` est exactement `search_path=public` ;
+- les index de la table sont `public_submission_events_lookup` et `public_submission_events_pkey`.
+
+La migration candidate a été ajustée dans le commit `42b92e8a697bd8933a7e6f0ee7986ff2d5ad8324` :
+- le préflight vérifie maintenant que la séquence attendue existe et est bien celle de la colonne `id` ;
+- les valeurs par défaut du helper sont conservées dans sa nouvelle signature, pour éviter une modification inutile du contrat SQL, même si les appels directs doivent être révoqués.
+
+Cette vérification reste une lecture de catalogues ; elle ne compile pas et n'exécute pas la migration candidate. Les tests de syntaxe et de comportement PostgreSQL, en particulier l'appel du helper depuis les fonctions trigger après révocation EXECUTE, restent à réaliser sur un environnement isolé fidèle au schéma live. Aucun objet Supabase distant n'a été modifié.
