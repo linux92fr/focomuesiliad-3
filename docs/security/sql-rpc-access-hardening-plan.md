@@ -243,3 +243,6 @@ The repository's .github/workflows/deno.yml runs deno lint supabase/functions an
 Added `documents-xlsx-form/validation.ts` and `validation_test.ts`, then changed the Edge Function to import the shared `norm`, `parseDateInput` and `MEETING_SHEET_RE` helpers. The tests cover accent/apostrophe/dash normalization, nullish input handling, ISO date parsing and meeting-sheet naming. The handler retains the same helper behavior; this is a first testable seam, not yet coverage of HTTP identity, storage, workbook writes or lock-release paths.
 
 The repository Deno workflow will discover the new test file through `deno test -A supabase/functions`. It has **not** been run in this session; no passing CI or runtime result is claimed. The branch remains isolated and no function has been deployed.
+
+
+Date validation was tightened in the extracted helper: syntactically ISO-shaped but impossible calendar dates (for example 30 February or an invalid month) now return `null`. Tests include leap-year acceptance and non-leap-year rejection. This is a deliberate validation improvement; the Deno suite still requires execution in CI or a Deno-enabled environment.
