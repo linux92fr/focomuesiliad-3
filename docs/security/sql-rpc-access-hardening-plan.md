@@ -285,3 +285,42 @@ Inspection statique du code de la branche `security/xlsx-lock-token-hardening` (
 **Recommandation retenue pour la suite :** ne pas modifier `file_path` globalement à ce stade. Étudier une solution ciblée pour les deux classeurs XLSX, avec un champ/versionnement dédié ou un mécanisme de publication contrôlée, et inventorier les consommateurs exacts des deux noms de fichiers avant migration. Le renouvellement du bail doit être token-bound ; toute perte de bail doit faire échouer le traitement avant publication. Une simple vérification du jeton suivie d'un upload sur le chemin partagé reste vulnérable à une course entre vérification et upload.
 
 **Limites :** la recherche de code GitHub utilisée pour cet inventaire porte sur le contenu indexé du dépôt par défaut ; les constats cités proviennent des fichiers explicitement lus sur la branche dédiée. Aucun changement de code, de stockage, de base de données ou de production n'a été effectué dans cette étape.
+
+
+### Conception proposée — publication versionnée et verrou clôturé par jeton
+
+L'inventaire confirme que les lecteurs ordinaires de documents Supabase consultent déjà `documents.file_path` au moment du téléchargement. Cela permet une publication versionnée ciblée sans modifier leurs mécanismes : le chemin courant reste dans `documents.file_path`, mais il ne change qu'après une publication atomique réussie. Les lignes KDrive restent hors périmètre.
+
+#### Cycle d'écriture proposé
+
+1. Identifier le document XLSX par son nom et son fournisseur, puis acquérir le verrou.
+2. **Relire la ligne `documents` après acquisition** : la résolution initiale ne doit pas servir de référence si une autre opération a terminé juste avant l'acquisition.
+3. Télécharger le chemin courant, traiter le classeur en mémoire.
+4. Renouveler périodiquement le bail via une RPC qui exige le même `document_id`, le même `lock_token` et un bail encore valide. Un bail expiré ne doit jamais être ressuscité.
+5. Téléverser le résultat vers un chemin immuable unique, par exemple `xlsx-versions/<document-id>/<operation-token>.xlsx`, avec `upsert: false`.
+6. Appeler une RPC de publication transactionnelle qui :
+   - vérifie que le verrou appartient encore au jeton et n'est pas expiré ;
+   - met à jour `documents.file_path`, `file_size` et `updated_at` dans la même transaction ;
+   - ne publie rien si le verrou n'est plus détenu.
+7. Libérer le verrou avec le jeton exact dans `finally`. En cas de perte du bail ou d'échec de publication, le chemin temporaire reste non référencé et pourra être nettoyé par une tâche dédiée.
+
+#### Garanties et limites
+
+- Le stockage versionné empêche une opération tardive d'écraser directement le fichier actuellement publié.
+- La publication du pointeur DB est le point de linéarisation : une opération ne peut publier que si son jeton détient encore un bail valide au moment de la transaction.
+- Les lecteurs qui résolvent `documents.file_path` obtiennent soit l'ancienne version, soit la nouvelle ; ils ne voient pas un upload partiel.
+- Les téléchargements déjà engagés sur l'ancien chemin continuent de fonctionner tant que les anciennes versions ne sont pas supprimées.
+- La suppression des versions obsolètes doit être différée et tenir compte des téléchargements en cours ; elle ne doit pas être couplée à la publication.
+- Il faut vérifier que le bucket `documents` accepte les chemins de versions et que les politiques Storage n'imposent pas de convention de chemin spécifique. Aucun nettoyage automatique ne doit être ajouté avant définition d'une durée de rétention et d'un mécanisme sûr.
+
+#### Changements techniques nécessaires avant implémentation
+
+- RPC `renew_xlsx_lock` : renouvellement conditionnel, sans reprise d'un bail expiré.
+- RPC `publish_xlsx_document_version` : vérification du jeton et mise à jour atomique de la ligne `documents`.
+- Ajuster `acquire_xlsx_lock` / `release_xlsx_lock_v2` pour garantir que le verrou expiré ne peut pas publier.
+- Dans l'Edge Function, déplacer la lecture de la ligne document après acquisition, introduire le heartbeat, écrire sous chemin unique et publier par RPC.
+- Gérer les deux parcours (EP et sondage) avec le même service de verrou/publication.
+- Ajouter des tests SQL de transitions (renouvellement valide, jeton erroné, bail expiré, publication refusée après expiration, publication acceptée sous bail valide) et tests Deno des chemins d'erreur/arrêt.
+- Ajouter un processus de nettoyage séparé uniquement après avoir fixé une politique de rétention et validé les permissions Storage.
+
+**État : conception uniquement.** Aucun code ni migration n'a été modifié pour cette conception. Les politiques Storage, le comportement exact du bucket et la faisabilité d'une vraie concurrence multi-session restent à valider sur le projet de test avant toute proposition de déploiement.
