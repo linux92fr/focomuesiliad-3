@@ -52,6 +52,26 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function isValidIban(value: string) {
+  const iban = value.replace(/\s+/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const digits = char >= "A" && char <= "Z"
+      ? String(char.charCodeAt(0) - 55)
+      : char;
+    for (const digit of digits) {
+      remainder = (remainder * 10 + Number(digit)) % 97;
+    }
+  }
+  return remainder === 1;
+}
+
+function isValidBic(value: string) {
+  return /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/.test(value.replace(/\s+/g, "").toUpperCase());
+}
+
 const MAX_REQUEST_BYTES = 1_000_000;
 const MAX_SIGNATURE_BYTES = 256_000;
 
@@ -126,10 +146,21 @@ function validatePayload(payload: Record<string, unknown>) {
     if (value && !isValidIsoDate(value)) return "Une date renseignée est invalide.";
   }
   if (payload.sepa === true) {
-    if (!clean(payload.sepa_iban) || !clean(payload.sepa_bic)) {
+    const iban = clean(payload.sepa_iban).replace(/\s+/g, "").toUpperCase();
+    const bic = clean(payload.sepa_bic).replace(/\s+/g, "").toUpperCase();
+    if (!iban || !bic) {
       return "Pour activer le prélèvement, renseignez l’IBAN et le BIC.";
     }
-  } else if (payload.sepa !== false && payload.sepa !== undefined) {
+    if (!isValidIban(iban)) return "IBAN invalide : vérifiez les caractères et la clé de contrôle.";
+    if (!isValidBic(bic)) return "BIC invalide : utilisez un code de 8 ou 11 caractères.";
+    if (clean(payload.prelevement) !== "oui") {
+      return "Le choix du prélèvement doit correspondre à l’activation du mandat SEPA.";
+    }
+  } else if (payload.sepa === false) {
+    if (clean(payload.prelevement) !== "non") {
+      return "Le choix du prélèvement doit correspondre à la désactivation du mandat SEPA.";
+    }
+  } else {
     return "Option de prélèvement invalide.";
   }
   const signature = clean(payload.signature_base64);
