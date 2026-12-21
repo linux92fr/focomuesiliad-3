@@ -162,3 +162,24 @@ Next safe implementation sequence:
 4. Add unit/integration tests before any test-project deployment.
 
 No source code, database schema, Edge Function, secret, or production resource was changed in this audit.
+
+
+## Supabase test-project runtime gate (read-only check)
+
+The linked Supabase test project was inspected without deploying or changing resources:
+
+- Project status: `ACTIVE_HEALTHY`.
+- PostgreSQL engine: 17.
+- Region: `eu-west-1`.
+- No Edge Functions are currently deployed in the test project.
+- The Supabase documentation confirms Edge Functions run on a Deno-compatible Edge Runtime and that local runtime parity is best approximated with the Supabase CLI. It does **not** establish the exact managed runtime/Deno version currently assigned to this test project.
+- A documentation example shows `deno_version = 2` in a local `config.toml`, but this is an example configuration, not evidence of the managed project's actual runtime version.
+
+**Decision:** runtime compatibility remains unverified. The test project has no deployed function from which to observe runtime metadata, and creating/deploying a probe function would be a resource change. No probe was deployed. Before implementation chooses `@simplewebauthn/server@14.x`, create a local/test-only compatibility check with a pinned CLI/runtime and validate the package's Deno 2.4+ requirement there. A test-project deployment should be separately approved and performed only after review.
+
+References:
+- https://supabase.com/docs/guides/functions
+- https://supabase.com/docs/guides/functions/examples/mcp-server-mcp-lite
+- https://supabase.com/docs/guides/local-development/cli/testing-and-linting
+
+No Supabase resource was changed by this check.
