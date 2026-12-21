@@ -312,18 +312,15 @@ export function PVSearchPage() {
   };
 
   const downloadFile = async (filename: string) => {
-    if (isAuthenticated) {
-      const { data, error } = await supabase.storage
-        .from("pv-documents")
-        .createSignedUrl(filename, 60);
-      if (error || !data) return;
-      openExternalUrl(data.signedUrl);
-      return;
-    }
     try {
+      const authHeader = isAuthenticated ? await getAuthHeader() : {};
       const resp = await fetch(`${EDGE_FUNCTION_URL}/download`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-access-code": accessCode },
+        headers: {
+          ...authHeader,
+          "Content-Type": "application/json",
+          ...(!isAuthenticated ? { "x-access-code": accessCode } : {}),
+        },
         body: JSON.stringify({ filename }),
       });
       const data = await resp.json();
