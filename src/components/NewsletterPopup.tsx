@@ -35,7 +35,7 @@ export const NewsletterPopup = () => {
     if (
       normalizedEmail.length < 6 ||
       normalizedEmail.length > 254 ||
-      !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(normalizedEmail)
+      !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)
     ) {
       setError("Veuillez saisir une adresse e-mail valide (254 caractères maximum).");
       return;
