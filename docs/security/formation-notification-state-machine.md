@@ -131,3 +131,30 @@ La durée de conservation des lignes de suivi et des journaux doit être fixée 
 ## Hors périmètre
 
 Aucune modification de la politique d'insertion publique, des rôles gestionnaires, des données existantes, des secrets, des Edge Functions déployées ou de la configuration Supabase. Toute implémentation et tout déploiement feront l'objet d'une étape distincte et d'une autorisation explicite.
+
+
+## Complément vérifié — idempotence native Resend
+
+La documentation officielle Resend confirme que `POST /emails` accepte l'en-tête `Idempotency-Key` :
+- clé de 1 à 256 caractères ;
+- fenêtre de conservation de 24 heures ;
+- même clé et même payload : Resend renvoie le résultat initial sans nouvel envoi ;
+- même clé avec payload différent : réponse `409` ;
+- requête concurrente avec même clé : réponse `409` dédiée, réessayable avec la même clé ;
+- les erreurs non acceptées ne sont pas mémorisées comme succès.
+
+Sources officielles : [documentation Resend sur les clés d'idempotence](https://resend.com/docs/dashboard/emails/idempotency-keys), [article technique Resend](https://resend.com/blog/engineering-idempotency-keys), [changelog Resend](https://resend.com/changelog/idempotency-keys).
+
+### Conséquence pour le modèle
+
+Utiliser une clé déterministe et stable par événement métier, par exemple `formation-request-notification/<formation_request_id>`. La clé ne doit pas être renouvelée à chaque tentative. Le corps envoyé à Resend doit rester strictement identique lors d'une reprise avec cette clé.
+
+- Pendant les 24 heures de validité, une reprise après timeout peut réutiliser la même clé et exactement le même payload. Cela réduit fortement le risque de double envoi.
+- Un `409 concurrent_idempotent_requests` doit conduire à un délai puis à une nouvelle tentative avec la même clé et le même payload, dans la fenêtre valide.
+- Un `409 invalid_idempotent_request` est une erreur de cohérence : arrêter et investiguer, ne pas générer une nouvelle clé automatiquement.
+- Après 24 heures, ne pas considérer la clé Resend comme une protection. Une issue ambiguë reste `unknown` et nécessite une réconciliation ou une décision manuelle.
+- La clé Resend ne remplace pas le verrou PostgreSQL, la contrainte unique par demande, ni le jeton de fencing.
+
+Le modèle de transition `processing` expiré vers `unknown` reste donc prudent : un worker de reprise peut tenter une réconciliation ou une relance strictement identique dans la fenêtre Resend, mais ne doit jamais changer le payload ou la clé. La procédure après expiration des 24 heures reste manuelle.
+
+Cette capacité est documentée publiquement ; sa disponibilité effective sur le compte Resend du projet, les limites de rétention exactes en pratique et les règles de payload doivent être confirmées lors d'un test contrôlé avant activation.
