@@ -1,0 +1,88 @@
+# WebAuthn authentication hardening — implementation plan
+
+**Status:** remediation design only; no production change.
+**Source reviewed:** deployed `webauthn-authenticate` version 275 (read-only inspection), frontend `src/components/AuthModal.tsx`.
+**Target branch:** `security/webauthn-authentication-hardening`.
+
+## Executive decision
+
+Do not treat the current passkey login as secure until server-side assertion verification is implemented. The deployed function currently compares the client-supplied challenge and ceremony type, checks a permissive origin predicate, and then issues a Supabase magic link. It does not cryptographically verify the WebAuthn assertion with the stored credential public key.
+
+## Findings confirmed in deployed version 275
+
+1. **No assertion signature verification.** The handler decodes `clientDataJSON` and compares its challenge, origin and type, but does not validate `authenticatorData`, RP ID hash, UP/UV flags or the signature against the stored public key.
+2. **Challenge selection is global.** Verification selects the newest unexpired row of type `authentication`, rather than the challenge corresponding to the assertion and account. It is not bound to the credential owner.
+3. **Challenge consumption is not atomic.** The row is deleted after the basic checks, with no one-time atomic consume operation.
+4. **Origin validation is substring-based.** Values containing `lovable.app` or `focomues-iliad.fr` are accepted; RP ID is derived from request origin.
+5. **Counter is fabricated.** The code increments the stored counter by one without obtaining a verified counter from an authenticator assertion.
+6. **OTP issuance follows incomplete checks.** `generateLink(type: 'magiclink')` is reached after those incomplete checks. This is a high-impact account-takeover path.
+7. **Operational hardening:** CORS is wildcard; method/content-type/body-size validation and generic external errors should be added.
+
+## Required target design
+
+### Authentication options
+
+- Accept POST only; validate JSON, normalized email and request size.
+- Resolve the account and its registered credentials server-side. Do not disclose whether an email exists or has passkeys; use a uniform response and comparable processing where practical.
+- Use one canonical RP ID and a fixed exact allowlist of HTTPS origins. Never derive either from an untrusted request header or body field.
+- Generate options with a maintained WebAuthn server library.
+- Persist the exact challenge, ceremony type, user ID, creation/expiry and a random ceremony identifier. A five-minute expiry is acceptable only if enforced at consume time.
+- Return only the browser options and opaque ceremony identifier; do not return internal database identifiers or service data.
+
+### Assertion verification
+
+- Locate the stored passkey by credential ID and require that its `user_id` matches the account bound to the ceremony. For discoverable credentials, derive the user from the credential lookup, then enforce the same binding.
+- Retrieve the exact challenge for the ceremony, not the newest global challenge.
+- Call the library's `verifyAuthenticationResponse` with:
+  - exact `expectedChallenge`;
+  - configured `expectedOrigin` (exact allowlist);
+  - configured `expectedRPID`;
+  - stored credential ID, public key bytes, current counter and transports;
+  - an explicit user-verification policy consistent with generated options.
+- Reject unless `verification.verified === true`.
+- Persist only `authenticationInfo.newCounter` returned by successful verification. Do not increment counters locally.
+- Consume the ceremony exactly once, atomically, and ensure the credential counter update and challenge consumption cannot be raced. A transaction-backed database function or a single carefully designed RPC should enforce this.
+- Generate the Supabase magic link only after all checks and the atomic consume succeed. Fix the redirect destination to a configured application URL, not the request Origin.
+- Return only the minimum required OTP material to the browser. Never log the token, hash, assertion payload or secret.
+
+### Data and migration work required (not performed)
+
+- Review current schema and credential representation before migration. `passkey_credentials.public_key` is text; establish whether it stores base64url-encoded COSE public-key bytes and implement a strict decoder with malformed-data rejection.
+- Add a ceremony identifier / nonce and any necessary unique constraint or state column to `webauthn_challenges`.
+- Add an atomic consume/update operation with narrowly scoped execute grants. Prefer a transaction-backed function in a non-exposed schema; if SECURITY DEFINER is necessary, pin `search_path`, check inputs and revoke default PUBLIC execute grants.
+- Add a unique constraint/index for challenge lookup as appropriate and clean up expired challenges with a bounded retention process.
+- Confirm UPDATE RLS policy has both `USING` and `WITH CHECK`; avoid allowing users to reassign `user_id`.
+
+## Library/runtime compatibility gate
+
+The current SimpleWebAuthn documentation describes `generateAuthenticationOptions` and `verifyAuthenticationResponse` and requires passing a `credential` object containing ID, public key bytes and counter. The npm registry currently lists `@simplewebauthn/server@14.2.1`; its published package metadata says Deno 2.4+ is required. **Do not adopt 14.2.1 until the deployed Supabase Edge Runtime/Deno version is confirmed compatible.** Select and pin a supported version, commit the lockfile if the repository's Deno workflow supports it, and run the actual function tests before proposing deployment.
+
+References:
+- https://simplewebauthn.dev/docs/packages/server/
+- https://www.npmjs.com/package/@simplewebauthn/server
+- https://supabase.com/docs/guides/functions/auth-headers
+- https://supabase.com/docs/guides/functions/auth
+
+## Required regression/security tests
+
+- Valid assertion succeeds and returns the expected user.
+- Invalid signature, malformed CBOR/authenticator data and unknown credential fail.
+- Wrong challenge, expired challenge, wrong ceremony, wrong user and cross-account credential fail.
+- Wrong origin, wrong RP ID hash, missing UP flag and required UV failure are rejected.
+- Replayed challenge and simultaneous duplicate submissions: exactly one succeeds.
+- Counter rollback / invalid counter behavior follows WebAuthn library semantics; multi-device authenticators are handled without assuming counters always increase.
+- No magic link is generated on any failed verification.
+- Untrusted `Origin` and `redirectTo` values cannot influence RP ID, expected origin or OTP redirect.
+- CORS preflight and allowed origins are tested; no wildcard production origin.
+
+## Release sequence (approval required)
+
+1. Implement in repository and add migration + tests on this branch.
+2. Deploy to the isolated Supabase test project and test with real platform passkeys.
+3. Review RLS, SQL grants, function JWT setting, CORS and logs.
+4. Obtain explicit approval before any production migration, function deployment, merge or rollout.
+5. Keep a rollback plan; do not disable the existing passkey route until the replacement is verified and approved.
+
+## Scope of this commit
+
+This file records the remediation design only. No Edge Function, database object, secret, configuration or production resource was changed. The deployed function was only read.
