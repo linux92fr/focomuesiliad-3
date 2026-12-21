@@ -10,7 +10,7 @@ Elle exige :
 - une adresse comprise entre 6 et 254 caractères ;
 - une adresse déjà normalisée en minuscules, sans espaces ;
 - une forme élémentaire `local@domaine.extension` ;
-- `is_active = true) ;
+- `is_active = true` ;
 - `unsubscribed_at IS NULL`.
 
 La policy `newsletter_sub_admin` est vérifiée avant modification et n'est pas modifiée par cette migration. La migration échoue si la table ou cette policy admin attendue est absente.
