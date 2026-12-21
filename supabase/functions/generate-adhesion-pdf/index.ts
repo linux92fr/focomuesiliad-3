@@ -55,6 +55,45 @@ function isValidEmail(value: string) {
 const MAX_REQUEST_BYTES = 1_000_000;
 const MAX_SIGNATURE_BYTES = 256_000;
 
+async function readRequestBodyLimited(
+  req: Request,
+  maxBytes: number,
+): Promise<{ body: string; tooLarge: boolean }> {
+  if (!req.body) return { body: "", tooLarge: false };
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel("Request body exceeds size limit");
+        return { body: "", tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return { body: new TextDecoder("utf-8", { fatal: true }).decode(bytes), tooLarge: false };
+  } catch {
+    return { body: "", tooLarge: false };
+  }
+}
+
 function isValidIsoDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -481,13 +520,19 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const contentLength = Number(req.headers.get("content-length") || 0);
-    if (contentLength > MAX_REQUEST_BYTES) {
+    const contentLengthHeader = req.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+        return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
+      }
+    }
+    const { body: rawBody, tooLarge } = await readRequestBodyLimited(req, MAX_REQUEST_BYTES);
+    if (tooLarge) {
       return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
     }
-    const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
-      return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
+    if (!rawBody) {
+      return json({ error: "Corps de requête JSON invalide." }, 400, headers);
     }
     let payload: Record<string, unknown>;
     try {
