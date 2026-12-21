@@ -395,3 +395,21 @@ L'Edge Function `documents-xlsx-form` utilise le client `service_role` côté se
 **Point de sécurité à résoudre avant activation :** le bucket `documents` étant public, un chemin `xlsx-versions/<id>/<token>.xlsx` serait publiquement téléchargeable si l'URL est connue. Le caractère aléatoire du token n'est pas une politique d'accès. Il faut donc décider si le bucket doit rester public et si les versions historiques peuvent l'être, ou basculer vers un bucket privé avec adaptation contrôlée des lecteurs et de leurs URL. Aucune politique ni visibilité du bucket n'a été modifiée.
 
 **Conclusion :** l'upload serveur vers un chemin versionné peut techniquement utiliser `upsert: false` avec le client de service, sans ajouter de policy Storage. Toutefois, la confidentialité des versions historiques doit être clarifiée avant toute implémentation active. Le test Storage isolé n'a pas été lancé : le projet Test ne reproduit pas encore les buckets et policies de production.
+
+
+### Politique de rétention — proposition conservatrice, non activée
+
+Le versionnement ne doit pas déclencher de suppression automatique tant que le modèle de confidentialité et les consommateurs de fichiers n'ont pas été validés.
+
+Proposition de cycle de vie, à valider avant implémentation :
+
+1. **Version courante** : le seul objet désigné par `documents.file_path` est considéré comme courant. Il ne doit jamais être supprimé par le nettoyage.
+2. **Versions précédentes** : conservation pendant 30 jours après leur remplacement, afin de permettre une restauration opérationnelle limitée.
+3. **Fenêtre de sécurité** : avant suppression, vérifier dans une transaction/lecture cohérente que le chemin n'est référencé par aucune ligne `documents`, puis attendre une marge supplémentaire de 24 heures pour éviter de perturber un lecteur ayant récupéré le chemin juste avant la publication.
+4. **Nettoyage** : tâche serveur dédiée, idempotente et limitée à un préfixe strict `xlsx-versions/`; ne jamais parcourir/supprimer les autres documents du bucket.
+5. **Échec partiel** : si la vérification DB ou la suppression Storage échoue, conserver l'objet et journaliser un identifiant d'opération non sensible. Ne jamais supprimer d'abord le pointeur DB.
+6. **Traçabilité** : enregistrer les résultats du nettoyage (objets examinés/supprimés/ignorés/erreurs) sans exposer de jetons d'accès ni d'URL signées.
+
+**Point de confidentialité bloquant :** le bucket actuel `documents` est public. Toute version archivée placée dans ce bucket restera accessible publiquement pendant sa période de rétention, si son chemin est connu. Une durée de rétention plus courte ne remplace pas un contrôle d'accès. Avant de coder le stockage historique, le choix recommandé est d'utiliser un bucket d'archives privé dédié, puis de vérifier les impacts sur les éventuels besoins de restauration et les opérations serveur. Ne pas basculer le bucket `documents` existant en privé dans ce chantier : cela pourrait casser les lecteurs publics déjà en place.
+
+**Aucune durée de rétention n'est encore approuvée par le produit.** Les 30 jours + 24 heures constituent une proposition de conception uniquement ; aucun cron, job de nettoyage, bucket ou objet Storage n'a été créé.
