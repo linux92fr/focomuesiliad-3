@@ -184,8 +184,8 @@ GRANT EXECUTE ON FUNCTION public.guard_newsletter_submission()
 
 COMMIT;
 
--- Note : la regex PostgreSQL utilise bien un antislash simple devant s
--- (classe espace). Ne pas doubler cet antislash dans le littéral SQL.
+-- Note : la regex utilise les classes POSIX [:space:] et [.], sans
+-- dépendre de l'échappement des antislashs dans un littéral SQL.
 
 -- Après installation, capturer les ACL et privilèges effectifs avant toute
 -- révocation. Exécuter ensuite séparément les tests via Data API avec les
