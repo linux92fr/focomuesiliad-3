@@ -49,7 +49,7 @@ CREATE TABLE public.formation_requests (
   CONSTRAINT fixture_formation_status CHECK (status IN ('nouvelle','a_contacter','en_attente','validee','refusee','annulee')),
   CONSTRAINT fixture_formation_efo_status CHECK (efo_status IN ('a_faire','en_cours','validee','refusee')),
   CONSTRAINT fixture_formation_dates CHECK (session_end >= session_start),
-  CONSTRAINT fixture_formation_email CHECK (email ~* '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+  CONSTRAINT fixture_formation_email CHECK (email ~* '^[^@\s]+@[^@\s]+\\.[^@\s]+$')
 );
 ALTER TABLE public.formation_requests ENABLE ROW LEVEL SECURITY;
 -- INSERT public minimal, aligné sur les conditions de la policy live.
@@ -181,6 +181,9 @@ GRANT EXECUTE ON FUNCTION public.guard_newsletter_submission()
   TO PUBLIC, anon, authenticated, service_role;
 
 COMMIT;
+
+-- Note : la regex PostgreSQL utilise bien un antislash simple devant s
+-- (classe espace). Ne pas doubler cet antislash dans le littéral SQL.
 
 -- Après installation, capturer les ACL et privilèges effectifs avant toute
 -- révocation. Exécuter ensuite séparément les tests via Data API avec les
