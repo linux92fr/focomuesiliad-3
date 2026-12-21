@@ -49,7 +49,64 @@ function escapeHtml(value: string) {
 }
 
 function isValidEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
+}
+
+const MAX_REQUEST_BYTES = 1_000_000;
+const MAX_SIGNATURE_BYTES = 256_000;
+
+function isValidIsoDate(value: string) {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function validatePayload(payload: Record<string, unknown>) {
+  const required: Array<[string, string]> = [
+    ["nom", "Nom"],
+    ["prenom", "Prénom"],
+    ["adresse_pers", "Adresse personnelle"],
+    ["cp_pers", "Code postal"],
+    ["commune_pers", "Commune"],
+  ];
+  for (const [key, label] of required) {
+    if (!clean(payload[key])) return `${label} obligatoire.`;
+  }
+  if (!/^\\d{5}$/.test(clean(payload.cp_pers).replace(/\\s/g, ""))) {
+    return "Code postal invalide.";
+  }
+  const email = clean(payload.mail_pers).toLowerCase();
+  if (email && !isValidEmail(email)) return "Adresse e-mail personnelle invalide.";
+  const professionalEmail = clean(payload.mail_pro).toLowerCase();
+  if (professionalEmail && !isValidEmail(professionalEmail)) {
+    return "Adresse e-mail professionnelle invalide.";
+  }
+  for (const key of ["date_debut", "date_sign", "sepa_le"]) {
+    const value = clean(payload[key]);
+    if (value && !isValidIsoDate(value)) return "Une date renseignée est invalide.";
+  }
+  if (payload.sepa === true) {
+    if (!clean(payload.sepa_iban) || !clean(payload.sepa_bic)) {
+      return "Pour activer le prélèvement, renseignez l’IBAN et le BIC.";
+    }
+  } else if (payload.sepa !== false && payload.sepa !== undefined) {
+    return "Option de prélèvement invalide.";
+  }
+  const signature = clean(payload.signature_base64);
+  if (!signature) return "La signature est obligatoire.";
+  const match = signature.match(/^data:image\\/png;base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) return "Format de signature invalide.";
+  try {
+    if (atob(match[1]).length > MAX_SIGNATURE_BYTES) {
+      return "La signature dépasse la taille maximale autorisée.";
+    }
+  } catch {
+    return "Données de signature invalides.";
+  }
+  const mode = clean(payload.delivery_mode) || "download";
+  if (mode !== "download" && mode !== "email") return "Mode de transmission invalide.";
+  if (mode === "email" && !email) return "Adresse e-mail adhérent obligatoire pour l’envoi.";
+  return null;
 }
 
 function postalCode(value: unknown) {
@@ -102,6 +159,7 @@ async function fetchOfficialPdf(req: Request) {
   const pdfUrl = configuredUrl || `${fallbackBaseUrl}${DEFAULT_PDF_PATH}`;
   const response = await fetch(pdfUrl, {
     headers: { "cache-control": "max-age=3600" },
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {
@@ -390,6 +448,7 @@ async function sendEmail({
       Authorization: `Bearer ${resendKey}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
       from: `FO COM UES ILIAD <${fromEmail}>`,
       to: [to],
@@ -421,18 +480,33 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const payload = await req.json() as Record<string, unknown>;
+    const contentLength = Number(req.headers.get("content-length") || 0);
+    if (contentLength > MAX_REQUEST_BYTES) {
+      return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
+    }
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
+      return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
+    }
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return json({ error: "Données de formulaire invalides." }, 400, headers);
+      }
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      return json({ error: "Corps de requête JSON invalide." }, 400, headers);
+    }
+
+    const validationError = validatePayload(payload);
+    if (validationError) return json({ error: validationError }, 400, headers);
+
     const deliveryMode = clean(payload.delivery_mode) || "download";
     const memberEmail = clean(payload.mail_pers).toLowerCase();
     const sendMemberCopy = payload.send_copy_to_member === true;
-
-    if (deliveryMode === "email") {
-      if (payload.email_consent !== true) {
-        return json({ error: "Consentement e-mail requis" }, 400, headers);
-      }
-      if (!isValidEmail(memberEmail)) {
-        return json({ error: "Adresse e-mail adhérent invalide" }, 400, headers);
-      }
+    if (deliveryMode === "email" && payload.email_consent !== true) {
+      return json({ error: "Consentement e-mail requis" }, 400, headers);
     }
 
     const pdfPayload = deliveryMode === "email"
