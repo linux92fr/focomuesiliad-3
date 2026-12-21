@@ -22,6 +22,8 @@ CREATE TABLE public.public_submission_events (
   identity_hash text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX public_submission_events_lookup
+  ON public.public_submission_events (bucket, identity_hash, created_at DESC);
 ALTER TABLE public.public_submission_events ENABLE ROW LEVEL SECURITY;
 -- Reproduit volontairement l'exposition SQL historique à tester avant REVOKE.
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
