@@ -9,13 +9,36 @@ const corsHeaders = {
 };
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const LEGACY_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+function readDefaultApiKey(dictionaryName: "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || !("default" in parsed)) return null;
+    const value = (parsed as Record<string, unknown>).default;
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    console.error(`Invalid ${dictionaryName} environment variable`);
+    return null;
+  }
+}
+
+const SECRET_KEY = readDefaultApiKey("SUPABASE_SECRET_KEYS") ?? LEGACY_SERVICE_ROLE_KEY;
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = Deno.env.get("SURVEY_FROM_EMAIL") ?? "FO COM UES ILIAD <contact@focomues-iliad.fr>";
-const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? SERVICE_ROLE_KEY;
+// Keep the legacy fallback unchanged: this secret participates in hashes already stored in the database.
+const HASH_SECRET = Deno.env.get("SURVEY_EMAIL_HASH_SECRET") ?? LEGACY_SERVICE_ROLE_KEY;
 const DEFAULT_DOMAIN = "iliad-free.fr";
 
-const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+if (!SUPABASE_URL || !SECRET_KEY) {
+  throw new Error("Missing Supabase URL or secret API key");
+}
+
+const supabase = createClient(SUPABASE_URL, SECRET_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
 
 async function sha256(value: string) {
   const data = new TextEncoder().encode(value);
