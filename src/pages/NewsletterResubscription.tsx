@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
 
 export default function NewsletterResubscription() {
   const [params] = useSearchParams();
-  const attemptedTokens = useRef(new Set<string>());
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("Vérification de votre lien en cours…");
 
@@ -19,9 +18,6 @@ export default function NewsletterResubscription() {
       }
       // A confirmation token is a credential: remove it from the address bar immediately.
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.hash}`);
-      // Prevent duplicate RPC calls if the effect is replayed by React or remounted quickly.
-      if (attemptedTokens.current.has(token)) return;
-      attemptedTokens.current.add(token);
       const { data, error } = await supabase.functions.invoke("confirm-newsletter-resubscription", { body: { token } });
       if (cancelled) return;
       if (error || data?.success !== true) {
