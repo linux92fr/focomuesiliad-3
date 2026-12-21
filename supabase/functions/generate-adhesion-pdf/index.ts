@@ -12,17 +12,25 @@ const CONTACT_EMAIL = "contact@focomues-iliad.fr";
 const ALLOWED_ORIGINS = new Set([
   "https://focomues-iliad.fr",
   "https://www.focomues-iliad.fr",
-  "http://localhost:8080",
-  "http://127.0.0.1:8080",
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
 ]);
 
+function isAllowedLocalOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+      ["3000", "5173", "8080"].includes(url.port);
+  } catch {
+    return false;
+  }
+}
+
 function corsHeaders(origin: string | null): Record<string, string> {
+  const allowed = origin !== null &&
+    (ALLOWED_ORIGINS.has(origin) || isAllowedLocalOrigin(origin));
   return {
-    "Access-Control-Allow-Origin": origin && ALLOWED_ORIGINS.has(origin)
-      ? origin
-      : "https://focomues-iliad.fr",
+    ...(allowed ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Vary": "Origin",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
   };
