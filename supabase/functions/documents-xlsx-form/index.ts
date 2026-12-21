@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import ExcelJS from "exceljs";
+import { MEETING_SHEET_RE, norm, parseDateInput } from "./validation.ts";
 
 // Formulaires de saisie vers les fichiers Excel du bucket "documents" :
 //  - Suivi_EP_FO.xlsx                -> ajout d'une ligne dans "Suivi des EP <année>"
@@ -80,16 +81,6 @@ async function isAdminUser(userId: string): Promise<boolean> {
     .select("role")
     .eq("user_id", userId);
   return (data ?? []).some((r: { role: string }) => r.role === "admin");
-}
-
-function norm(value: unknown): string {
-  return String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[\u2019\u2018']/g, "'")
-    .replace(/[\u2013\u2014\u2212-]/g, "-")
-    .toLowerCase()
-    .trim();
 }
 
 async function resolveGuest(rawCode: unknown, rawName: unknown) {
@@ -275,12 +266,6 @@ function countDataRows(sheet: ExcelJS.Worksheet, col: number, headerRow: number)
     if (cellText(sheet.getCell(r, col).value)) count++;
   }
   return count;
-}
-
-function parseDateInput(raw: unknown): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw ?? "").trim());
-  if (!m) return null;
-  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
 }
 
 function readColumnList(sheet: ExcelJS.Worksheet, col: number, headerRow: number): string[] {
