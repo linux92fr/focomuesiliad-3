@@ -25,7 +25,7 @@ BEGIN
     WHERE p.oid = 'public.enforce_public_submission_rate(text,text,integer,integer)'::pg_catalog.regprocedure
       AND p.prosecdef
       AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
-      AND p.proconfig = ARRAY['search_path=']::text[]
+      AND p.proconfig = ARRAY['search_path=""']::text[]
   ) THEN
     RAISE EXCEPTION 'Rollback refusé : helper pas dans l’état durci attendu';
   END IF;
@@ -40,7 +40,7 @@ BEGIN
     )
       AND p.prosecdef
       AND pg_catalog.pg_get_userbyid(p.proowner) = 'postgres'
-      AND p.proconfig = ARRAY['search_path=']::text[]
+      AND p.proconfig = ARRAY['search_path=""']::text[]
   ) <> 3 THEN
     RAISE EXCEPTION 'Rollback refusé : les trois fonctions trigger ne sont pas dans l’état durci attendu';
   END IF;
