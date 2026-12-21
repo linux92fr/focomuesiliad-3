@@ -350,3 +350,31 @@ Les tests ont été exécutés dans un bloc transactionnel de test et les lignes
 **État du dépôt :** aucune migration n'a encore été créée ou appliquée dans le dépôt. Le prototype SQL n'est pas encore intégré à l'Edge Function. Il faut d'abord intégrer le code d'application, prévoir le heartbeat pendant les phases longues (téléchargement, traitement, sérialisation et upload), et effectuer des tests multi-session réels. La publication doit intervenir après l'upload du chemin immuable ; un échec de publication doit laisser l'ancien chemin courant inchangé.
 
 **Réserve de sécurité :** la fonction de publication effectue un UPDATE conditionné par EXISTS sur le verrou dans la même instruction SQL. Avant de figer la migration, renforcer/valider explicitement le verrouillage transactionnel de la ligne de verrou (par exemple `SELECT ... FOR UPDATE`) afin d'empêcher qu'une libération/réacquisition concurrente se glisse entre la vérification et la mise à jour. Le prototype ne prétend donc pas encore démontrer une garantie de fencing en concurrence multi-session.
+
+
+### Renforcement transactionnel du fencing — prototype sur Supabase Test
+
+Le prototype de `publish_xlsx_document_version` a été renforcé :
+- verrouille la ligne `xlsx_write_locks` correspondante avec `SELECT ... FOR UPDATE` ;
+- vérifie le jeton et l'expiration après obtention du verrou de ligne ;
+- utilise `clock_timestamp()` plutôt que `now()` pour évaluer/mettre à jour les échéances, afin d'éviter l'horodatage figé au début d'une transaction qui aurait attendu un verrou ;
+- met à jour le pointeur `documents` dans la même transaction SQL.
+
+La RPC `renew_xlsx_lock` a également été ajustée pour employer `clock_timestamp()` lors du contrôle et du renouvellement.
+
+**Vérifications réalisées sur Supabase Test :**
+- publication sous jeton valide acceptée et pointeur vérifié ;
+- publication après expiration refusée ;
+- catalogue : les deux fonctions sont SECURITY DEFINER, `search_path=""`, EXECUTE refusé à anon/authenticated et accordé à service_role.
+
+**Interprétation de la sérialisation :** le verrou de ligne maintenu pendant la transaction de publication sérialise la publication avec les opérations qui modifient/suppriment la même ligne de verrou. Une acquisition concurrente via l'UPSERT attendra la fin de la transaction puis réévaluera la condition d'expiration. Cela doit encore être confirmé par un vrai test à deux sessions simultanées ; aucun test multi-session n'a été exécuté ici.
+
+**Limites restantes :**
+- le schéma `documents` du projet Test est une fixture minimale, pas le schéma réel ;
+- aucun test Storage n'a été réalisé ;
+- l'Edge Function n'appelle pas encore ces RPC et ne réalise pas encore le versionnement ;
+- aucun heartbeat n'a été ajouté au code applicatif ;
+- aucun test Deno, typecheck ou E2E n'a été exécuté ;
+- le prototype SQL n'est pas encore dans une migration versionnée du dépôt.
+
+Aucun changement n'a été appliqué au projet Supabase principal ou à la production.
