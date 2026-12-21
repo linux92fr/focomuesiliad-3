@@ -131,3 +131,34 @@ The replacement protocol must therefore make a coordinated frontend change:
 Existing passkey records cannot be assumed valid: the deployed registration function stored the full `attestationObject` in `public_key`, while the verifier needs the extracted credential public key in the exact encoding expected by the pinned SimpleWebAuthn server library. A migration must not attempt an unsafe in-place conversion without parsing and validating the attestation. Preferred rollout is a re-enrolment path after the secure registration endpoint is live; preserve password and Google sign-in as recovery methods during the transition.
 
 No frontend or backend code has been modified in this follow-up. This section documents verified integration requirements only.
+
+
+## Branch source audit (read-only verification)
+
+The implementation branch was re-read after the initial design notes. The relevant frontend files are present and match the reviewed baseline:
+
+- `src/components/AuthModal.tsx` blob SHA: `8e62ede9bb8ce0532474316c4b1cf99eb832cc4f`.
+- `src/pages/Profile.tsx` blob SHA: `5c0c3a299e5cd4e2a4336279713671a9ed6dc34d`.
+- `package.json` blob SHA: `f02e735ba22a7269b9e50d7de3ed17d1df8fd5d2`.
+- `supabase/config.toml` contains no WebAuthn function-specific runtime or import-map configuration. It only has a separate `smart-users-admin` function setting.
+
+Confirmed call-site details on this branch:
+
+- Profile registration calls `webauthn-register` twice, passing `email` and `userId` in both requests. It does not retain or return a ceremony identifier.
+- AuthModal authentication requests options with an email, then verifies with only the credential. It does not return a ceremony identifier.
+- The frontend uses `@simplewebauthn/browser ^14.2.0`; no `@simplewebauthn/server` dependency is declared in the root `package.json`.
+- Passkey deletion is performed through the Supabase client, constrained by both passkey row ID and the current user ID; this remains dependent on correctly configured database RLS.
+
+The earlier reference to `src/components/Profile.tsx` was a path typo; the actual registration component is `src/pages/Profile.tsx`.
+
+## Implementation gate — current decision
+
+Do not start a production-compatible server implementation by guessing the deployed Edge Runtime version. The retrieved Supabase documentation describes the managed Edge Runtime as Deno-compatible but did not expose the exact runtime version of this project's deployed functions. The current repository also has no function-local `deno.json`, lockfile, or committed source for either deployed WebAuthn function.
+
+Next safe implementation sequence:
+1. Establish runtime compatibility in an isolated test function or from authoritative project runtime metadata.
+2. Select and pin a compatible server verifier and its dependency graph.
+3. Add both function sources, ceremony storage/atomic-consume SQL migration, and coordinated frontend ceremony-ID changes on this branch.
+4. Add unit/integration tests before any test-project deployment.
+
+No source code, database schema, Edge Function, secret, or production resource was changed in this audit.
