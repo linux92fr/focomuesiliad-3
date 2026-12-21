@@ -32,6 +32,16 @@ BEGIN
     RAISE EXCEPTION 'Précondition refusée : séquence id inattendue ou absente (%)', v_id_sequence;
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_indexes
+    WHERE schemaname = 'public'
+      AND tablename = 'public_submission_events'
+      AND indexname = 'public_submission_events_lookup'
+      AND indexdef LIKE '%(bucket, identity_hash, created_at DESC)%'
+  ) THEN
+    RAISE EXCEPTION 'Précondition refusée : index public_submission_events_lookup absent ou inattendu';
+  END IF;
+
   SELECT pg_catalog.count(*) INTO v_bad_callers
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
