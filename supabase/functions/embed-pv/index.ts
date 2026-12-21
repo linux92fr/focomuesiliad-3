@@ -7,9 +7,32 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, x-access-code",
 };
 
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const value = parsed.default;
+    return typeof value === "string" && value.length > 0 ? value : null;
+  } catch {
+    console.error(`[embed-pv] Invalid ${dictionaryName} JSON`);
+    return null;
+  }
+}
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+const SECRET_KEY = readDefaultApiKey("SUPABASE_SECRET_KEYS")
+  ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const PUBLISHABLE_KEY = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS")
+  ?? Deno.env.get("SUPABASE_ANON_KEY");
+
+if (!SUPABASE_URL || !SECRET_KEY) {
+  throw new Error("[embed-pv] Supabase server configuration is unavailable");
+}
+
 const supabase = createClient(
-  Deno.env.get("SUPABASE_URL")!,
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  SUPABASE_URL,
+  SECRET_KEY,
   { auth: { persistSession: false, autoRefreshToken: false } }
 );
 
@@ -25,8 +48,11 @@ function json(body: unknown, status = 200) {
 
 async function getCaller(authHeader: string) {
   if (!authHeader.startsWith("Bearer ")) return null;
-  const anon = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
-  const { data: { user } } = await anon.auth.getUser(authHeader.slice(7));
+  if (!SUPABASE_URL || !PUBLISHABLE_KEY) throw new Error("Configuration Supabase Auth indisponible");
+  const anon = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: { user } } = await anon.auth.getUser(authHeader.slice(7).trim());
   return user;
 }
 
