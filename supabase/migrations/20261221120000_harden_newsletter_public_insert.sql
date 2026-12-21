@@ -1,11 +1,13 @@
 -- Harden public Newsletter subscriptions.
--- Keep the admin policy unchanged; restrict the dedicated public INSERT policy.
--- This migration is intentionally separate from removal of the legacy permissive
--- policy so it can be reviewed and tested independently.
+-- Replace the dedicated public INSERT policy and remove the known legacy
+-- unconditional policy in the same transaction. PostgreSQL combines permissive
+-- policies with OR, so leaving the legacy policy would bypass these checks.
 
 BEGIN;
 
 DO $$
+DECLARE
+  v_policy pg_catalog.pg_policies%ROWTYPE;
 BEGIN
   IF to_regclass('public.newsletter_subscribers') IS NULL THEN
     RAISE EXCEPTION 'public.newsletter_subscribers does not exist';
@@ -19,7 +21,28 @@ BEGIN
       AND policyname = 'newsletter_sub_admin'
       AND cmd = 'ALL'
   ) THEN
-    RAISE EXCEPTION 'Expected admin policy newsletter_sub_admin is missing; refusing to change Newsletter INSERT policy';
+    RAISE EXCEPTION 'Expected admin policy newsletter_sub_admin is missing; refusing to change Newsletter INSERT policies';
+  END IF;
+
+  -- If the separately named legacy policy exists, only remove it when it is
+  -- exactly an unconditional permissive INSERT policy. Refuse unexpected drift.
+  SELECT *
+  INTO v_policy
+  FROM pg_catalog.pg_policies
+  WHERE schemaname = 'public'
+    AND tablename = 'newsletter_subscribers'
+    AND policyname = 'Allow public to subscribe';
+
+  IF FOUND THEN
+    IF v_policy.cmd <> 'INSERT'
+      OR v_policy.permissive <> 'PERMISSIVE'
+      OR v_policy.with_check IS DISTINCT FROM 'true'
+    THEN
+      RAISE EXCEPTION 'Unexpected definition for policy "Allow public to subscribe"; refusing to drop it';
+    END IF;
+
+    DROP POLICY "Allow public to subscribe"
+      ON public.newsletter_subscribers;
   END IF;
 END
 $$;
