@@ -1,7 +1,21 @@
 import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+function readDefaultApiKey(name: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(name);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.default === "string" && parsed.default.trim() ? parsed.default.trim() : null;
+  } catch {
+    console.error(`Invalid JSON in ${name}`);
+    return null;
+  }
+}
+const SUPABASE_PUBLISHABLE_KEY =
+  readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS") ??
+  Deno.env.get("SUPABASE_ANON_KEY") ??
+  "";
 const ONE_MIN_API_KEY = Deno.env.get("ONEMIN_API_KEY") ?? "";
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "https://focomues-iliad.fr,https://www.focomues-iliad.fr")
   .split(",").map((v) => v.trim()).filter(Boolean);
@@ -104,7 +118,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, headers);
   if (!origin || headers["Access-Control-Allow-Origin"] === "null") return json({ error: "Origine non autorisée." }, 403, headers);
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !ONE_MIN_API_KEY) {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || !ONE_MIN_API_KEY) {
     return json({ error: "Configuration serveur incomplète : secrets Supabase et ONEMIN_API_KEY requis." }, 503, headers);
   }
 
@@ -112,7 +126,7 @@ Deno.serve(async (req) => {
   const token = authHeader.replace(/^Bearer\s+/i, "");
   if (!token || token === authHeader) return json({ error: "Authentification requise." }, 401, headers);
 
-  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
