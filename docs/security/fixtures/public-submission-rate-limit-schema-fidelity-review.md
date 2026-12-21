@@ -193,3 +193,23 @@ Les autres policies relevées sont :
 ## État CI après correction du rollback
 
 Sur le commit b4305c26487316cd3cb43fea353a024ac4c15ed6 de la PR #66, les quatre workflows sont terminés avec succès : Deno, Frontend CI, ExcelJS dependency security et CodeQL. La PR demeure ouverte, en brouillon et non fusionnée.
+
+
+## Vérification de l'origine et des usages applicatifs Newsletter — 22 décembre 2026
+
+La migration historique `20260509200000_create_newsletter.sql` crée les colonnes avec les valeurs par défaut suivantes :
+- `is_active NOT NULL DEFAULT true` ;
+- `unsubscribed_at` nullable, sans valeur par défaut explicite (donc NULL à l'insertion si omis) ;
+- `unsubscribe_token NOT NULL DEFAULT gen_random_uuid()`.
+
+Cette migration crée une policy INSERT nommée `newsletter_sub_insert` avec `WITH CHECK (true)`. L'état live actuel comporte une policy de même nom, mais son expression est désormais plus stricte. L'état live comporte en plus `Allow public to subscribe` avec `WITH CHECK (true)`. La provenance exacte de cette policy supplémentaire n'est pas établie par les migrations inspectées jusqu'ici : ne pas lui attribuer une origine supposée.
+
+Le formulaire public `src/components/NewsletterSubscriptionForm.tsx` insère directement `email`, `is_active: true`, `unsubscribe_token` (UUID généré côté navigateur) et `subscribed_at`. Il n'envoie pas `unsubscribed_at`, ce qui est compatible avec la valeur NULL par défaut. Après insertion, il appelle `send-welcome-email` avec l'adresse et le token ; l'échec de cette notification est absorbé et ne supprime pas l'abonnement.
+
+Le désabonnement public ne passe pas par un UPDATE direct depuis le navigateur : `src/pages/NewsletterUnsubscribe.tsx` appelle la RPC `unsubscribe_newsletter(p_token)`. La migration `20261004092500_secure_newsletter_unsubscribe.sql` a supprimé l'ancienne policy UPDATE publique `newsletter_sub_update USING (true)`, puis créé une fonction `SECURITY DEFINER` qui désactive uniquement la ligne correspondant au token UUID et encore active. Elle révoque EXECUTE à PUBLIC puis accorde EXECUTE à anon et authenticated.
+
+**Conclusion de périmètre :** les valeurs par défaut et le formulaire public sont cohérents avec les contrôles de `newsletter_sub_insert`. En revanche, la policy live supplémentaire `Allow public to subscribe WITH CHECK (true)` rend cette seconde policy redondante au niveau RLS. Deux options sont envisageables, à départager par l'historique de migrations et les besoins réels :
+1. retirer la policy permissive historique supplémentaire, en conservant la policy stricte ;
+2. si l'intention fonctionnelle est que l'inscription publique reste très simple, conserver une seule policy INSERT explicite dont le contrôle correspond exactement aux invariants attendus.
+
+Ne pas supprimer de policy avant d'avoir identifié son origine et vérifié les parcours public, admin et réactivation. Aucun changement de policy ni de donnée n'a été appliqué.
