@@ -541,3 +541,33 @@ Un inventaire du répertoire GitHub `supabase/migrations` a été effectué en l
 **Recommandation :** traiter ce fichier comme une anomalie de migration distincte du chantier XLSX. Vérifier son contenu, son empreinte et son état dans les environnements ; si déjà appliqué, préserver l'identifiant historique et utiliser une migration corrective au nom valide plutôt que renommer rétroactivement. S'il n'a jamais été appliqué, corriger son nom dans une PR dédiée après validation de la CLI et du pipeline CI.
 
 Aucune migration n'a été renommée, supprimée ou appliquée à cette étape.
+
+
+### Analyse du fichier de migration au nom atypique — 22 décembre 2026
+
+Fichier examiné : `supabase/migrations/ 20260503000000 create contact messages` (SHA Git `9c03af75921761ddbfbced11787bbd1940258b56`).
+
+Contenu :
+- crée `public.contact_messages` avec contraintes de longueur et statut ;
+- active RLS ;
+- autorise INSERT à `anon` et `authenticated` ;
+- réserve SELECT/UPDATE/DELETE au rôle admin via `public.has_role` ;
+- crée un trigger appelant `public.update_updated_at_column()`.
+
+Contrôles en lecture seule sur le projet Supabase principal :
+- `public.contact_messages` existe et ses 11 colonnes correspondent à la structure décrite dans le fichier ;
+- l'entrée `20260503000000` et les noms contenant `contact messages` ne figurent pas dans `supabase_migrations.schema_migrations` ;
+- la table existante indique donc que le schéma a été créé autrement ou que l'historique de migrations n'est pas synchronisé ; l'absence d'entrée ne permet pas de conclure que la migration n'a jamais été appliquée.
+- La fonction de trigger et les politiques n'ont pas encore été comparées à la définition exacte en production.
+
+#### Conclusion et action recommandée
+
+Ne pas renommer ce fichier et ne pas le rejouer automatiquement. Le nom invalide et l'absence d'entrée d'historique, combinés à l'existence de la table, rendent un reset/replay dangereux sans baseline et vérification supplémentaire.
+
+Avant toute correction :
+1. comparer la définition complète de la table, ses contraintes, index, triggers et policies avec le SQL du fichier ;
+2. vérifier l'historique de migrations sur chaque environnement cible ;
+3. établir si la table a été créée manuellement, par dashboard, ou par une migration non présente dans le dépôt ;
+4. décider d'une stratégie de baseline pour le nouvel environnement local.
+
+Aucune modification de migration, table, policy, trigger ou fonction n'a été effectuée. Cette vérification est strictement en lecture seule.
