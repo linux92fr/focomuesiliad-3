@@ -30,6 +30,23 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   });
 }
 
+// Supabase exposes new API keys to Edge Functions as JSON dictionaries.
+// Keep legacy environment variables as a temporary compatibility fallback.
+function readDefaultApiKey(dictionaryName: string): string | undefined {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const key = (parsed as Record<string, unknown>).default;
+      return typeof key === "string" && key.length > 0 ? key : undefined;
+    }
+  } catch (error) {
+    console.error(`Invalid ${dictionaryName} environment format`, error);
+  }
+  return undefined;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -39,9 +56,13 @@ Deno.serve(async (req) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+  const publishableKey =
+    readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS") ??
+    Deno.env.get("SUPABASE_ANON_KEY");
+  const secretKey =
+    readDefaultApiKey("SUPABASE_SECRET_KEYS") ??
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !publishableKey || !secretKey) {
     console.error("Configuration Supabase incomplète pour admin-create-user");
     return jsonResponse({ error: "Service temporairement indisponible" }, 500);
   }
@@ -51,7 +72,7 @@ Deno.serve(async (req) => {
   const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!bearerMatch) return jsonResponse({ error: "Non authentifié" }, 401);
 
-  const callerClient = createClient(supabaseUrl, anonKey, {
+  const callerClient = createClient(supabaseUrl, publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: { user: caller }, error: callerError } =
@@ -60,7 +81,7 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Non authentifié" }, 401);
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+  const adminClient = createClient(supabaseUrl, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
@@ -155,9 +176,8 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Attribution du rôle impossible; création annulée" }, 500);
     }
 
-    // Cette fonction aval n'est pas présente dans l'arborescence Git suivie actuellement.
-    // On conserve l'appel pour ne pas supprimer un éventuel déploiement externe, mais
-    // son échec est explicitement signalé au client et journalisé côté serveur.
+    // Le secret API n'est pas un JWT : l'envoyer dans apikey, pas dans Authorization.
+    // La fonction cible peut être déployée hors du dépôt ; conserver l'appel.
     let credentialsEmailSent = false;
     try {
       const credentialsResp = await fetch(
@@ -166,7 +186,7 @@ Deno.serve(async (req) => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${serviceRoleKey}`,
+            apikey: secretKey,
           },
           body: JSON.stringify({
             email: normalizedEmail,
