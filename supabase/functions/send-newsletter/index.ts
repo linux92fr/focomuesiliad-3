@@ -57,12 +57,27 @@ function normalizeFromEmail(value: string) {
   return value;
 }
 
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    const value = parsed?.default;
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    console.error(`Invalid ${dictionaryName} environment variable`);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const publishableKey = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const secretKey = readDefaultApiKey("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !publishableKey || !secretKey) return json({ error: "Configuration Supabase manquante" }, 500);
   const resendKey = Deno.env.get("RESEND_API_KEY");
   const siteUrl = Deno.env.get("PUBLIC_SITE_URL") ?? Deno.env.get("SITE_URL") ?? "https://beta.focomues-iliad.fr";
   const fromEmail = normalizeFromEmail(
@@ -78,14 +93,14 @@ Deno.serve(async (req) => {
   if (!authHeader.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
 
   const userRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { Authorization: authHeader, apikey: serviceKey },
+    headers: { Authorization: authHeader, apikey: publishableKey },
   });
   if (!userRes.ok) return json({ error: "Token invalide" }, 401);
   const { id: userId } = await userRes.json();
 
   const roleRes = await fetch(
     `${supabaseUrl}/rest/v1/user_roles?user_id=eq.${userId}&role=in.(admin,secretaire,representant,redacteur)&select=role&limit=1`,
-    { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } },
+    { headers: { apikey: secretKey } },
   );
   const roles = await roleRes.json();
   if (!Array.isArray(roles) || roles.length === 0) return json({ error: "Accès refusé" }, 403);
@@ -112,7 +127,7 @@ Deno.serve(async (req) => {
 
   const runningSendRes = await fetch(
     `${supabaseUrl}/rest/v1/newsletter_sends?newsletter_id=eq.${newsletterId}&status=eq.sending&select=id&limit=1`,
-    { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } },
+    { headers: { apikey: secretKey } },
   );
   const runningSends = await runningSendRes.json();
   if (!force && Array.isArray(runningSends) && runningSends.length > 0) {
@@ -121,7 +136,7 @@ Deno.serve(async (req) => {
 
   const nlRes = await fetch(
     `${supabaseUrl}/rest/v1/newsletters?id=eq.${newsletterId}&select=*&limit=1`,
-    { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } },
+    { headers: { apikey: secretKey } },
   );
   const newsletters = await nlRes.json();
   if (!Array.isArray(newsletters) || !newsletters.length) {
@@ -132,7 +147,7 @@ Deno.serve(async (req) => {
   const emailFilter = recipientEmails.map((email) => `"${email.replaceAll('"', '')}"`).join(",");
   const subsRes = await fetch(
     `${supabaseUrl}/rest/v1/newsletter_subscribers?is_active=eq.true&email=in.(${emailFilter})&select=email,unsubscribe_token`,
-    { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } },
+    { headers: { apikey: secretKey } },
   );
   const subscribers: Array<{ email: string; unsubscribe_token?: string | null }> = await subsRes.json();
 
@@ -143,8 +158,7 @@ Deno.serve(async (req) => {
   const sendRes = await fetch(`${supabaseUrl}/rest/v1/newsletter_sends`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${serviceKey}`,
-      apikey: serviceKey,
+      apikey: secretKey,
       "Content-Type": "application/json",
       Prefer: "return=representation",
     },
@@ -200,8 +214,7 @@ Deno.serve(async (req) => {
     await fetch(`${supabaseUrl}/rest/v1/newsletter_sends?id=eq.${sendId}`, {
       method: "PATCH",
       headers: {
-        Authorization: `Bearer ${serviceKey}`,
-        apikey: serviceKey,
+        apikey: secretKey,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
