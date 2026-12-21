@@ -324,3 +324,29 @@ L'inventaire confirme que les lecteurs ordinaires de documents Supabase consulte
 - Ajouter un processus de nettoyage séparé uniquement après avoir fixé une politique de rétention et validé les permissions Storage.
 
 **État : conception uniquement.** Aucun code ni migration n'a été modifié pour cette conception. Les politiques Storage, le comportement exact du bucket et la faisabilité d'une vraie concurrence multi-session restent à valider sur le projet de test avant toute proposition de déploiement.
+
+
+### Prototype RPC de renouvellement/publication — validation isolée sur projet Supabase Test
+
+Un prototype SQL a été installé et exercé sur le projet Supabase de test uniquement.
+
+Fonctions prototypées :
+- `renew_xlsx_lock(document_id, lock_token, seconds)` : renouvelle uniquement si le document, le jeton correspondent et le bail est encore valide ; durée acceptée 15–120 secondes.
+- `publish_xlsx_document_version(document_id, lock_token, file_path, file_size)` : modifie `documents.file_path`, `file_size`, `updated_at` uniquement si le jeton détient encore un bail non expiré ; le chemin doit respecter `xlsx-versions/<document-id>/<lock-token>.xlsx`.
+- Exécution révoquée pour `PUBLIC`, `anon`, `authenticated`, accordée à `service_role`.
+
+**Résultats des tests SQL isolés :**
+- renouvellement avec mauvais jeton refusé ;
+- renouvellement avec bon jeton accepté ;
+- publication avec mauvais jeton refusée ;
+- publication avec bon jeton acceptée et pointeur vérifié ;
+- renouvellement après expiration refusé ;
+- publication après expiration refusée.
+
+Les tests ont été exécutés dans un bloc transactionnel de test et les lignes temporaires créées ont été supprimées.
+
+**Limite importante du projet Test :** la table `public.documents` n'existe pas dans son schéma. Une table fixture minimale `public.documents(id, file_path, file_size, updated_at)` a donc été créée sur ce projet isolé pour tester le contrat de la RPC. Elle ne représente pas le schéma complet de production et ne valide ni les contraintes réelles, ni les politiques Storage, ni les consommateurs applicatifs. Le projet Test conserve cette table fixture vide et les deux fonctions prototypes. Aucun objet n'a été créé dans Storage.
+
+**État du dépôt :** aucune migration n'a encore été créée ou appliquée dans le dépôt. Le prototype SQL n'est pas encore intégré à l'Edge Function. Il faut d'abord intégrer le code d'application, prévoir le heartbeat pendant les phases longues (téléchargement, traitement, sérialisation et upload), et effectuer des tests multi-session réels. La publication doit intervenir après l'upload du chemin immuable ; un échec de publication doit laisser l'ancien chemin courant inchangé.
+
+**Réserve de sécurité :** la fonction de publication effectue un UPDATE conditionné par EXISTS sur le verrou dans la même instruction SQL. Avant de figer la migration, renforcer/valider explicitement le verrouillage transactionnel de la ligne de verrou (par exemple `SELECT ... FOR UPDATE`) afin d'empêcher qu'une libération/réacquisition concurrente se glisse entre la vérification et la mise à jour. Le prototype ne prétend donc pas encore démontrer une garantie de fencing en concurrence multi-session.
