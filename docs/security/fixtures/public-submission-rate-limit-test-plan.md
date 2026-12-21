@@ -29,6 +29,14 @@ SELECT
   has_table_privilege('service_role', 'public.public_submission_events', 'SELECT') AS service_role_select;
 
 SELECT
+  has_sequence_privilege('anon', 'public.public_submission_events_id_seq', 'USAGE') AS anon_sequence_usage,
+  has_sequence_privilege('anon', 'public.public_submission_events_id_seq', 'SELECT') AS anon_sequence_select,
+  has_sequence_privilege('anon', 'public.public_submission_events_id_seq', 'UPDATE') AS anon_sequence_update,
+  has_sequence_privilege('authenticated', 'public.public_submission_events_id_seq', 'USAGE') AS authenticated_sequence_usage,
+  has_sequence_privilege('authenticated', 'public.public_submission_events_id_seq', 'SELECT') AS authenticated_sequence_select,
+  has_sequence_privilege('authenticated', 'public.public_submission_events_id_seq', 'UPDATE') AS authenticated_sequence_update;
+
+SELECT
   p.proname,
   p.prosecdef,
   p.proconfig,
@@ -43,6 +51,17 @@ WHERE n.nspname = 'public'
     'guard_newsletter_submission'
   )
 ORDER BY p.proname;
+
+SELECT
+  has_function_privilege('anon', 'public.guard_formation_submission()', 'EXECUTE') AS anon_formation_trigger_exec,
+  has_function_privilege('authenticated', 'public.guard_formation_submission()', 'EXECUTE') AS authenticated_formation_trigger_exec,
+  has_function_privilege('service_role', 'public.guard_formation_submission()', 'EXECUTE') AS service_role_formation_trigger_exec,
+  has_function_privilege('anon', 'public.guard_contact_submission()', 'EXECUTE') AS anon_contact_trigger_exec,
+  has_function_privilege('authenticated', 'public.guard_contact_submission()', 'EXECUTE') AS authenticated_contact_trigger_exec,
+  has_function_privilege('service_role', 'public.guard_contact_submission()', 'EXECUTE') AS service_role_contact_trigger_exec,
+  has_function_privilege('anon', 'public.guard_newsletter_submission()', 'EXECUTE') AS anon_newsletter_trigger_exec,
+  has_function_privilege('authenticated', 'public.guard_newsletter_submission()', 'EXECUTE') AS authenticated_newsletter_trigger_exec,
+  has_function_privilege('service_role', 'public.guard_newsletter_submission()', 'EXECUTE') AS service_role_newsletter_trigger_exec;
 
 SELECT
   c.relname,
@@ -134,6 +153,13 @@ FROM PUBLIC, anon, authenticated;
 REVOKE ALL PRIVILEGES
 ON SEQUENCE public.public_submission_events_id_seq
 FROM PUBLIC, anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.guard_formation_submission()
+FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.guard_contact_submission()
+FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.guard_newsletter_submission()
+FROM PUBLIC, anon, authenticated, service_role;
 ```
 
 Le propriétaire `postgres` conserve ses droits de propriétaire. Les
@@ -142,10 +168,11 @@ qui les a créées ; elles doivent continuer à appeler le helper avec les
 droits de leur propriétaire. Cela doit être démontré par les tests, pas
 simplement supposé.
 
-Ne pas révoquer les privilèges de `service_role` sur la table dans cette
-étape : la proposition ci-dessus ne les révoque pas. Ne pas modifier ici les
-ACL des fonctions trigger ; ce sont des objets distincts du helper appelé
-par les triggers.
+Ne pas révoquer les privilèges de `service_role` sur la table ni sur la
+séquence dans cette étape : la proposition ci-dessus ne les révoque pas.
+Les trois révocations EXECUTE des fonctions trigger sont incluses pour
+reproduire exactement la migration candidate ; vérifier leur effet sur les
+INSERT déclenchant les triggers.
 
 ## 4. Vérifier les refus directs et le fonctionnement des formulaires
 
@@ -154,7 +181,9 @@ Après révocation, relancer les contrôles de la section 1. Attendus :
 - `anon` et `authenticated` n'ont plus EXECUTE sur le helper ;
 - `service_role` n'a plus EXECUTE direct sur le helper dans cette proposition ;
 - `anon` et `authenticated` n'ont plus les privilèges SQL directs sur
-  `public_submission_events` ;
+  `public_submission_events` ni sur sa séquence ;
+- `anon`, `authenticated` et `service_role` n'ont plus EXECUTE direct sur
+  les trois fonctions trigger ;
 - les trois triggers restent présents et actifs.
 
 Puis, dans des sessions distinctes, tester les appels directs au helper :
