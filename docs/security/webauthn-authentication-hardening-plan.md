@@ -372,3 +372,49 @@ This is source-level confirmation that the exact locked SDK exposes the required
 
 Source:
 - https://github.com/supabase/supabase-js/blob/v2.120.1/packages/core/auth-js/src/GoTrueClient.ts
+
+
+## Detailed frontend migration design review — 2026-12-21
+
+A second read-only pass inspected the complete current implementations of `AuthModal.tsx`, the passkey section of `Profile.tsx`, and the shared Supabase client. This review records UI and state-management implications for a future test-only native migration; it does not change application code.
+
+### Authentication modal
+
+- The current login tab has a two-choice password/passkey selector. The email field is always rendered and marked required, including when passkey mode is selected.
+- The current passkey handler explicitly rejects an empty email, calls the custom `webauthn-authenticate` function twice, and exchanges its returned magic-link hash through `verifyOtp`.
+- Native `signInWithPasskey()` is discoverable and does not require the email-first ceremony. A migration must therefore make email required only for password mode (or otherwise preserve a clear password form validation path), remove the custom email prerequisite for passkey mode, and call the native method directly.
+- Keep password and Google sign-in handlers unchanged. Keep the existing loading/disabled UX, but give native passkey errors deliberate user-facing messages (feature disabled, no matching credential, expired ceremony, unsupported browser, user cancellation) without exposing raw sensitive details.
+- The existing browser-support check comes from `@simplewebauthn/browser`. Confirm whether the native SDK's browser support contract is sufficient before removing this import from AuthModal; do not assume the old helper is still needed for high-level native calls.
+
+### Profile passkey management
+
+- Current profile query reads `public.passkey_credentials` directly and expects `device_type`, `friendly_name`, `created_at`, and `last_used_at`.
+- Native `auth.passkey.list()` returns a different metadata contract: `id`, `friendly_name`, `created_at`, and optional `last_used_at`. UI must stop displaying or depending on custom `device_type` unless a separately supported native field is confirmed.
+- Registration currently starts a custom Edge Function ceremony, sends client-provided email/userId, then submits the credential and a friendly name. Native registration instead uses the current authenticated session and `registerPasskey()`. The existing friendly-name input can be applied through the native API only if the supported method/flow permits it; otherwise registration should use the supported default and offer rename as a subsequent operation.
+- Deletion must move from a direct table DELETE to `auth.passkey.delete({ passkeyId })`. Add rename only through `auth.passkey.update({ passkeyId, friendlyName })`, enforcing the documented 120-character limit.
+- Invalidate the same React Query key after successful native register/update/delete. Handle list errors explicitly; do not silently present an empty list when the native feature is disabled or unavailable.
+- Registration must remain unavailable until a confirmed, non-anonymous signed-in user session exists. The existing profile route is authenticated, but the handler should still surface native precondition errors safely.
+
+### Client and legacy boundary
+
+- The shared client already has `auth.experimental.passkey: true`; no additional opt-in edit is currently identified.
+- The existing custom table and deployed functions must remain untouched throughout test evaluation. Do not mix native and custom credentials into one list as if they were interchangeable.
+- Treat legacy custom rows as a separate legacy state. Do not attempt to import `public_key` or `attestationObject` into native Auth. If native adoption is approved after test evidence, communicate that existing custom passkeys will need re-enrolment and preserve password/Google recovery until users have successfully enrolled a native credential.
+- The client is configured with the production Supabase project URL in source fallback; before any test-only frontend validation, confirm the preview environment actually points to the isolated test project. Never run registration/sign-in tests against production by accident.
+
+### Test-only implementation sequence (not yet authorized/executed)
+
+1. Verify the four hosted test Auth configuration values using the documented read-only Management API GET; state is currently unknown.
+2. Confirm the test preview's runtime Supabase URL/project ref is the isolated test project, not the production fallback.
+3. On a dedicated non-production branch/environment only, replace the AuthModal passkey handler with `signInWithPasskey()` and adapt the email field's required behavior by login mode; leave password and Google flows intact.
+4. Replace Profile's custom passkey query/registration/deletion with native list/register/delete; add rename only if the UI requirement is retained and validated.
+5. Add focused tests for disabled feature, unsupported browser, cancellation, no credential, expired challenge, confirmed-account precondition, registration, list/update/delete, session persistence, and password/Google recovery.
+6. Verify the browser and hosted Auth behavior against the test project before considering any production proposal. Do not disable/delete custom endpoints or tables during this phase.
+
+### Source identities reviewed
+
+- `src/components/AuthModal.tsx`: blob `8e62ede9bb8ce0532474316c4b1cf99eb832cc4f`.
+- `src/pages/Profile.tsx`: blob `5c0c3a299e5cd4e2a4336279713671a9ed6dc34d`.
+- `src/integrations/supabase/client.ts`: blob `83c52189887627f6e2011b5cd472e6ba4cf83ad8`.
+
+No source code, dependency, lockfile, database, Edge Function, Auth setting, secret, or hosted resource was changed. This commit only extends the security plan on the existing WebAuthn work branch.
