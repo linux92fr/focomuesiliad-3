@@ -46,7 +46,7 @@ const EMPTY: FormData = {
   tel_fixe: "", portable: "", mail_pers: "",
   adresse_pro: "", adresse_pro2: "", cp_pro: "", commune_pro: "",
   tel_bureau: "", mail_pro: "",
-  date_debut: "", lieu_debut: "", date_sign: "", prelevement: "",
+  date_debut: "", lieu_debut: "", date_sign: "", prelevement: "non",
   sepa: false,
   sepa_rum: "", sepa_nom: "", sepa_adresse: "", sepa_adresse2: "",
   sepa_cp: "", sepa_pays: "France", sepa_ville: "",
