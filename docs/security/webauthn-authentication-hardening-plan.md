@@ -86,3 +86,25 @@ References:
 ## Scope of this commit
 
 This file records the remediation design only. No Edge Function, database object, secret, configuration or production resource was changed. The deployed function was only read.
+
+
+## Additional compatibility findings (read-only follow-up)
+
+The repository does not currently contain either deployed Edge Function source under `supabase/functions/webauthn-authenticate` or `supabase/functions/webauthn-register`. The deployed sources were retrieved read-only from the primary Supabase project.
+
+The browser dependency in `package.json` is `@simplewebauthn/browser: ^14.2.0`, but this does not establish a matching server package or runtime compatibility.
+
+The deployed registration function (version 267) has additional blocking defects:
+- It trusts `userId` / `email` from the request body rather than binding registration to the authenticated JWT subject.
+- It checks only selected client data fields; it does not cryptographically verify attestation/registration with a WebAuthn server verifier.
+- It stores `credential.response.attestationObject` as `public_key`. This is not the credential public key representation expected by the authentication verifier.
+- It uses an origin substring allowlist and derives RP ID from request Origin.
+- Challenge lookup is not tied to a unique ceremony identifier, and challenge insert/delete error handling is incomplete.
+
+**Consequent implementation constraint:** patching only `webauthn-authenticate` is insufficient. A secure remediation must replace the registration and authentication flows together, and migrate/re-enrol existing passkeys whose stored `public_key` is not a verified credential public key. Do not silently interpret legacy attestation objects as public keys.
+
+The official Supabase dependency guide confirms npm packages can be imported in Edge Functions and recommends a function-local `deno.json`; however, no deployed Deno runtime version was established in this inspection. The server library version must therefore be pinned only after the actual test/runtime compatibility check.
+
+References:
+- https://supabase.com/docs/guides/functions/dependencies
+- https://simplewebauthn.dev/docs/packages/server/
