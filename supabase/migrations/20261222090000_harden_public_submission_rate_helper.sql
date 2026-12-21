@@ -72,8 +72,15 @@ BEGIN
       OR NOT ('search_path=public' = ANY(COALESCE(p.proconfig, ARRAY[]::text[])))
     );
 
-  IF v_bad_callers <> 3 THEN
-    RAISE EXCEPTION 'Précondition refusée : % des 3 fonctions trigger ont un propriétaire ou une configuration inattendus', v_bad_callers;
+  IF v_bad_callers <> 0 OR (
+    SELECT pg_catalog.count(*) FROM pg_catalog.pg_proc p
+    WHERE p.oid IN (
+      pg_catalog.to_regprocedure('public.guard_formation_submission()'),
+      pg_catalog.to_regprocedure('public.guard_contact_submission()'),
+      pg_catalog.to_regprocedure('public.guard_newsletter_submission()')
+    )
+  ) <> 3 THEN
+    RAISE EXCEPTION 'Précondition refusée : fonctions trigger absentes ou propriétaire/configuration inattendus';
   END IF;
 
   IF (SELECT pg_catalog.count(*) FROM pg_catalog.pg_trigger t
