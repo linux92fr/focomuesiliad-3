@@ -418,3 +418,32 @@ A second read-only pass inspected the complete current implementations of `AuthM
 - `src/integrations/supabase/client.ts`: blob `83c52189887627f6e2011b5cd472e6ba4cf83ad8`.
 
 No source code, dependency, lockfile, database, Edge Function, Auth setting, secret, or hosted resource was changed. This commit only extends the security plan on the existing WebAuthn work branch.
+
+
+## Test-environment isolation review — 2026-12-21
+
+A read-only repository review checked `.env.example`, `src/integrations/supabase/client.ts`, `README.md`, `package.json`, and `vite.config.ts` on this branch.
+
+### Evidence and conclusion
+
+- `src/integrations/supabase/client.ts` has a hard-coded fallback Supabase URL for the **production** project ref `qinekdmyycyujsrcsfbe`. If `VITE_SUPABASE_URL` is absent, the client silently selects that production URL (provided a public key is configured).
+- `README.md` explicitly says the app is intended to use the same Supabase project as the existing site and names that same production project ref.
+- `.env.example` documents environment variable names but does not establish the values configured in Kinsta for any preview or branch deployment.
+- No repository file or connector evidence inspected here establishes that the Kinsta preview is configured to use isolated test project `ywylksnoepsuhcagcxda`. The preview's actual environment variables are not visible through this repository review.
+
+**Result: test-environment isolation is unverified and must be treated as a hard stop.** Do not run any passkey registration, authentication, deletion, or other state-changing test through the preview until an administrator confirms, from the Kinsta environment configuration, that its `VITE_SUPABASE_URL` points to `https://ywylksnoepsuhcagcxda.supabase.co` and that the matching test project's public key is configured. Do not share the key in chat. Also verify the deployed preview build actually received those variables; a configured dashboard value alone does not prove which project the running bundle targets.
+
+The repository currently has no dedicated non-production Supabase environment selection guard. A future defensive change could fail closed in a designated test build when the configured project ref is not the expected test ref, rather than silently falling back to production; this is a proposal only and must be designed separately so it does not break legitimate production configuration.
+
+### Related Vite observation (separate from Passkeys)
+
+The current `vite.config.ts` sets `server.host: "0.0.0.0"` and `server.allowedHosts: true`, and `package.json` starts Vite with `--host 0.0.0.0`. This is a broad development-server network/Host-header exposure posture. It should remain tracked under the existing Vite dev-server hardening workstream; this passkey review did not modify it.
+
+### Source identities reviewed
+
+- `src/integrations/supabase/client.ts`: blob `83c52189887627f6e2011b5cd472e6ba4cf83ad8`.
+- `README.md`: blob `93b3e9fbd3eac5347cc06316f6815fb016112acc`.
+- `.env.example`: blob `42da7f7a6c7816c15c3ee57d7f26b9023c6b44d4`.
+- `vite.config.ts`: blob `01fccf4a4811008446f8c7eb5615cd0f2bb42c38`.
+
+No environment variable, secret, application source, deployment configuration, database, Auth setting, Edge Function, or hosted resource was changed. This commit only documents the isolation gate on the existing security work branch.
