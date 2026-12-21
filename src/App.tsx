@@ -42,6 +42,7 @@ const FormulaireNao2026 = lazy(() => import("./pages/nao2026/formulaire/index"))
 const AccordGEPP = lazy(() => import("./pages/AccordGEPP"));
 const Newsletter = lazy(() => import("./pages/Newsletter"));
 const NewsletterUnsubscribe = lazy(() => import("./pages/NewsletterUnsubscribe"));
+const NewsletterResubscription = lazy(() => import("./pages/NewsletterResubscription"));
 const Notifications = lazy(() => import("./pages/Notifications"));
 const AI = lazy(() => import("./pages/AI"));
 const AssistantJuridique = lazy(() => import("./pages/AssistantJuridique"));
@@ -150,6 +151,7 @@ function App() {
                       <Route path="/accords/gepp" element={<AccordGEPP />} />
                       <Route path="/newsletter" element={<Newsletter />} />
                       <Route path="/newsletter/unsubscribe" element={<NewsletterUnsubscribe />} />
+                      <Route path="/newsletter/reinscription" element={<NewsletterResubscription />} />
                       <Route path="/notifications" element={<Notifications />} />
                       <Route path="/ai" element={<AI />} />
                       <Route path="/assistant-juridique" element={<AssistantJuridique />} />
