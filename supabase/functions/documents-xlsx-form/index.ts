@@ -16,7 +16,6 @@ const corsHeaders = {
 
 const EP_FILE_NAME = "Suivi_EP_FO.xlsx";
 const SONDAGE_FILE_NAME = "Sondage_Reunion_FO_CSE2027.xlsx";
-const MEETING_SHEET_RE = /^\d{2}-\d{2}-\d{4}$/;
 
 class HttpError extends Error {
   status: number;
