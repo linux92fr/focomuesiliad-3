@@ -333,3 +333,26 @@ The branch is already opted into the experimental SDK surface, but the applicati
 Before changing frontend code, confirm the test project's hosted Auth config through the documented read-only Management API request and verify its RP ID/origins. Then prepare a test-only frontend migration plan covering login, registration, list, rename, delete, account confirmation requirements, recovery, and old custom credential handling. Do not delete or disable the existing custom functions or tables during evaluation. Existing custom records must not be assumed importable into Supabase Auth; users may need to re-enroll after a successful test migration.
 
 No frontend source, dependency, lockfile, Supabase Auth setting, Edge Function, database object, or hosted resource was changed in this review.
+
+
+## Native Passkeys API contract re-validation (2026-12-21)
+
+The current official Supabase Passkey guide and JavaScript reference were queried again. They confirm the concrete high-level methods and preconditions used for the proposed test migration:
+
+- registerPasskey() performs the complete registration ceremony and requires an active session; the user must be confirmed and non-anonymous.
+- signInWithPasskey() performs discoverable authentication; the authenticator selects the account and the UI should not request an email first. On success, Supabase Auth returns a session/user and dispatches SIGNED_IN.
+- auth.passkey.list() returns the current user's Auth-managed passkeys with id, friendly_name, created_at, and optional last_used_at.
+- auth.passkey.update({ passkeyId, friendlyName }) renames a passkey; friendlyName is limited to 120 characters.
+- auth.passkey.delete({ passkeyId }) deletes a passkey for the current user.
+- The lower-level startRegistration / verifyRegistration and startAuthentication / verifyAuthentication APIs return/use an opaque challenge_id; they are available if the app later needs a custom ceremony UI while leaving verification to Supabase Auth.
+- Documented sign-in errors include passkey_disabled, webauthn_credential_not_found, webauthn_challenge_not_found, webauthn_challenge_expired, and webauthn_verification_failed; account restrictions include unconfirmed email/phone and banned users.
+- The guide continues to label the feature experimental. Hosted enablement and RP settings remain a separate prerequisite from the client-side experimental opt-in already found in this branch.
+
+This confirms the planned frontend mapping is technically aligned with the current documented API. It does not prove that hosted passkeys are enabled on the test project or that its configured RP ID/origins are correct. The next gating input remains the four non-secret Auth config values from the read-only Management API GET documented above. No SDK, frontend code, database, Edge Function, Auth setting, or hosted resource was changed in this re-validation.
+
+References:
+- https://supabase.com/docs/guides/auth/passkeys
+- https://supabase.com/docs/reference/javascript/auth-passkey
+- https://supabase.com/docs/reference/javascript/auth-registerpasskey
+- https://supabase.com/docs/reference/javascript/auth-passkey-list
+- https://supabase.com/docs/reference/javascript/auth-passkey-delete
