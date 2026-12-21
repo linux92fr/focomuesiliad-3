@@ -144,3 +144,50 @@ The live try_xlsx_lock inserts or updates a lock by document ID and lease end ti
 - For get_survey_results, add an authorization/publication check inside the SECURITY DEFINER body; EXECUTE ACL narrowing must match the chosen product contract.
 
 This verification is catalog/definition inspection only. It does not demonstrate a successful external exploit, and no production privileges, definitions, data, or configuration were changed.
+
+
+## XLSX lock remediation design — proposal only
+
+### Current caller contract
+
+The deployed documents-xlsx-form Edge Function calls try_xlsx_lock(document_id, 45) before workbook writes and release_xlsx_lock(document_id) in a finally block. Both calls use its server-side service-role client. No direct browser call to either RPC was identified in the frontend review. This means the public EXECUTE grants are not needed by the currently inspected application path, but removing them must be validated against every deployed caller and operational script first.
+
+### Proposed replacement contract
+
+Use a new migration and coordinated Edge Function change; do not alter the current production functions in isolation.
+
+1. Add an opaque lock token (UUID) and owner metadata to each lock row. The token must be generated server-side, not supplied by an untrusted browser.
+2. Replace acquisition with a service-role-only RPC that atomically acquires an expired/unlocked document row and returns a fresh token only on success. Use a server-defined lease duration or clamp any accepted duration to a narrow documented range; reject null, zero, negative and excessive values.
+3. Replace release with a service-role-only RPC taking both document ID and lock token. Delete/update only when both match. A stale operation must not release a newer operation's lock.
+4. Keep document authorization in the Edge Function before acquisition: resolve the document through the fixed allowlisted file names and require the existing authenticated member/guest identity flow. Do not expose service-role credentials to clients.
+5. Set an explicit safe search_path (prefer an empty search_path with fully qualified object references) on each SECURITY DEFINER function. Revoke EXECUTE from PUBLIC, anon and authenticated; grant only service_role.
+6. Handle acquisition errors distinctly from contention. On write failure, release only with the token returned by that acquisition. Keep lease expiry as crash recovery.
+7. Consider lease renewal only if measured workbook operations can exceed the selected lease; if implemented, renewal must also require the matching token.
+
+### Edge Function change outline
+
+- acquireLock(docId) should return a token or null, not a boolean.
+- Pass the returned token to releaseLock(docId, token) in the finally block.
+- Never call release when acquisition returned no token.
+- Keep the token in local server memory only; do not return it in HTTP responses or log it.
+- Verify the RPC error field as well as data; a failed RPC must not be interpreted as a successful acquisition.
+
+### Test matrix before deployment
+
+- anon and authenticated direct EXECUTE denied for both RPCs.
+- service_role can acquire an unlocked document and receives a token.
+- concurrent acquisition: exactly one caller succeeds.
+- release with wrong token or another document ID does not release the lock.
+- release with matching token succeeds; repeated release is harmless.
+- expired lock can be reacquired with a new token; old token cannot release the new lock.
+- invalid or excessive lease values are rejected/clamped as specified.
+- Edge Function releases the exact lock it acquired on success, validation error after acquisition, storage error and unexpected exception.
+- existing guest and member form flows still work; no direct client dependency on the old RPC signatures remains.
+
+### Rollout constraint
+
+Implement the replacement RPCs and Edge Function changes together on an isolated test project first. Do not revoke the existing production RPC privileges or deploy either component until all callers, concurrency tests and guest/member regression tests pass. Production changes require separate explicit authorization.
+
+## Survey results policy — decision pending
+
+The live function currently publishes aggregate counts to anon and authenticated callers without checking survey status or manager role. The repository frontend's showResults condition is a UI condition and is not server authorization. No policy decision is inferred here. Before remediation, the product owner must choose one of: (a) public aggregates only for explicitly published surveys, with a small-cohort disclosure rule; (b) authenticated members only; or (c) survey managers/admins only. The chosen rule must be enforced inside the SECURITY DEFINER function and mirrored by EXECUTE ACL. Until then, do not revoke access in production because it may break intended survey publication.
