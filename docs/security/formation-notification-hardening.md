@@ -270,3 +270,18 @@ Les essais de seuil doivent utiliser une identité synthétique neuve par cas, o
 Aucune migration ne doit être proposée à la production tant que tous les tests F, C, N et S ne sont pas passés dans un environnement isolé, que les ACL effectives ne sont pas vérifiées, et que le responsable métier a validé le maintien des trois parcours publics. Les tests de concurrence doivent être exécutés avec des requêtes réellement concurrentes, pas séquentiellement.
 
 Ce plan décrit des tests à exécuter ; aucun de ces tests n'a été exécuté dans le projet de production ni dans le projet de test vierge. Il ne constitue pas une preuve de recette.
+
+
+### Référence exacte des fonctions live (lecture seule, 21/12/2026)
+
+Le relevé `pg_get_functiondef` du projet UES ILIAD confirme les corps suivants. Ils sont reproduits ici comme référence d'audit, pas comme script à exécuter :
+
+- `guard_formation_submission()` appelle le helper avec le bucket `formation`, l'identité concaténée `NEW.email || ':' || NEW.formation_title || ':' || NEW.session_start::text`, une fenêtre de 3600 secondes et un seuil de 2.
+- `guard_contact_submission()` appelle le helper avec `NEW.email`, le bucket `contact`, 900 secondes et un seuil de 2.
+- `guard_newsletter_submission()` appelle le helper avec `NEW.email`, le bucket `newsletter`, 3600 secondes et un seuil de 3.
+- Ces trois fonctions sont `SECURITY DEFINER`, avec `search_path = public`, et appellent toutes le helper qualifié `public.enforce_public_submission_rate`.
+- Le helper est `SECURITY DEFINER`, `search_path = public`, calcule `md5(lower(trim(coalesce(p_identity, ''))))`, prend un verrou transactionnel via `pg_advisory_xact_lock(hashtext(p_bucket || ':' || v_identity_hash))`, purge les événements de plus de deux jours, compte les événements récents et insère un nouvel événement si le seuil n'est pas atteint.
+
+La fixture de test devra reprendre ces paramètres et la structure exacte de la table d'événements (id bigint, bucket text, identity_hash text, created_at timestamptz), mais ne doit pas créer des tables publiques factices aux noms des tables de production dans un projet partagé. Les tables minimales de test doivent être isolées dans un schéma ou une base jetable, avec les mêmes colonnes utilisées par les triggers. Il faudra également reprendre les contraintes et valeurs par défaut nécessaires à chaque INSERT de test, sans données réelles.
+
+Point de vigilance : le helper actuel ne valide pas explicitement `p_bucket`, `p_window_seconds` ou `p_max_requests`. Les tests S7 doivent donc d'abord caractériser le comportement actuel, puis vérifier que les validations proposées refusent les valeurs hors contrat, sans changer les trois paramètres métier des triggers. Le verrou utilise `hashtext` ; les essais de concurrence doivent confirmer le résultat fonctionnel malgré les collisions possibles de hash, sans supposer une unicité cryptographique du verrou.
