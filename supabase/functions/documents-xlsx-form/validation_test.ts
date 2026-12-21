@@ -23,6 +23,9 @@ Deno.test("parseDateInput rejects missing or malformed dates", () => {
   assertEquals(parseDateInput("2026-13-01"), null);
   assertEquals(parseDateInput("2024-02-29")?.toISOString(), "2024-02-29T12:00:00.000Z");
   assertEquals(parseDateInput("2025-02-29"), null);
+  assertEquals(parseDateInput("0099-01-02")?.toISOString(), "0099-01-02T12:00:00.000Z");
+  assertEquals(parseDateInput("0001-01-02")?.toISOString(), "0001-01-02T12:00:00.000Z");
+  assertEquals(parseDateInput("0099-02-29"), null);
 });
 
 Deno.test("meeting sheet names require DD-MM-YYYY", () => {
