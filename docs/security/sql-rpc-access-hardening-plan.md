@@ -191,3 +191,34 @@ Implement the replacement RPCs and Edge Function changes together on an isolated
 ## Survey results policy — decision pending
 
 The live function currently publishes aggregate counts to anon and authenticated callers without checking survey status or manager role. The repository frontend's showResults condition is a UI condition and is not server authorization. No policy decision is inferred here. Before remediation, the product owner must choose one of: (a) public aggregates only for explicitly published surveys, with a small-cohort disclosure rule; (b) authenticated members only; or (c) survey managers/admins only. The chosen rule must be enforced inside the SECURITY DEFINER function and mirrored by EXECUTE ACL. Until then, do not revoke access in production because it may break intended survey publication.
+
+
+## Token-bound XLSX lock implementation — isolated test validation
+
+Branch: security/xlsx-lock-token-hardening.
+
+The branch now contains:
+- Migration `20261221120000_xlsx_lock_token_hardening.sql` adding an operation token and two new service-role-only RPCs.
+- `documents-xlsx-form/index.ts` updated to acquire a token and pass the same token to release in both workbook write paths.
+
+Implementation details:
+- `acquire_xlsx_lock(uuid, integer)` returns a fresh UUID on success or NULL on contention; lease is restricted to 15–120 seconds.
+- `release_xlsx_lock_v2(uuid, uuid)` deletes only the row matching both document ID and lock token and returns a boolean.
+- Both new SECURITY DEFINER functions use an empty search_path and fully qualified table references.
+- PUBLIC, anon and authenticated EXECUTE are revoked; service_role is granted EXECUTE.
+- Legacy RPC ACL cleanup is conditional so the migration also works in a clean environment where the older RPCs are absent. If the legacy functions exist, their PUBLIC/anon/authenticated access is revoked. They are retained for service-role rollback compatibility.
+- The Edge Function checks RPC errors and only releases when acquisition returned a token.
+
+Isolated test project validation:
+- The test project did not contain `public.xlsx_write_locks`; a minimal empty fixture table with the expected two legacy columns was created in the test project only.
+- The migration then applied successfully to the test project.
+- A test acquisition returned a token; release with a different token returned false; release with the matching token returned true.
+- Catalog verification confirmed both new functions are SECURITY DEFINER, have empty search_path, deny EXECUTE to anon and authenticated, and allow EXECUTE to service_role.
+- No production database or deployed Edge Function was changed.
+
+Limitations still open:
+- No Deno type-check/build or automated Edge Function test was run in this environment.
+- No concurrent multi-session contention test was run; the upsert path is designed to serialize on the document primary key but still needs a concurrency test.
+- The test project did not have the full XLSX application schema or documents; validation covered the lock table and RPC contract only.
+- The migration file was added through the repository API because a local Supabase CLI workspace was not available. Before merge, run `supabase migration new`/local migration workflow and `supabase db advisors` in the repository's normal development environment, then reconcile the generated migration naming/history as needed.
+- Keep the existing deployed Edge Function and production RPCs untouched until the updated function is tested end-to-end on the isolated project.
