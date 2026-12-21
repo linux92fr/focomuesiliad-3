@@ -12,6 +12,7 @@ const CONTACT_EMAIL = "contact@focomues-iliad.fr";
 const ALLOWED_ORIGINS = new Set([
   "https://focomues-iliad.fr",
   "https://www.focomues-iliad.fr",
+  "https://focomuesiliad-3-a9bf9.kinsta.page",
 ]);
 
 function isAllowedLocalOrigin(origin: string): boolean {
