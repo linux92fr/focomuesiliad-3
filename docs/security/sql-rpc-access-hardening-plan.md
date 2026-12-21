@@ -378,3 +378,20 @@ La RPC `renew_xlsx_lock` a également été ajustée pour employer `clock_timest
 - le prototype SQL n'est pas encore dans une migration versionnée du dépôt.
 
 Aucun changement n'a été appliqué au projet Supabase principal ou à la production.
+
+
+### Audit Storage pour le versionnement XLSX — lecture seule
+
+Inspection des politiques et métadonnées du projet Supabase principal (aucune écriture) :
+
+- Le bucket `documents` existe et est configuré **public**.
+- Le bucket n'a pas de limite de taille ni de restriction MIME déclarée.
+- La lecture Storage des objets `documents` est autorisée aux utilisateurs authentifiés ; le caractère public du bucket permet également l'accès public direct aux objets.
+- Les politiques d'INSERT et UPDATE du bucket `documents` ciblent les rôles élevés `admin`, `representant` et `gestionnaire_documents`, et les politiques DELETE autorisent ces rôles ou le propriétaire du chemin courant.
+- Aucun objet sous `xlsx-versions/` n'existe actuellement.
+
+L'Edge Function `documents-xlsx-form` utilise le client `service_role` côté serveur pour download/upload et accès DB. Les appels Storage effectués par ce client contournent les politiques RLS Storage ; il n'est donc pas nécessaire d'élargir les politiques utilisateur pour permettre à la fonction de créer des versions immuables. La skill Supabase rappelle qu'un `upsert` nécessite INSERT + SELECT + UPDATE ; la stratégie versionnée doit au contraire employer `upsert: false` et un chemin unique, afin d'éviter l'écrasement d'un objet existant.
+
+**Point de sécurité à résoudre avant activation :** le bucket `documents` étant public, un chemin `xlsx-versions/<id>/<token>.xlsx` serait publiquement téléchargeable si l'URL est connue. Le caractère aléatoire du token n'est pas une politique d'accès. Il faut donc décider si le bucket doit rester public et si les versions historiques peuvent l'être, ou basculer vers un bucket privé avec adaptation contrôlée des lecteurs et de leurs URL. Aucune politique ni visibilité du bucket n'a été modifiée.
+
+**Conclusion :** l'upload serveur vers un chemin versionné peut techniquement utiliser `upsert: false` avec le client de service, sans ajouter de policy Storage. Toutefois, la confidentialité des versions historiques doit être clarifiée avant toute implémentation active. Le test Storage isolé n'a pas été lancé : le projet Test ne reproduit pas encore les buckets et policies de production.
