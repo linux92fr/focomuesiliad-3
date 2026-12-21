@@ -1,8 +1,25 @@
 import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const LEGACY_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const LEGACY_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || !("default" in parsed)) return null;
+    const value = (parsed as Record<string, unknown>).default;
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    console.error(`Invalid ${dictionaryName} environment variable`);
+    return null;
+  }
+}
+
+const PUBLISHABLE_KEY = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS") ?? LEGACY_ANON_KEY;
+const SECRET_KEY = readDefaultApiKey("SUPABASE_SECRET_KEYS") ?? LEGACY_SERVICE_ROLE_KEY;
 const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "https://focomues-iliad.fr,https://www.focomues-iliad.fr")
   .split(",").map((value) => value.trim()).filter(Boolean);
 
@@ -24,13 +41,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, headers);
   if (headers["Access-Control-Allow-Origin"] === "null") return json({ error: "Origine non autorisée." }, 403, headers);
-  if (!SUPABASE_URL || !ANON_KEY || !SERVICE_ROLE_KEY) return json({ error: "Configuration serveur incomplète." }, 503, headers);
+  if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) return json({ error: "Configuration serveur incomplète." }, 503, headers);
 
   const authorization = req.headers.get("Authorization") ?? "";
   const token = authorization.replace(/^Bearer\s+/i, "");
   if (!token || token === authorization) return json({ error: "Authentification requise." }, 401, headers);
 
-  const callerClient = createClient(SUPABASE_URL, ANON_KEY, {
+  const callerClient = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -42,7 +59,7 @@ Deno.serve(async (req) => {
     return json({ error: "Accès réservé aux administrateurs." }, 403, headers);
   }
 
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const admin = createClient(SUPABASE_URL, SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   let payload: { action?: string; email?: string; password?: string; userId?: string };
   try { payload = await req.json(); } catch { return json({ error: "Corps JSON invalide." }, 400, headers); }
   const action = payload.action;
