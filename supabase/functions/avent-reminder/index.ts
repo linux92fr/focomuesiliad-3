@@ -14,8 +14,9 @@ const json = (data: unknown, status = 200) =>
     headers: { ...CORS, "Content-Type": "application/json" },
   });
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const PUBLISHABLE_KEY = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS") ?? Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const SECRET_KEY = readDefaultApiKey("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY");
 const SITE_URL =
   Deno.env.get("PUBLIC_SITE_URL") ??
@@ -27,8 +28,7 @@ const FROM_EMAIL =
   "FO COM UES ILIAD <contact@focomues-iliad.fr>";
 
 const restHeaders: Record<string, string> = {
-  Authorization: `Bearer ${SERVICE_KEY}`,
-  apikey: SERVICE_KEY,
+  apikey: SECRET_KEY,
   "Content-Type": "application/json",
 };
 
@@ -98,7 +98,21 @@ async function sendBatch(
   return true;
 }
 
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    const value = parsed?.default;
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    console.error(`Invalid ${dictionaryName} environment variable`);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
+  if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) return json({ error: "Configuration Supabase manquante" }, 500);
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
   try {
@@ -188,7 +202,7 @@ Deno.serve(async (req) => {
         authorized = Array.isArray(rows) && rows.length > 0 && rows[0].secret === cronSecret;
       } else if (authHeader.startsWith("Bearer ")) {
         const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-          headers: { Authorization: authHeader, apikey: SERVICE_KEY },
+          headers: { Authorization: authHeader, apikey: PUBLISHABLE_KEY },
         });
         if (userRes.ok) {
           const user = await userRes.json();
