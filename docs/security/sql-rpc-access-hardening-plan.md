@@ -267,3 +267,21 @@ Revue statique de `documents-xlsx-form/index.ts` et de la migration, sans exécu
 4. Rendre explicite le traitement d'échec de la mise à jour des métadonnées après upload et ajouter des tests d'échec/expiration.
 
 **Statut :** constat issu de la revue statique ; aucun scénario de perte de données n'a été reproduit. Aucun code de production, déploiement ou configuration Supabase n'a été modifié.
+
+
+### Inventaire des consommateurs de `documents.file_path` — branche dédiée
+
+Inspection statique du code de la branche `security/xlsx-lock-token-hardening` (sans exécution) :
+
+- `documents-xlsx-form` résout les deux classeurs par nom, télécharge via `storage.from("documents").download(doc.file_path)`, puis téléverse par-dessus le même chemin avec `upsert: true`.
+- `src/pages/DocumentsUtiles.tsx` lit `file_path` pour construire une URL publique du bucket `documents`.
+- `src/pages/MesDocuments.tsx` utilise `file_path` pour les URLs signées et la suppression du fichier Storage.
+- `src/pages/EspaceDocuments.tsx` affiche les actions de formulaire XLSX selon `file_name`; il ne constitue pas un registre complet des lecteurs du chemin.
+- `supabase/functions/documents-kdrive` utilise aussi `file_path`, mais pour les documents dont `storage_provider` est KDrive.
+- `supabase/functions/upload-user-document` crée des chemins de stockage pour les documents utilisateurs.
+
+**Conséquence de conception :** changer `documents.file_path` vers un chemin versionné peut impacter les URLs publiques, les URLs signées, les suppressions, les téléchargements et les intégrations KDrive si le changement n'est pas strictement limité aux documents Supabase concernés. Un schéma de versionnement ne peut donc pas être introduit uniquement dans l'Edge Function XLSX sans audit et adaptation coordonnée de tous les lecteurs/écrivains.
+
+**Recommandation retenue pour la suite :** ne pas modifier `file_path` globalement à ce stade. Étudier une solution ciblée pour les deux classeurs XLSX, avec un champ/versionnement dédié ou un mécanisme de publication contrôlée, et inventorier les consommateurs exacts des deux noms de fichiers avant migration. Le renouvellement du bail doit être token-bound ; toute perte de bail doit faire échouer le traitement avant publication. Une simple vérification du jeton suivie d'un upload sur le chemin partagé reste vulnérable à une course entre vérification et upload.
+
+**Limites :** la recherche de code GitHub utilisée pour cet inventaire porte sur le contenu indexé du dépôt par défaut ; les constats cités proviennent des fichiers explicitement lus sur la branche dédiée. Aucun changement de code, de stockage, de base de données ou de production n'a été effectué dans cette étape.
