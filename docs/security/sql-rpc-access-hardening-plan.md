@@ -476,3 +476,27 @@ Le projet Supabase Test utilisé pour les prototypes ne contient pas le schéma 
 - Vérifier les advisors et les politiques Storage avant toute validation d'intégration.
 
 **État de cette étape :** le schéma de production a été consulté en lecture seule et les prérequis réels sont documentés. Aucun changement de schéma, aucun bucket ni objet Storage n'a été créé sur le projet principal ou le projet Test. L'intégration applicative reste bloquée jusqu'à la disponibilité d'un environnement de test représentatif et de la CLI de migration.
+
+
+### État réel de l'environnement Supabase Test — contrôle du 22 décembre 2026
+
+Un nouvel inventaire en lecture seule confirme que le projet Test n'est toujours pas une copie représentative du schéma de production :
+
+- Tables publiques présentes : `contact_messages`, `documents`, `formation_requests`, `newsletter_resubscription_requests`, `newsletter_subscribers`, `public_submission_events`, `user_roles`, `xlsx_write_locks`.
+- `public.documents` est une fixture minimale : seulement `id`, `file_path`, `file_size`, `updated_at`. Elle ne reproduit pas les colonnes métier de production (`title`, `file_name`, `storage_provider`, archivage, etc.).
+- `public.xlsx_write_locks` contient `lock_token`, mais `public.xlsx_form_submissions` est absente.
+- Les prototypes de RPC sont présents dans le projet Test ; les essais précédents restent limités à des fixtures et à des appels SQL séquentiels.
+
+Les Security Advisors du projet Test signalent également des alertes qui ne doivent pas être ignorées :
+- 6 fonctions `SECURITY DEFINER` exécutables par `anon` et 6 par `authenticated` (fonctions de garde de formulaires, `has_role`, `rls_auto_enable`, `unsubscribe_newsletter`). Certaines peuvent être intentionnelles, mais chaque droit doit être justifié par son contrat d'accès et comparé à la production.
+- 5 tables avec RLS activée sans policy : `documents`, `newsletter_resubscription_requests`, `public_submission_events`, `user_roles`, `xlsx_write_locks`. L'absence de policy bloque normalement les accès via les rôles soumis à RLS ; ce constat doit être rapproché des usages service-role et des attentes applicatives, pas corrigé à l'aveugle.
+
+#### Décision de préparation
+
+Ne pas ajouter artificiellement des tables métier minimales sur Test pour simuler le schéma complet. La voie reproductible recommandée est de reconstituer un environnement local à partir d'une baseline de schéma complète et versionnée, puis de rejouer toutes les migrations dans l'ordre avec Supabase CLI v3, en alimentant uniquement des données synthétiques. Le schéma Auth/Storage et les policies personnalisées doivent être inclus après examen ; aucun dump de données de production ne doit être réutilisé.
+
+La documentation Supabase confirme que le workflow local s'appuie sur les migrations versionnées et un seed synthétique ; le reset local rejoue les migrations et le seed. Attention au breaking change CLI v3 : les commandes DB ciblent le local par défaut, et une action distante nécessite explicitement `--remote`. Ne pas exécuter de reset distant sur Test ou Production dans ce chantier.
+
+**Limite opérationnelle :** l'environnement d'exécution actuel ne fournit pas de terminal/CLI Supabase permettant de lancer `supabase --version`, `supabase migration new`, `supabase db pull` ou `supabase db reset`. Aucune migration n'a donc été créée et aucun schéma n'a été modifié. La suite exige un espace de travail local avec le dépôt, Docker et une version CLI épinglée ; les étapes exactes doivent être vérifiées avec `supabase --help` et les sous-commandes correspondantes avant exécution.
+
+Sources de référence : workflow local Supabase et migration CLI v3 (breaking change du ciblage local par défaut).
