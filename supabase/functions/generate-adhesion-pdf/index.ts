@@ -49,14 +49,14 @@ function escapeHtml(value: string) {
 }
 
 function isValidEmail(value: string) {
-  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 const MAX_REQUEST_BYTES = 1_000_000;
 const MAX_SIGNATURE_BYTES = 256_000;
 
 function isValidIsoDate(value: string) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
@@ -72,7 +72,7 @@ function validatePayload(payload: Record<string, unknown>) {
   for (const [key, label] of required) {
     if (!clean(payload[key])) return `${label} obligatoire.`;
   }
-  if (!/^\\d{5}$/.test(clean(payload.cp_pers).replace(/\\s/g, ""))) {
+  if (!/^\d{5}$/.test(clean(payload.cp_pers).replace(/\s/g, ""))) {
     return "Code postal invalide.";
   }
   const email = clean(payload.mail_pers).toLowerCase();
@@ -94,7 +94,7 @@ function validatePayload(payload: Record<string, unknown>) {
   }
   const signature = clean(payload.signature_base64);
   if (!signature) return "La signature est obligatoire.";
-  const match = signature.match(/^data:image\\/png;base64,([A-Za-z0-9+/]+={0,2})$/);
+  const match = signature.match(/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/);
   if (!match) return "Format de signature invalide.";
   try {
     if (atob(match[1]).length > MAX_SIGNATURE_BYTES) {
