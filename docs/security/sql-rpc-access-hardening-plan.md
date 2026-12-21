@@ -222,3 +222,17 @@ Limitations still open:
 - The test project did not have the full XLSX application schema or documents; validation covered the lock table and RPC contract only.
 - The migration file was added through the repository API because a local Supabase CLI workspace was not available. Before merge, run `supabase migration new`/local migration workflow and `supabase db advisors` in the repository's normal development environment, then reconcile the generated migration naming/history as needed.
 - Keep the existing deployed Edge Function and production RPCs untouched until the updated function is tested end-to-end on the isolated project.
+
+
+### Additional contention check — sequential calls (2026-12-21)
+
+On the isolated Supabase test project, a single SQL statement called the acquisition RPC twice for the same fixture document before releasing the first lock:
+- First acquisition succeeded.
+- Second acquisition was blocked and returned NULL.
+- Release using the first acquisition token succeeded.
+
+This confirms the RPC's basic occupied-lock behavior in a sequential call sequence. It is **not** a multi-session concurrency test and does not replace the pending simultaneous-session test. No production project or deployed Edge Function was touched.
+
+### CI/test harness inspection
+
+The repository's .github/workflows/deno.yml runs deno lint supabase/functions and deno test -A supabase/functions on pushes and pull requests targeting main. The package.json has no Deno-specific script. No local Deno runtime or project checkout was available in this session, so no type-check, lint, or automated test result is claimed for this branch. A PR has not been opened and the workflow has not been triggered for this branch.
