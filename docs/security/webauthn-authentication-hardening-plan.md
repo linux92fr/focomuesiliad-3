@@ -208,3 +208,69 @@ Do not add `@simplewebauthn/server@14.x` yet. The earlier noted Deno 2.4+ requir
 ### Scope reminder
 
 No runtime probe, Edge Function, migration, SQL, secret, or hosted resource was created or changed during this documentation review.
+
+
+## Architecture comparison — Supabase Auth Passkeys vs custom WebAuthn (2026-12-21)
+
+### Current official Supabase capability
+
+The current hosted-project guide (updated 2026-12-16) documents native Supabase Auth passkeys as an **experimental** feature. It requires `@supabase/supabase-js >= 2.105.0`, explicit client opt-in (`auth.experimental.passkey: true`), and enabling/configuring Passkeys in Authentication → Passkeys (or via Management API/CLI). The configured RP ID and exact allowed HTTPS origins are security-critical; changing RP ID invalidates all passkeys enrolled for the old RP ID.
+
+The repository currently declares `@supabase/supabase-js: ^2.120.1`, which satisfies the documented minimum, and `@simplewebauthn/browser: ^14.2.0`. This is a package declaration, not proof of the exact installed/resolved package until lockfile/install state is checked. No application client opt-in or native passkey usage has been implemented.
+
+Native API documented by Supabase:
+- `supabase.auth.registerPasskey()` for an already signed-in, confirmed, non-anonymous user.
+- `supabase.auth.signInWithPasskey()` for discoverable sign-in; the authenticator selects the account, so the app does not need to ask for email first.
+- `supabase.auth.passkey.list/update/delete()` for the current user's passkey management.
+- A lower-level start/verify API exists for custom ceremony UI, but verification remains in Supabase Auth.
+- SSO and anonymous users cannot register passkeys. The sign-in account must have confirmed email or phone and not be banned.
+
+References:
+- https://supabase.com/docs/guides/auth/passkeys
+- https://supabase.com/docs/reference/javascript/auth-passkey
+- https://supabase.com/changelog/46458-passkeys-for-supabase-auth-beta
+- https://github.com/supabase/supabase-js/blob/master/packages/core/supabase-js/CHANGELOG.md
+
+### Comparative decision matrix
+
+| Criterion | Native Supabase Auth Passkeys | Custom Edge Function WebAuthn |
+|---|---|---|
+| Cryptographic verification | Performed by Supabase Auth; documented signature/attestation/challenge validation | Must be implemented and maintained correctly; current deployed functions fail this requirement |
+| Challenge and replay handling | Managed by Auth with opaque challenge IDs and expiry/replay errors | Must design atomic one-time ceremony storage/consumption |
+| Identity/session issuance | Auth issues the Supabase session directly | Existing design creates a magic link after custom verification, adding a sensitive token handoff |
+| Credential storage | Managed by Supabase Auth; native list/update/delete API | Custom `public.passkey_credentials` schema and RLS/policies |
+| Frontend changes | Opt in; replace custom ceremony calls with native Auth methods; replace custom list/delete | Implement ceremony ID protocol, custom response handling, browser/server library integration |
+| Compatibility | Current declared supabase-js range meets documented minimum; hosted feature is experimental and must be confirmed enabled/working on each project | Server library/runtime compatibility is still unverified; deployed Edge Function source is not in repository |
+| Migration of existing credentials | No documented import path from custom table; assume re-enrolment is required | Can preserve only credentials whose stored key material is validly parsed and cryptographically verified; current registration stores attestationObject as public_key, so legacy rows must not be trusted |
+| Operations and maintenance | Lowest custom security surface; dependent on Supabase beta/API stability and hosted Auth availability | Highest ongoing ownership: verifier updates, CBOR/key parsing, RP/origin policy, challenge transactions, rate limits, CORS, logs, incident response |
+| UX | Discoverable sign-in can start without email; native management methods | Current email-first login and custom profile management can be preserved, but require secure custom UX and protocol |
+| Rollback / recovery | Keep password and Google login during beta; passkeys can be re-enrolled | Keep password and Google login during replacement and test rollout |
+
+### Provisional architecture recommendation
+
+**Prefer a controlled evaluation of native Supabase Auth Passkeys before implementing custom WebAuthn.** If the feature is enabled and passes the test-project acceptance checks below, adopt native Auth and retire the custom WebAuthn endpoints only after a staged rollout. This avoids rebuilding security-critical WebAuthn verification and the current magic-link bridge.
+
+This is a provisional recommendation, not an authorization to enable the feature or change either hosted project. The feature is still explicitly experimental in the current documentation, so production adoption requires a test-project proof and a review of beta/API stability.
+
+### FOCOM3 migration and UX implications
+
+1. Keep password and Google sign-in available as recovery routes throughout evaluation and rollout.
+2. On the profile/security page, replace reads from `passkey_credentials` and custom deletion with `supabase.auth.passkey.list()` and `supabase.auth.passkey.delete()`; add rename only if desired.
+3. Registration becomes a signed-in action via `registerPasskey()`; server-side Auth binds the new credential to the current session.
+4. Replace the email-first custom passkey branch in `AuthModal.tsx` with `signInWithPasskey()`. Keep email/password and Google paths unchanged.
+5. Existing rows in `public.passkey_credentials` are not portable by any documented native import API. Treat them as legacy/untrusted and require re-enrolment; do not copy their `public_key` values into Auth.
+6. Do not drop custom tables or deployed functions during evaluation. First verify native sign-in, registration, list, rename/delete, account confirmation behavior, browser/platform support, and recovery on the isolated test project.
+7. Confirm RP ID should be `focomues-iliad.fr` and exact origins should include only the real production/approved preview origins. Do not include arbitrary Kinsta branch hostnames or broad wildcard/substring matching. RP ID must be finalized before enrollment.
+
+### Acceptance gate before any hosted setting change
+
+- Read the current Auth passkey configuration on the isolated test project without changing it.
+- Confirm the Auth service actually reports passkeys enabled after any separately approved enablement; a saved control-plane setting alone is not sufficient proof.
+- Use the test project to validate registration, discoverable sign-in without email, session persistence, passkey list/delete, expired/replayed challenge rejection, wrong-origin rejection, confirmed-account requirements, and recovery sign-in.
+- Check browser support and expected UX on desktop and mobile browsers used by FOCOM3.
+- Verify native API behavior against the exact resolved supabase-js version from the repository lockfile/CI install.
+- Record limitations and rollback steps. Only then propose a production rollout for explicit approval.
+
+### Scope of this review
+
+Read-only review of official Supabase documentation/changelog and the repository branch. No Supabase Auth setting was enabled or changed; no SQL, Edge Function, migration, secret, source code, production resource, or test-project resource was changed. The native beta's actual enabled state on either linked project has not yet been queried.
