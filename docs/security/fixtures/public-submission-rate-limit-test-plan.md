@@ -95,19 +95,27 @@ avec des valeurs fictives valides et `fo_member_current = true`.
 ### Newsletter — interprétation tenant compte de l'unicité de l'e-mail
 
 Le quota du trigger est de trois tentatives par e-mail et par heure. La table
-de production possède une contrainte UNIQUE sur `email` : il ne faut donc
-**pas** attendre trois lignes d'abonnement distinctes pour le même e-mail.
+possède une contrainte UNIQUE sur `email`. PostgreSQL exécute le trigger
+BEFORE INSERT, mais si l'INSERT échoue ensuite sur la contrainte UNIQUE,
+toute la commande est annulée, y compris l'insertion de l'événement de
+limitation effectuée par le trigger.
 
-- Première insertion avec une adresse synthétique : doit réussir.
-- Deuxième et troisième insertions avec le même e-mail : le trigger s'exécute
-  avant la vérification d'unicité ; elles doivent échouer sur la contrainte
-  UNIQUE, tout en consommant chacune une tentative dans le compteur.
-- Quatrième tentative avec le même e-mail : doit être rejetée par le trigger
-  de limitation avant d'atteindre la contrainte UNIQUE.
+- Première insertion avec une adresse synthétique : doit réussir et créer
+  un événement de limitation.
+- Deuxième et troisième insertions avec le même e-mail : doivent échouer
+  sur la contrainte UNIQUE ; leurs événements de limitation sont annulés
+  avec la commande. Le compteur ne doit donc pas augmenter.
+- Une nouvelle insertion après ces doublons doit encore être limitée par
+  la contrainte UNIQUE, pas par le quota.
+- Pour tester précisément le seuil de trois appels du helper Newsletter,
+  appeler le helper directement en tant que propriétaire dans des
+  transactions distinctes avec le bucket `newsletter`, la même identité,
+  une fenêtre de 3600 secondes et un seuil de 3 : trois appels validés
+  doivent réussir, le quatrième doit être rejeté.
 
-Cette séquence est importante : une erreur d'unicité sur les tentatives 2 et
-3 n'est pas un échec du quota. Vérifier le nombre d'événements correspondants
-avec le rôle propriétaire après chaque tentative.
+Ce test direct valide le helper, tandis que le test d'insertion valide
+l'interaction réelle entre trigger et contrainte UNIQUE. Ne pas prétendre
+que les doublons échoués consomment le quota.
 
 ## 3. Appliquer les révocations dans le projet jetable seulement
 
