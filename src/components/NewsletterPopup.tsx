@@ -30,40 +30,53 @@ export const NewsletterPopup = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (
+      normalizedEmail.length < 6 ||
+      normalizedEmail.length > 254 ||
+      !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalizedEmail)
+    ) {
+      setError("Veuillez saisir une adresse e-mail valide (254 caractères maximum).");
+      return;
+    }
 
     setLoading(true);
     setError("");
 
     try {
-      const { data: existing } = await supabase
+      const { data: existing, error: lookupError } = await supabase
         .from("newsletter_subscribers")
         .select("id, is_active")
-        .eq("email", email.trim().toLowerCase())
+        .eq("email", normalizedEmail)
         .maybeSingle();
 
-      if (existing) {
-        if (existing.is_active) {
-          setError("Cette adresse e-mail est déjà inscrite à notre newsletter.");
-          setLoading(false);
-          return;
-        }
-        await supabase
-          .from("newsletter_subscribers")
-          .update({ is_active: true, unsubscribed_at: null })
-          .eq("id", existing.id);
-      } else {
-        await supabase.from("newsletter_subscribers").insert({
-          email: email.trim().toLowerCase(),
-          is_active: true,
-        });
+      if (lookupError) throw lookupError;
+
+      if (existing?.is_active) {
+        setError("Cette adresse e-mail est déjà inscrite à notre newsletter.");
+        return;
       }
+
+      if (existing) {
+        setError(
+          "Cette adresse a déjà été désabonnée. Pour vous réinscrire, veuillez contacter FOCOM."
+        );
+        return;
+      }
+
+      const { error: insertError } = await supabase
+        .from("newsletter_subscribers")
+        .insert({ email: normalizedEmail, is_active: true });
+
+      if (insertError) throw insertError;
 
       setSuccess(true);
       localStorage.setItem(STORAGE_KEY, "true");
       setTimeout(() => setOpen(false), 3000);
-    } catch {
-      setError("Une erreur est survenue. Veuillez réessayer.");
+    } catch (submitError) {
+      console.error("Newsletter popup subscription failed:", submitError);
+      setError("L'inscription n'a pas pu être enregistrée. Veuillez réessayer.");
     } finally {
       setLoading(false);
     }

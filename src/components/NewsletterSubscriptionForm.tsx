@@ -7,7 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Mail, CheckCircle2, Loader2 } from 'lucide-react';
 import { z } from 'zod';
 
-const emailSchema = z.string().trim().toLowerCase().email("Veuillez entrer une adresse email valide").max(255, "L'email est trop long");
+const emailSchema = z.string().trim().toLowerCase().email("Veuillez entrer une adresse email valide").max(254, "L'email est trop long");
 
 export function NewsletterSubscriptionForm() {
   const [email, setEmail] = useState('');
