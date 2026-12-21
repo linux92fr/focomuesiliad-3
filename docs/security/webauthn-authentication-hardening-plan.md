@@ -356,3 +356,19 @@ References:
 - https://supabase.com/docs/reference/javascript/auth-registerpasskey
 - https://supabase.com/docs/reference/javascript/auth-passkey-list
 - https://supabase.com/docs/reference/javascript/auth-passkey-delete
+
+
+## Exact SDK implementation check (v2.120.1) — 2026-12-21
+
+The public source of the exact locked `@supabase/supabase-js` version was inspected at the corresponding `supabase-js` Git tag (`v2.120.1`), including its bundled Auth client implementation. This closes a source-level compatibility question without installing packages or changing the application:
+
+- The exact SDK tag contains `signInWithPasskey()` and `registerPasskey()` implementations.
+- `registerPasskey()` first requires an active Supabase session and sends that session's access token to the Auth registration options and verify endpoints. This confirms the app must expose registration only to a signed-in user.
+- `signInWithPasskey()` obtains authentication options without an email parameter, runs the browser credential request, verifies with the returned challenge ID, saves the resulting session, and emits the `SIGNED_IN` auth event.
+- The SDK implements current-user list, update, and delete operations under the Auth passkey namespace, each using the active session.
+- The high-level authentication method supports optional WebAuthn mediation; conditional mediation can remain pending longer than the default five-minute challenge lifetime, in which case the documented SDK behavior is to fail with an expired-challenge error and retry with a fresh ceremony. For the initial FOCOM3 migration, use the standard modal ceremony rather than adding conditional UI unless the UI is separately designed and tested.
+
+This is source-level confirmation that the exact locked SDK exposes the required native methods and their session behavior. It is not a hosted-project feature test: test-project `passkey_enabled` and RP configuration are still unknown, and browser behavior remains untested. No dependency installation, frontend edit, test execution, Auth configuration change, or hosted resource change was performed.
+
+Source:
+- https://github.com/supabase/supabase-js/blob/v2.120.1/packages/core/auth-js/src/GoTrueClient.ts
