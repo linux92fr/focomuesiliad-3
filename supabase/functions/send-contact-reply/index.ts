@@ -29,6 +29,19 @@ function escapeHtml(value: string) {
     .replaceAll("\n", "<br />");
 }
 
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    const value = parsed?.default;
+    return typeof value === "string" && value.trim() ? value.trim() : null;
+  } catch {
+    console.error(`Invalid ${dictionaryName} environment variable`);
+    return null;
+  }
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -39,28 +52,35 @@ serve(async (req) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const publishableKey = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS") ?? Deno.env.get("SUPABASE_ANON_KEY");
+  const secretKey = readDefaultApiKey("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
   const fromEmail = Deno.env.get("CONTACT_REPLY_FROM") || "FO COM UES ILIAD <contact@focomues-iliad.fr>";
 
-  if (!supabaseUrl || !serviceRoleKey || !resendApiKey) {
+  if (!supabaseUrl || !publishableKey || !secretKey || !resendApiKey) {
     return jsonResponse({ error: "Missing server configuration" }, 500);
   }
 
   const authHeader = req.headers.get("Authorization") || "";
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
-    global: { headers: { Authorization: authHeader } },
+  const callerClient = createClient(supabaseUrl, publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const adminClient = createClient(supabaseUrl, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: userResult, error: userError } = await supabase.auth.getUser(
-    authHeader.replace("Bearer ", "")
+  const bearerMatch = authHeader.match(/^Bearer\\s+(.+)$/i);
+  if (!bearerMatch) return jsonResponse({ error: "Unauthorized" }, 401);
+
+  const { data: userResult, error: userError } = await callerClient.auth.getUser(
+    bearerMatch[1].trim()
   );
 
   if (userError || !userResult.user) {
     return jsonResponse({ error: "Unauthorized" }, 401);
   }
 
-  const { data: allowedRole, error: roleError } = await supabase.rpc("has_any_role", {
+  const { data: allowedRole, error: roleError } = await adminClient.rpc("has_any_role", {
     _user_id: userResult.user.id,
     _roles: ["admin", "secretaire", "representant"],
   });
@@ -80,7 +100,7 @@ serve(async (req) => {
     return jsonResponse({ error: "messageId and reply are required" }, 400);
   }
 
-  const { data: message, error: messageError } = await supabase
+  const { data: message, error: messageError } = await adminClient
     .from("contact_messages")
     .select("id, name, email, subject, message")
     .eq("id", payload.messageId)
@@ -127,7 +147,7 @@ serve(async (req) => {
     return jsonResponse({ error: "Email delivery failed", details: resendResult }, 502);
   }
 
-  const { error: updateError } = await supabase
+  const { error: updateError } = await adminClient
     .from("contact_messages")
     .update({
       status: "repondu",
