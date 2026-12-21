@@ -221,3 +221,52 @@ Lors de la migration, remplacer `SET search_path = public` des fonctions `SECURI
 Le contrôle live des ACL de `public.public_submission_events` confirme des privilèges SQL directs très larges accordés à `anon` et `authenticated` (dont SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES et TRIGGER). La table a RLS activée sans policy. Le `REVOKE ALL` proposé vise cette couche SQL distincte de RLS ; il doit être testé avec les triggers avant toute application.
 
 Aucune requête d'écriture n'a été exécutée. Aucun privilège, trigger, fonction, table ou donnée live n'a été modifié.
+
+
+## Plan de test reproductible pour le helper partagé
+
+### Environnement requis
+
+Le projet de test actuellement disponible ne contient pas les tables ni les fonctions concernées. Il ne constitue donc pas une base de validation. Le test doit être réalisé dans une branche Supabase de développement issue d'un schéma de référence cohérent, ou dans un projet isolé restauré depuis une structure contrôlée. Ne pas copier de données personnelles de production : seules la structure, les fonctions, triggers, policies et grants nécessaires doivent être reproduits, avec données synthétiques.
+
+Préconditions avant toute migration :
+- versions exactes des trois fonctions trigger, du helper, des trois tables et de public_submission_events documentées ;
+- propriétaires, proconfig, ACL de fonctions, grants de tables, RLS et policies exportés ;
+- rôles de test anon, authenticated et service_role, sans secret de production ;
+- méthode d'accès identique à celle des formulaires publics (Data API / client Supabase), pas seulement exécution SQL en tant que propriétaire.
+
+### Matrice de non-régression
+
+| Cas | Contexte | Résultat attendu |
+|---|---|---|
+| F1 | Première inscription Formation valide | INSERT accepté, événement de limitation créé |
+| F2 | Deuxième inscription de même identité/bucket dans la fenêtre | INSERT accepté |
+| F3 | Troisième inscription dans la fenêtre | INSERT refusé par le trigger, message métier conservé |
+| C1–C3 | Même séquence pour Contact | 2 acceptées, troisième refusée |
+| N1–N4 | Même séquence pour Newsletter | 3 acceptées, quatrième refusée |
+| S1 | Appel RPC direct du helper par anon | refus d'autorisation |
+| S2 | Appel RPC direct du helper par authenticated | refus d'autorisation |
+| S3 | Appel direct par service_role | résultat conforme à la décision d'ACL documentée ; aucun usage applicatif ne doit être présumé |
+| S4 | SELECT/INSERT/UPDATE/DELETE/TRUNCATE direct sur public_submission_events par anon et authenticated | refus d'autorisation |
+| S5 | Appel des trois formulaires via les vrais endpoints publics | même comportement fonctionnel qu'avant la correction |
+| S6 | Deux demandes simultanées pour la même identité | verrouillage et seuil respectés, pas de dépassement |
+| S7 | Identité vide, bucket inconnu, fenêtre/seuil hors bornes | refus contrôlé sans insertion d'événement |
+| S8 | search_path hostile / objets homonymes dans un schéma contrôlé | aucune résolution vers un objet non approuvé |
+
+Les essais de seuil doivent utiliser une identité synthétique neuve par cas, ou nettoyer uniquement les données synthétiques dans l'environnement isolé. Ne jamais purger les événements réels pour faciliter un test.
+
+### Contrôles de sécurité après migration candidate
+
+1. Rejouer les tests ci-dessus après application de la migration candidate.
+2. Comparer les ACL avant/après et confirmer que les droits hérités par appartenance à des rôles n'ouvrent pas l'accès.
+3. Vérifier has_function_privilege pour anon, authenticated, service_role et le propriétaire sur le helper et les fonctions trigger.
+4. Vérifier les privilèges effectifs sur public_submission_events, en plus de RLS.
+5. Vérifier que les trois fonctions trigger restent attachées et actives.
+6. Contrôler que les compteurs et seuils métier restent inchangés : Formation 2/3600 s, Contact 2/900 s, Newsletter 3/3600 s.
+7. Documenter le rollback et confirmer qu'il restaure précisément les ACL antérieures sans supprimer les événements.
+
+### Critère de sortie
+
+Aucune migration ne doit être proposée à la production tant que tous les tests F, C, N et S ne sont pas passés dans un environnement isolé, que les ACL effectives ne sont pas vérifiées, et que le responsable métier a validé le maintien des trois parcours publics. Les tests de concurrence doivent être exécutés avec des requêtes réellement concurrentes, pas séquentiellement.
+
+Ce plan décrit des tests à exécuter ; aucun de ces tests n'a été exécuté dans le projet de production ni dans le projet de test vierge. Il ne constitue pas une preuve de recette.
