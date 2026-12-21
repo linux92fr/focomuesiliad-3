@@ -413,3 +413,43 @@ Proposition de cycle de vie, à valider avant implémentation :
 **Point de confidentialité bloquant :** le bucket actuel `documents` est public. Toute version archivée placée dans ce bucket restera accessible publiquement pendant sa période de rétention, si son chemin est connu. Une durée de rétention plus courte ne remplace pas un contrôle d'accès. Avant de coder le stockage historique, le choix recommandé est d'utiliser un bucket d'archives privé dédié, puis de vérifier les impacts sur les éventuels besoins de restauration et les opérations serveur. Ne pas basculer le bucket `documents` existant en privé dans ce chantier : cela pourrait casser les lecteurs publics déjà en place.
 
 **Aucune durée de rétention n'est encore approuvée par le produit.** Les 30 jours + 24 heures constituent une proposition de conception uniquement ; aucun cron, job de nettoyage, bucket ou objet Storage n'a été créé.
+
+
+### Décision produit — bucket privé dédié aux archives XLSX
+
+Le choix est confirmé : créer un bucket privé dédié nommé `documents-archives`. Le bucket public existant `documents` ne doit pas être rendu privé ni modifié globalement.
+
+Cette décision fixe la cible de confidentialité, mais **n'autorise pas encore la création du bucket sur Supabase ni un déploiement**.
+
+#### Architecture cible à valider en préproduction
+
+- Les deux classeurs courants restent servis depuis le bucket public `documents`, afin de préserver les lecteurs et URL publiques existants.
+- À chaque publication, l'ancienne version courante est copiée côté serveur vers `documents-archives`, sous un chemin immuable et déterministe lié au document et à l'opération.
+- Le nouveau classeur est téléversé sous un nouveau chemin immuable dans `documents` (pas d'écrasement du chemin partagé, `upsert: false`).
+- La RPC de publication vérifie le bail et son jeton sous verrou transactionnel, puis met à jour `documents.file_path` et les métadonnées de version dans une même transaction. Elle ne publie jamais un chemin non conforme.
+- Les archives ne sont jamais accessibles aux clients ordinaires. L'Edge Function serveur utilise son client privilégié pour copier/télécharger les archives, et aucune policy publique ou authentifiée ne sera ajoutée au bucket privé.
+- Les archives ne sont supprimées qu'après la période de conservation approuvée, avec vérification qu'elles ne sont pas la version courante et qu'aucune référence métier ne les protège.
+
+#### Ordre d'opérations et reprise sur incident
+
+1. Acquérir le verrou, relire la ligne du document et télécharger le classeur courant.
+2. Renouveler le bail pendant les phases longues ; toute perte de bail interrompt le traitement.
+3. Produire le nouveau classeur en mémoire.
+4. Copier l'ancien fichier courant vers le bucket privé, avec une clé d'archive unique.
+5. Téléverser le nouveau fichier vers un chemin unique du bucket public, sans upsert.
+6. Publier atomiquement le nouveau chemin et enregistrer la référence de l'archive.
+7. Si la publication échoue, l'ancien chemin courant reste inchangé ; les objets non référencés sont traités ultérieurement par un nettoyage contrôlé, jamais supprimés à chaud.
+
+Une table de métadonnées d'archives (document, ancien chemin, chemin privé, date d'archivage, opération) est à prévoir pour permettre la rétention et l'audit sans exposer le contenu privé. Le schéma exact doit être établi à partir du schéma réel de production avant migration.
+
+#### Décisions restant ouvertes
+
+- La durée de conservation proposée de 30 jours et la marge de sécurité de 24 heures restent à approuver séparément.
+- Il faut confirmer si une restauration d'archive sera nécessaire et quels rôles métier pourront la demander.
+- Le nettoyage automatique reste désactivé jusqu'aux tests d'idempotence, de référence et de reprise.
+
+#### Compatibilité et risques
+
+Le versionnement natif Storage annoncé en public alpha le 1er décembre 2026 n'est pas retenu pour cette architecture : il ne remplace pas le cloisonnement entre bucket public et archives privées. Le mécanisme explicite de copie vers un bucket privé est retenu pour conserver une frontière de confidentialité claire.
+
+**État : décision d'architecture enregistrée ; aucune migration, aucun bucket, aucun objet Storage, aucun changement d'Edge Function et aucune modification du projet Supabase principal ou du projet Test n'ont été effectués à cette étape.**
