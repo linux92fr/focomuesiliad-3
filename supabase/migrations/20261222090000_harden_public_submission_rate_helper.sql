@@ -14,6 +14,7 @@ DO $preflight$
 DECLARE
   v_helper_owner text;
   v_bad_callers integer;
+  v_id_sequence text;
 BEGIN
   SELECT pg_catalog.pg_get_userbyid(p.proowner)
     INTO v_helper_owner
@@ -24,6 +25,11 @@ BEGIN
 
   IF v_helper_owner IS DISTINCT FROM 'postgres' THEN
     RAISE EXCEPTION 'Précondition refusée : propriétaire helper attendu postgres, trouvé %', v_helper_owner;
+  END IF;
+
+  v_id_sequence := pg_catalog.pg_get_serial_sequence('public.public_submission_events', 'id');
+  IF v_id_sequence IS DISTINCT FROM 'public.public_submission_events_id_seq' THEN
+    RAISE EXCEPTION 'Précondition refusée : séquence id inattendue ou absente (%)', v_id_sequence;
   END IF;
 
   SELECT pg_catalog.count(*) INTO v_bad_callers
@@ -72,8 +78,8 @@ $preflight$;
 CREATE OR REPLACE FUNCTION public.enforce_public_submission_rate(
   p_bucket text,
   p_identity text,
-  p_window_seconds integer,
-  p_max_requests integer
+  p_window_seconds integer DEFAULT 900,
+  p_max_requests integer DEFAULT 3
 ) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
