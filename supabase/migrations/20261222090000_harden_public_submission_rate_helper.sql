@@ -20,9 +20,7 @@ BEGIN
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public'
-    AND p.proname = 'enforce_public_submission_rate'
-    AND pg_catalog.pg_get_function_identity_arguments(p.oid)
-      = 'p_bucket text, p_identity text, p_window_seconds integer, p_max_requests integer';
+    AND p.oid = pg_catalog.to_regprocedure('public.enforce_public_submission_rate(text,text,integer,integer)');
 
   IF v_helper_owner IS DISTINCT FROM 'postgres' THEN
     RAISE EXCEPTION 'Précondition refusée : propriétaire helper attendu postgres, trouvé %', v_helper_owner;
@@ -32,10 +30,10 @@ BEGIN
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public'
-    AND p.proname IN (
-      'guard_formation_submission',
-      'guard_contact_submission',
-      'guard_newsletter_submission'
+    AND p.oid IN (
+      pg_catalog.to_regprocedure('public.guard_formation_submission()'),
+      pg_catalog.to_regprocedure('public.guard_contact_submission()'),
+      pg_catalog.to_regprocedure('public.guard_newsletter_submission()')
     )
     AND (
       NOT p.prosecdef
@@ -52,19 +50,19 @@ BEGIN
     JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relname = 'formation_requests'
-      AND t.tgname = 'guard_formation_submission' AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+      AND t.tgfoid = pg_catalog.to_regprocedure('public.guard_formation_submission()') AND NOT t.tgisinternal AND t.tgenabled <> 'D'
   ) OR NOT EXISTS (
     SELECT 1 FROM pg_catalog.pg_trigger t
     JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relname = 'contact_messages'
-      AND t.tgname = 'guard_contact_submission' AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+      AND t.tgfoid = pg_catalog.to_regprocedure('public.guard_contact_submission()') AND NOT t.tgisinternal AND t.tgenabled <> 'D'
   ) OR NOT EXISTS (
     SELECT 1 FROM pg_catalog.pg_trigger t
     JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relname = 'newsletter_subscribers'
-      AND t.tgname = 'guard_newsletter_submission' AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+      AND t.tgfoid = pg_catalog.to_regprocedure('public.guard_newsletter_submission()') AND NOT t.tgisinternal AND t.tgenabled <> 'D'
   ) THEN
     RAISE EXCEPTION 'Précondition refusée : un trigger attendu est absent ou désactivé';
   END IF;
@@ -154,6 +152,10 @@ FROM PUBLIC, anon, authenticated, service_role;
 -- sans toucher aux droits de service_role ni au propriétaire postgres.
 REVOKE ALL PRIVILEGES
 ON TABLE public.public_submission_events
+FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL PRIVILEGES
+ON SEQUENCE public.public_submission_events_id_seq
 FROM PUBLIC, anon, authenticated;
 
 -- Défense supplémentaire : le helper et les fonctions appelantes utilisent
