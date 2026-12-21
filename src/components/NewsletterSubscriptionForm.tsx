@@ -7,7 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Mail, CheckCircle2, Loader2 } from 'lucide-react';
 import { z } from 'zod';
 
-const emailSchema = z.string().trim().toLowerCase().email("Veuillez entrer une adresse email valide").max(255, "L'email est trop long");
+const emailSchema = z.string().trim().toLowerCase().email("Veuillez entrer une adresse email valide").max(254, "L'email est trop long");
 
 export function NewsletterSubscriptionForm() {
   const [email, setEmail] = useState('');
@@ -15,71 +15,49 @@ export function NewsletterSubscriptionForm() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const { toast } = useToast();
 
-  const sendWelcomeEmail = async (emailAddress: string, unsubscribeToken: string) => {
-    try {
-      await supabase.functions.invoke('send-welcome-email', {
-        body: { email: emailAddress, unsubscribeToken },
-      });
-    } catch (err) {
-      console.error('Failed to send welcome email:', err);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setIsSubscribed(false);
-
     try {
       const normalizedEmail = emailSchema.parse(email);
-
       const unsubscribeToken = crypto.randomUUID();
+      const { error: insertError } = await supabase.from('newsletter_subscribers').insert({
+        email: normalizedEmail, is_active: true, unsubscribe_token: unsubscribeToken,
+        subscribed_at: new Date().toISOString(),
+      });
 
-      const { error: insertError } = await supabase
-        .from('newsletter_subscribers')
-        .insert({
-          email: normalizedEmail,
-          is_active: true,
-          unsubscribe_token: unsubscribeToken,
-          subscribed_at: new Date().toISOString(),
+      if (insertError?.code === '23505') {
+        const { error } = await supabase.functions.invoke('request-newsletter-resubscription', {
+          body: { email: normalizedEmail },
         });
-
-      if (insertError) {
-        if (insertError.code === '23505') {
-          toast({
-            title: 'Déjà abonné',
-            description: 'Cette adresse email est déjà abonnée à notre newsletter.',
-          });
-          setIsSubscribed(true);
-          setEmail('');
-          return;
-        }
-        throw insertError;
+        if (error) console.error('Newsletter resubscription request failed:', error);
+        toast({
+          title: 'Vérifiez votre boîte mail',
+          description: "Si cette adresse correspond à un ancien abonnement désactivé, un lien de confirmation a été demandé. Vérifiez également vos courriers indésirables.",
+        });
+        setEmail('');
+        return;
       }
+      if (insertError) throw insertError;
 
-      await sendWelcomeEmail(normalizedEmail, unsubscribeToken);
-
+      const { error: welcomeError } = await supabase.functions.invoke('send-welcome-email', {
+        body: { email: normalizedEmail, unsubscribeToken },
+      });
       toast({
-        title: 'Abonnement réussi',
-        description: 'Merci de vous être abonné ! Un email de bienvenue vous a été envoyé.',
+        title: 'Abonnement enregistré',
+        description: welcomeError
+          ? "Votre abonnement est enregistré, mais l'email de bienvenue n'a pas pu être envoyé."
+          : "Merci de vous être abonné à la newsletter FO COM UES ILIAD.",
       });
       setIsSubscribed(true);
       setEmail('');
     } catch (error: unknown) {
       if (error instanceof z.ZodError) {
-        toast({
-          title: 'Erreur de validation',
-          description: error.errors[0].message,
-          variant: 'destructive',
-        });
+        toast({ title: 'Erreur de validation', description: error.errors[0].message, variant: 'destructive' });
       } else {
         console.error('Newsletter subscription error:', error);
-        const errorMessage = error instanceof Error ? error.message : "Une erreur est survenue lors de l'abonnement.";
-        toast({
-          title: 'Erreur',
-          description: errorMessage,
-          variant: 'destructive',
-        });
+        toast({ title: 'Erreur', description: "Une erreur est survenue lors de l'abonnement. Veuillez réessayer.", variant: 'destructive' });
       }
     } finally {
       setIsSubmitting(false);
@@ -90,41 +68,18 @@ export function NewsletterSubscriptionForm() {
     <form onSubmit={handleSubmit} className="space-y-3">
       <div className="space-y-2">
         <Label htmlFor="newsletter-email" className="text-background">Votre adresse email</Label>
-        <Input
-          id="newsletter-email"
-          type="email"
-          placeholder="votre@email.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+        <Input id="newsletter-email" type="email" maxLength={254} placeholder="votre@email.com"
+          value={email} onChange={(e) => setEmail(e.target.value)}
           onBlur={() => setEmail((value) => value.trim().toLowerCase())}
-          required
-          disabled={isSubmitting || isSubscribed}
-          className="bg-background text-foreground placeholder:text-muted-foreground"
-        />
+          required disabled={isSubmitting || isSubscribed}
+          className="bg-background text-foreground placeholder:text-muted-foreground" />
       </div>
       <Button type="submit" className="w-full" disabled={isSubmitting || isSubscribed}>
-        {isSubmitting ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Abonnement en cours...
-          </>
-        ) : isSubscribed ? (
-          <>
-            <CheckCircle2 className="mr-2 h-4 w-4" />
-            Abonné !
-          </>
-        ) : (
-          <>
-            <Mail className="mr-2 h-4 w-4" />
-            S'abonner
-          </>
-        )}
+        {isSubmitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Abonnement en cours...</>
+          : isSubscribed ? <><CheckCircle2 className="mr-2 h-4 w-4" />Abonné !</>
+          : <><Mail className="mr-2 h-4 w-4" />S'abonner</>}
       </Button>
-      {isSubscribed && (
-        <p className="text-sm text-center text-background/70">
-          Vous recevrez bientôt nos dernières actualités.
-        </p>
-      )}
+      {isSubscribed && <p className="text-sm text-center text-background/70">Votre abonnement est enregistré. Vous recevrez bientôt nos actualités.</p>}
     </form>
   );
 }
