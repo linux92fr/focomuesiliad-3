@@ -65,13 +65,20 @@ $function$;
 
 -- Legacy signatures remain temporarily available to service_role only for
 -- rollback compatibility. The updated Edge Function uses the token-bound API.
-revoke all on function public.try_xlsx_lock(uuid, integer) from public, anon, authenticated;
-revoke all on function public.release_xlsx_lock(uuid) from public, anon, authenticated;
+do $privileges$
+begin
+  if pg_catalog.to_regprocedure('public.try_xlsx_lock(uuid,integer)') is not null then
+    execute 'revoke all on function public.try_xlsx_lock(uuid, integer) from public, anon, authenticated';
+  end if;
+  if pg_catalog.to_regprocedure('public.release_xlsx_lock(uuid)') is not null then
+    execute 'revoke all on function public.release_xlsx_lock(uuid) from public, anon, authenticated';
+  end if;
+end;
+$privileges$;
+
 revoke all on function public.acquire_xlsx_lock(uuid, integer) from public, anon, authenticated;
 revoke all on function public.release_xlsx_lock_v2(uuid, uuid) from public, anon, authenticated;
 
-grant execute on function public.try_xlsx_lock(uuid, integer) to service_role;
-grant execute on function public.release_xlsx_lock(uuid) to service_role;
 grant execute on function public.acquire_xlsx_lock(uuid, integer) to service_role;
 grant execute on function public.release_xlsx_lock_v2(uuid, uuid) to service_role;
 
