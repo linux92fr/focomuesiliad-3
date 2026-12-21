@@ -119,3 +119,55 @@ Avant de créer la table de suivi :
 5. vérifier séparément les droits hérités, les ACL de séquence éventuelles et les politiques RLS.
 
 L'audit actuel n'a pas permis de confirmer la configuration Data API des schémas exposés ; ne pas assimiler l'absence de `USAGE` à une preuve complète de non-exposition API. Aucun privilège, schéma, fonction, rôle ou paramètre distant n'a été modifié.
+
+
+## Audit complémentaire — trigger et limitation publique (lecture seule, 21 décembre 2026)
+
+### Chaîne de déclenchement
+
+Le trigger live est :
+`BEFORE INSERT ON public.formation_requests FOR EACH ROW EXECUTE FUNCTION public.guard_formation_submission()`.
+
+La fonction `guard_formation_submission()` est `SECURITY DEFINER`, avec `search_path = public`. Elle appelle :
+`public.enforce_public_submission_rate('formation', NEW.email || ':' || NEW.formation_title || ':' || NEW.session_start::text, 3600, 2)`.
+
+La fonction appelée `enforce_public_submission_rate(text,text,integer,integer)` est elle aussi `SECURITY DEFINER`, avec `search_path = public`. Elle :
+- calcule un hash MD5 de l'identité normalisée ;
+- prend un advisory transaction lock ;
+- supprime les événements vieux de plus de deux jours ;
+- compte les événements de la fenêtre ;
+- refuse à partir du seuil ;
+- insère un événement de soumission.
+
+La table `public.public_submission_events` a RLS activée, sans politique retournée par `pg_policies`. Les privilèges SQL catalogués pour anon/authenticated/service_role sont toutefois larges, comme pour les deux autres tables inspectées ; RLS sans policy empêche normalement ces rôles de lire/écrire directement les lignes, mais ne neutralise pas une fonction `SECURITY DEFINER` autorisée à les manipuler.
+
+### Point de sécurité prioritaire
+
+L'ACL actuelle de `enforce_public_submission_rate` autorise EXECUTE à `PUBLIC`, `anon`, `authenticated` et `service_role`. Or cette fonction accepte des paramètres contrôlables par son appelant : bucket, identité, durée et seuil. Elle n'est pas limitée à l'usage interne du trigger.
+
+Cela ouvre au minimum une surface d'abus de la fonction privilégiée : création d'événements artificiels pour des identités/buckets choisis, consommation des quotas de vraies demandes, ou travail coûteux via des paramètres de fenêtre/seuil non contraints. L'impact exact dépend de l'exposition RPC et doit être confirmé par les réglages Data API, mais l'ACL SQL est déjà un constat suffisant pour classer le point en priorité haute.
+
+La fonction trigger `guard_formation_submission` a elle aussi une ACL EXECUTE publique. L'exécution directe d'une fonction trigger est généralement refusée par PostgreSQL hors contexte trigger ; ce n'est pas le vecteur principal. Le point prioritaire est la fonction helper ordinaire `enforce_public_submission_rate`.
+
+### Recommandation, sans application
+
+- Révoquer EXECUTE de `PUBLIC`, `anon` et `authenticated` sur la fonction helper, et accorder seulement au rôle interne strictement requis après analyse du propriétaire et du contexte trigger. Vérifier si l'appel depuis la fonction trigger SECURITY DEFINER continue de fonctionner avec les ACL retenues.
+- Si l'appel interne par trigger impose une stratégie de privilèges différente, encapsuler le contrôle dans une fonction privée non exposée, avec paramètres constants/validés et `search_path` sûr (`pg_catalog` + qualification complète des objets).
+- Définir un `search_path` vide ou minimal et qualifier tous les objets par schéma pour les fonctions SECURITY DEFINER. `search_path=public` n'est pas le choix le plus défensif.
+- Ajouter des tests de non-régression : INSERT public autorisé dans les conditions prévues, seuil de deux demandes par identité/formation/fenêtre, troisième refus, impossible d'appeler la fonction helper depuis anon/authenticated, impossibilité de polluer d'autres buckets/identités.
+- Examiner aussi les ACL des tables `public_submission_events`, `formation_requests`, `rate_limits` et réduire les privilèges SQL inutiles dans une migration séparée, après cartographie des consommateurs.
+
+### RLS de Formation
+
+Les politiques live observées sur `formation_requests` sont cohérentes avec le modèle métier :
+- INSERT public pour `anon` et `authenticated`, seulement si `status='nouvelle'`, `efo_status='a_faire'`, `fo_member_current=true`, `notes IS NULL`.
+- SELECT et UPDATE pour `authenticated` avec rôle `gestionnaire_formation`.
+- Pas de policy DELETE observée.
+
+Sur `formations` :
+- SELECT pour public selon rôle admin, représentant ou adhérent ;
+- ALL pour admin.
+
+Le trigger de limitation s'exécute avant l'insertion publique et doit être conservé dans toute correction. Ne pas supprimer la protection existante en durcissant les fonctions.
+
+Aucune fonction, ACL, policy, trigger, table, rôle ou donnée n'a été modifié.
