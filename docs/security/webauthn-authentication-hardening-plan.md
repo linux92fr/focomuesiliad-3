@@ -298,3 +298,17 @@ curl --fail-with-body --silent --show-error \
 ```
 
 This is a GET-only request. Share only the four resulting non-secret values if a review is desired. Do not run the documented PATCH example as part of this check. Once the values are available, assess whether the RP ID and origin list match the intended FOCOM3 domains before any enablement proposal.
+
+
+## Exact frontend SDK lockfile verification — 2026-12-21
+
+Read-only inspection of the working branch's root manifests confirms:
+
+- `package.json` declares `@supabase/supabase-js: ^2.120.1` and `@simplewebauthn/browser: ^14.2.0`.
+- `package-lock.json` (lockfileVersion 3) pins the resolved `@supabase/supabase-js` package to **2.120.1** and `@simplewebauthn/browser` to **14.2.0**.
+- The package-lock root dependency declarations match the package.json declarations for these two packages.
+- No `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, or `bun.lockb` exists at the repository root on this branch (GitHub contents lookup returned 404 for each path).
+
+The locked Supabase JS version is above the documented minimum `2.105.0` for the experimental native Passkeys API. This establishes package-version eligibility only; it does **not** establish that the feature is enabled on the hosted project, that the API behaves correctly in this app, or that browser/session flows pass. The feature remains experimental and requires explicit client opt-in.
+
+No dependency, lockfile, application source, Supabase setting, or hosted resource was changed in this check.
