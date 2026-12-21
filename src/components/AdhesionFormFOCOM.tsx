@@ -98,7 +98,12 @@ function SignatureCanvas({ onSignature }: { onSignature: (b64: string | null) =>
   const getPos = (e: MouseEvent | TouchEvent, c: HTMLCanvasElement) => {
     const r = c.getBoundingClientRect();
     const s = "touches" in e ? e.touches[0] : e;
-    return { x: s.clientX - r.left, y: s.clientY - r.top };
+    const scaleX = c.width / r.width;
+    const scaleY = c.height / r.height;
+    return {
+      x: (s.clientX - r.left) * scaleX,
+      y: (s.clientY - r.top) * scaleY,
+    };
   };
 
   const start = useCallback((e: MouseEvent | TouchEvent) => {
