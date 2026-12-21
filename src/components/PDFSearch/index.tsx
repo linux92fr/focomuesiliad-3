@@ -251,6 +251,7 @@ export function PVSearchPage() {
   const [checkingCode, setCheckingCode] = useState(false);
   const [accessMessage, setAccessMessage] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -312,6 +313,7 @@ export function PVSearchPage() {
   };
 
   const downloadFile = async (filename: string) => {
+    setDownloadError(null);
     try {
       const authHeader = isAuthenticated ? await getAuthHeader() : {};
       const resp = await fetch(`${EDGE_FUNCTION_URL}/download`, {
@@ -327,7 +329,7 @@ export function PVSearchPage() {
       if (!resp.ok || !data?.url) throw new Error(data?.error ?? "Téléchargement indisponible");
       openExternalUrl(data.url);
     } catch {
-      // lien signé indisponible : réessayer plus tard
+      setDownloadError("Le téléchargement du PDF a échoué. Vérifiez votre accès ou réessayez dans quelques instants.");
     }
   };
 
@@ -702,6 +704,11 @@ export function PVSearchPage() {
       {/* Résultats */}
       <div className="flex-1 px-4 md:px-6 py-6 max-w-3xl w-full mx-auto space-y-8">
         <section>
+          {downloadError && (
+            <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+              {downloadError}
+            </p>
+          )}
           <div className="flex items-center gap-2 mb-4">
             <FileText className="w-4 h-4 text-red-600" />
             <h2 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
