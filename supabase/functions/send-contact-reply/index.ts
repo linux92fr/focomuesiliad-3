@@ -69,7 +69,7 @@ serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const bearerMatch = authHeader.match(/^Bearer\\s+(.+)$/i);
+  const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!bearerMatch) return jsonResponse({ error: "Unauthorized" }, 401);
 
   const { data: userResult, error: userError } = await callerClient.auth.getUser(
