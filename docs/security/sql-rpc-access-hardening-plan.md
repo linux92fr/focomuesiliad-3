@@ -453,3 +453,26 @@ Une table de métadonnées d'archives (document, ancien chemin, chemin privé, d
 Le versionnement natif Storage annoncé en public alpha le 1er décembre 2026 n'est pas retenu pour cette architecture : il ne remplace pas le cloisonnement entre bucket public et archives privées. Le mécanisme explicite de copie vers un bucket privé est retenu pour conserver une frontière de confidentialité claire.
 
 **État : décision d'architecture enregistrée ; aucune migration, aucun bucket, aucun objet Storage, aucun changement d'Edge Function et aucune modification du projet Supabase principal ou du projet Test n'ont été effectués à cette étape.**
+
+
+### Vérification du schéma réel avant intégration (lecture seule)
+
+Inspection en lecture seule du projet Supabase principal le 22 décembre 2026 :
+
+- `public.documents.id` est bien un UUID ; `file_path` et `file_name` sont NOT NULL ; `file_size` est un entier ; `updated_at` est NOT NULL ; `storage_provider` et `is_archived` sont présents.
+- `public.xlsx_form_submissions` existe avec `document_id`, `kind`, `payload`, `submitted_by`, `submitter_name` et `created_at`.
+- `public.xlsx_write_locks` existe, mais le relevé de colonnes du projet principal ne montre que `document_id` et `locked_until` : la colonne `lock_token` n'y est pas encore présente. Le durcissement du verrou n'est donc pas appliqué au projet principal.
+- Le bucket `documents` a été confirmé public lors de l'audit Storage précédent.
+
+Le projet Supabase Test utilisé pour les prototypes ne contient pas le schéma réel `public.documents` ni `public.xlsx_form_submissions` ; il ne constitue donc pas encore une préproduction représentative. Les tables fixtures créées pour les essais précédents ne suffisent pas à valider une migration complète.
+
+#### Garde-fous avant de poursuivre le code
+
+- Reconstituer le schéma de test par une méthode contrôlée et sans données personnelles, puis rejouer les migrations dans leur ordre réel.
+- Créer la migration avec `supabase migration new` via la CLI du dépôt ; cette session ne dispose pas d'un terminal/CLI Supabase utilisable pour générer et vérifier le fichier de migration. Ne pas inventer un nom de migration ni contourner l'historique.
+- Dans cette migration, ajouter la table de métadonnées d'archives avec RLS activée et aucun accès direct `anon`/`authenticated`, ainsi que les RPC réservées au rôle serveur. Les fonctions doivent valider les chemins, le document cible, le jeton et le bail ; elles ne doivent pas accepter un chemin arbitraire.
+- Créer `documents-archives` privé uniquement sur l'environnement de test après préparation du schéma et des policies ; aucune policy client ne doit ouvrir l'accès au bucket.
+- Adapter l'Edge Function pour renouveler le bail, archiver l'ancien objet et téléverser une nouvelle version sous chemin unique avant publication transactionnelle. Interrompre le traitement dès que le renouvellement échoue.
+- Vérifier les advisors et les politiques Storage avant toute validation d'intégration.
+
+**État de cette étape :** le schéma de production a été consulté en lecture seule et les prérequis réels sont documentés. Aucun changement de schéma, aucun bucket ni objet Storage n'a été créé sur le projet principal ou le projet Test. L'intégration applicative reste bloquée jusqu'à la disponibilité d'un environnement de test représentatif et de la CLI de migration.
