@@ -131,7 +131,7 @@ Deno.serve(async (req) => {
 
     if (!mailResponse.ok) {
       console.error("Resend resubscription email failed:", await mailResponse.text());
-      await admin.from("newsletter_resubscription_requests").delete().eq("email", email);
+      await admin.from("newsletter_resubscription_requests").delete().eq("token_hash", tokenHash);
     }
 
     return json({ message: GENERIC_MESSAGE });
