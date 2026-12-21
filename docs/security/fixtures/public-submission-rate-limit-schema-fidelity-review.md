@@ -165,3 +165,31 @@ Depuis la rédaction initiale de cette revue :
 La phrase de la section précédente indiquant que la migration et le rollback n'avaient pas été réexécutés après les modifications décrit l'état au moment de sa rédaction. La migration a depuis été réexécutée sur la fixture réduite. Le rollback durci n'a pas été rejoué après sa dernière modification.
 
 Aucune écriture n'a été effectuée sur UES ILIAD. Aucune ACL, policy, fonction, donnée, Edge Function, configuration ou secret de production n'a été modifié.
+
+
+## Analyse détaillée des policies Newsletter — 22 décembre 2026
+
+Lecture seule sur UES ILIAD. Les policies INSERT suivantes sont simultanément permissives :
+
+- Allow public to subscribe — rôle PUBLIC, WITH CHECK (true).
+- newsletter_sub_insert — rôles anon et authenticated, contrôles is_active=true, unsubscribed_at IS NULL, longueur <=255 et format d'e-mail.
+
+Pour une commande INSERT, les policies permissives applicables sont combinées par OR. La première policy autorise donc toute ligne au niveau RLS, même si la seconde expression échoue. Cette observation confirme un défaut de cohérence de politique : la policy restrictive ne limite pas effectivement l'INSERT public tant que la policy permissive WITH CHECK (true) demeure.
+
+La table possède néanmoins des contraintes CHECK SQL indépendantes :
+- newsletter_email_format : format d'e-mail ;
+- newsletter_email_length : longueur maximale 255 ;
+et une contrainte UNIQUE sur email. Ces contraintes peuvent rejeter des valeurs invalides ou doublons, mais elles ne garantissent pas is_active=true ni unsubscribed_at IS NULL. Les colonnes et valeurs par défaut doivent être examinées avec le flux applicatif avant toute correction.
+
+Les autres policies relevées sont :
+- ALL pour authenticated avec contrôle admin ;
+- DELETE public conditionné par auth.email() = email ;
+- SELECT authenticated sur sa propre adresse ;
+- UPDATE public conditionné par auth.email() = email avant et après modification ;
+- UPDATE service_role sans restriction de ligne.
+
+**Recommandation séparée :** identifier l'origine et l'usage de la policy historique "Allow public to subscribe", vérifier les valeurs par défaut de is_active et unsubscribed_at, puis préparer une migration ciblée qui retire ou resserre cette policy redondante après validation des parcours d'inscription et de désinscription. Ne pas modifier les policies Newsletter dans la migration du helper de limitation : ce serait un changement de périmètre et pourrait casser l'inscription publique. Aucun changement de policy n'a été appliqué.
+
+## État CI après correction du rollback
+
+Sur le commit b4305c26487316cd3cb43fea353a024ac4c15ed6 de la PR #66, les quatre workflows sont terminés avec succès : Deno, Frontend CI, ExcelJS dependency security et CodeQL. La PR demeure ouverte, en brouillon et non fusionnée.
