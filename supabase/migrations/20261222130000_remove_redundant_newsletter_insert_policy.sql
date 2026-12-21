@@ -41,12 +41,16 @@ BEGIN
     AND policyname = 'Allow public to subscribe';
 
   IF FOUND THEN
+    -- The policy being removed must be exactly the permissive public INSERT
+    -- policy: both API roles, no extra role, and an unconditional WITH CHECK.
     IF v_policy.cmd <> 'INSERT'
       OR v_policy.permissive <> 'PERMISSIVE'
+      OR cardinality(v_policy.roles) <> 2
+      OR NOT (v_policy.roles @> ARRAY['anon', 'authenticated']::name[])
       OR v_policy.with_check IS DISTINCT FROM 'true'
     THEN
       RAISE EXCEPTION
-        'Unexpected definition for policy "Allow public to subscribe"; refusing to drop it.';
+        'Unexpected definition or role scope for policy "Allow public to subscribe"; refusing to drop it.';
     END IF;
   ELSE
     RAISE NOTICE 'Policy "Allow public to subscribe" is already absent; nothing to remove.';
