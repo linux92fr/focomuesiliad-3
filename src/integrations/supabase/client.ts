@@ -22,7 +22,11 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 const rawSupabaseUrl = cleanEnvValue(import.meta.env.VITE_SUPABASE_URL);
-const rawSupabaseKey = cleanEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
+// Prefer the modern publishable key. Keep the legacy variable as a temporary
+// fallback so existing Kinsta environments continue to work during migration.
+const rawPublishableKey = cleanEnvValue(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY);
+const rawLegacyAnonKey = cleanEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
+const rawSupabaseKey = rawPublishableKey || rawLegacyAnonKey;
 
 const SUPABASE_URL = !PLACEHOLDER_VALUES.has(rawSupabaseUrl) && isValidHttpUrl(rawSupabaseUrl)
   ? rawSupabaseUrl
@@ -36,7 +40,7 @@ export const isSupabaseConfigured = Boolean(SUPABASE_KEY);
 
 if (!isSupabaseConfigured) {
   console.warn(
-    '[FO COM] VITE_SUPABASE_ANON_KEY is not set — running with offline Supabase stub so the preview can boot.'
+    '[FO COM] VITE_SUPABASE_PUBLISHABLE_KEY (or legacy VITE_SUPABASE_ANON_KEY) is not set — running with offline Supabase stub so the preview can boot.'
   );
 }
 
@@ -106,7 +110,7 @@ export const supabase = createClient<Database>(SUPABASE_URL, OFFLINE_SUPABASE_KE
   ...(isSupabaseConfigured ? {} : { global: { fetch: offlineFetch } }),
 });
 
-// Valeurs résolues, réutilisables pour un upload direct (XHR) plus robuste sur mobile
-// que le fetch multipart de supabase-js (voir uploadFileViaXHR dans MesDocuments).
+// Legacy export name retained to avoid breaking existing direct-XHR callers.
+// The value may now be either the publishable key or the legacy anon key.
 export const SUPABASE_PROJECT_URL = SUPABASE_URL;
 export const SUPABASE_ANON_KEY = SUPABASE_KEY;
