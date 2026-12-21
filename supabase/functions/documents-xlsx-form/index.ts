@@ -587,8 +587,8 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
     throw new HttpError(403, "Seul un administrateur peut renseigner la ligne d'un autre titulaire.");
   }
   const doc = await resolveDoc(SONDAGE_FILE_NAME);
-  const locked = await acquireLock(doc.id);
-  if (!locked) {
+  const lockToken = await acquireLock(doc.id);
+  if (!lockToken) {
     throw new HttpError(429, "Une autre saisie est en cours sur ce fichier, réessayez dans quelques secondes.");
   }
   try {
@@ -688,7 +688,7 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
       size,
     };
   } finally {
-    await releaseLock(doc.id);
+    await releaseLock(doc.id, lockToken);
   }
 }
 
