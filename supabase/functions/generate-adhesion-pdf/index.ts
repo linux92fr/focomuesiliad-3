@@ -76,7 +76,8 @@ function validatePayload(payload: Record<string, unknown>) {
     return "Code postal invalide.";
   }
   const email = clean(payload.mail_pers).toLowerCase();
-  if (email && !isValidEmail(email)) return "Adresse e-mail personnelle invalide.";
+  if (!email) return "Adresse e-mail personnelle obligatoire.";
+  if (!isValidEmail(email)) return "Adresse e-mail personnelle invalide.";
   const professionalEmail = clean(payload.mail_pro).toLowerCase();
   if (professionalEmail && !isValidEmail(professionalEmail)) {
     return "Adresse e-mail professionnelle invalide.";
