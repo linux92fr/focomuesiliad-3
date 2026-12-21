@@ -15,6 +15,7 @@ DECLARE
   v_helper_owner text;
   v_bad_callers integer;
   v_id_sequence text;
+  v_rls_enabled boolean;
 BEGIN
   SELECT pg_catalog.pg_get_userbyid(p.proowner)
     INTO v_helper_owner
@@ -25,6 +26,20 @@ BEGIN
 
   IF v_helper_owner IS DISTINCT FROM 'postgres' THEN
     RAISE EXCEPTION 'Précondition refusée : propriétaire helper attendu postgres, trouvé %', v_helper_owner;
+  END IF;
+
+  IF pg_catalog.to_regclass('public.public_submission_events') IS NULL
+     OR pg_catalog.to_regclass('public.formation_requests') IS NULL
+     OR pg_catalog.to_regclass('public.contact_messages') IS NULL
+     OR pg_catalog.to_regclass('public.newsletter_subscribers') IS NULL THEN
+    RAISE EXCEPTION 'Précondition refusée : une table nécessaire est absente';
+  END IF;
+
+  SELECT c.relrowsecurity INTO v_rls_enabled
+  FROM pg_catalog.pg_class c
+  WHERE c.oid = 'public.public_submission_events'::pg_catalog.regclass;
+  IF v_rls_enabled IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Précondition refusée : RLS doit être activée sur public_submission_events';
   END IF;
 
   v_id_sequence := pg_catalog.pg_get_serial_sequence('public.public_submission_events', 'id');
@@ -57,8 +72,17 @@ BEGIN
       OR NOT ('search_path=public' = ANY(COALESCE(p.proconfig, ARRAY[]::text[])))
     );
 
-  IF v_bad_callers <> 0 THEN
-    RAISE EXCEPTION 'Précondition refusée : fonctions trigger manquantes ou propriétaires/configurations inattendus';
+  IF v_bad_callers <> 3 THEN
+    RAISE EXCEPTION 'Précondition refusée : % des 3 fonctions trigger ont un propriétaire ou une configuration inattendus', v_bad_callers;
+  END IF;
+
+  IF (SELECT pg_catalog.count(*) FROM pg_catalog.pg_trigger t
+      WHERE NOT t.tgisinternal AND t.tgfoid IN (
+        pg_catalog.to_regprocedure('public.guard_formation_submission()'),
+        pg_catalog.to_regprocedure('public.guard_contact_submission()'),
+        pg_catalog.to_regprocedure('public.guard_newsletter_submission()')
+      ) AND t.tgenabled <> 'D') <> 3 THEN
+    RAISE EXCEPTION 'Précondition refusée : le nombre de triggers de garde actifs est inattendu';
   END IF;
 
   IF NOT EXISTS (
