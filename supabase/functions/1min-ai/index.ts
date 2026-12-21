@@ -7,6 +7,7 @@ const ONE_MIN_API_KEY = Deno.env.get("ONEMIN_API_KEY") ?? "";
 const ALLOWED_ORIGINS = new Set([
   "https://focomues-iliad.fr",
   "https://www.focomues-iliad.fr",
+  "https://focomuesiliad-3-a9bf9.kinsta.page",
 ]);
 
 // Ports de développement utilisés par les applications historique et v3.
@@ -30,7 +31,7 @@ function isAllowedOrigin(origin: string | null): boolean {
 
 function cors(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
@@ -156,7 +157,7 @@ Deno.serve(async (req) => {
   const canUseText = isAdmin || ["redacteur", "representant", "secretaire"].some((r) => roles.has(r));
   const rolesHasAny = (currentRoles: Set<string>, allowed: Set<string>) => [...allowed].some((role) => currentRoles.has(role));
   const canUseImages = isAdmin || roles.has("redacteur");
-  const canUseAssistant = ["admin", "redacteur", "representant", "secretaire", "tresorier", "gestionnaire_documents"].some((r) => roles.has(r));
+  const canUseAssistant = ["admin", "redacteur", "representant", "secretaire", "tresorier", "gestionnaire_documents", "utilisateur_ia"].some((r) => roles.has(r));
   if (!canUseAssistant) return json({ error: "Votre rôle ne permet pas d'utiliser cet assistant." }, 403, headers);
 
   let payload: { action?: string; text?: string; prompt?: string; size?: string; quality?: string; model?: string; reasoning?: string; messages?: Array<{role: string; content: string}> };
