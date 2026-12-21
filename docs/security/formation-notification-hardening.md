@@ -285,3 +285,33 @@ Le relevé `pg_get_functiondef` du projet UES ILIAD confirme les corps suivants.
 La fixture de test devra reprendre ces paramètres et la structure exacte de la table d'événements (id bigint, bucket text, identity_hash text, created_at timestamptz), mais ne doit pas créer des tables publiques factices aux noms des tables de production dans un projet partagé. Les tables minimales de test doivent être isolées dans un schéma ou une base jetable, avec les mêmes colonnes utilisées par les triggers. Il faudra également reprendre les contraintes et valeurs par défaut nécessaires à chaque INSERT de test, sans données réelles.
 
 Point de vigilance : le helper actuel ne valide pas explicitement `p_bucket`, `p_window_seconds` ou `p_max_requests`. Les tests S7 doivent donc d'abord caractériser le comportement actuel, puis vérifier que les validations proposées refusent les valeurs hors contrat, sans changer les trois paramètres métier des triggers. Le verrou utilise `hashtext` ; les essais de concurrence doivent confirmer le résultat fonctionnel malgré les collisions possibles de hash, sans supposer une unicité cryptographique du verrou.
+
+
+## Migration candidate — helper public de limitation (22 décembre 2026)
+
+Deux fichiers de travail ont été ajoutés, sans exécution :
+
+- `supabase/migrations/20261222090000_harden_public_submission_rate_helper.sql`
+- `docs/security/fixtures/rollback-public-submission-rate-helper.sql`
+
+La migration candidate :
+- vérifie en précondition le propriétaire `postgres`, les trois fonctions appelantes `SECURITY DEFINER` et leurs `search_path=public`, ainsi que la présence de leurs triggers actifs ;
+- remplace le helper avec `search_path = ''`, noms d'objets qualifiés, identité normalisée non vide et limitée à 1024 caractères ;
+- autorise uniquement les trois buckets constatés et impose exactement les fenêtres/seuils actuels (Formation 3600/2, Contact 900/2, Newsletter 3600/3) ;
+- révoque EXECUTE du helper et des trois fonctions trigger à `PUBLIC`, `anon`, `authenticated` et `service_role` ;
+- retire les privilèges SQL directs de `PUBLIC`, `anon` et `authenticated` sur la table d'événements et sa séquence, sans retirer les droits de `service_role` ;
+- conserve les triggers et leur logique métier, en passant leurs fonctions à `search_path = ''`.
+
+Le retrait d'EXECUTE à `service_role` sur le helper est volontaire : les trois triggers l'appellent depuis des fonctions `SECURITY DEFINER` détenues par `postgres`. Ce comportement doit être prouvé sur un environnement isolé fidèle au schéma live. La migration échoue volontairement si les propriétaires ou configurations observés ne correspondent pas aux préconditions ; elle ne doit pas être forcée.
+
+Le rollback restaure les corps et `search_path=public` relevés lors de l'audit, ainsi que les grants historiques observés sur helper, fonctions trigger, table et séquence. Il conserve les événements déjà enregistrés. Il ne constitue pas un rollback universel si les ACL ont changé indépendamment depuis l'audit.
+
+**Points restant à valider avant toute application, même en test :**
+1. La fixture actuelle est réduite et ne permet pas de prouver les propriétaires PostgreSQL réels ni les privilèges implicites de l'environnement.
+2. Restaurer un schéma de test fidèle avec les noms réels des fonctions, triggers, contraintes, propriétaires, grants, RLS et séquences.
+3. Vérifier le comportement PostgreSQL des fonctions trigger après révocation EXECUTE et le fonctionnement des trois INSERT publics.
+4. Tester les valeurs de paramètres invalides, les limites de longueur, les appels concurrents et le rollback.
+5. Revoir les ACL effectives par héritage de rôles et les privilèges de schéma.
+6. Faire relire la migration et son rollback avant toute exécution.
+
+Aucun SQL de cette migration ou du rollback n'a été exécuté. Aucun objet Supabase, privilège, trigger, fonction, donnée ou configuration distante n'a été modifié.
