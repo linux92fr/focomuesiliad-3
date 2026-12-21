@@ -236,3 +236,10 @@ This confirms the RPC's basic occupied-lock behavior in a sequential call sequen
 ### CI/test harness inspection
 
 The repository's .github/workflows/deno.yml runs deno lint supabase/functions and deno test -A supabase/functions on pushes and pull requests targeting main. The package.json has no Deno-specific script. No local Deno runtime or project checkout was available in this session, so no type-check, lint, or automated test result is claimed for this branch. A PR has not been opened and the workflow has not been triggered for this branch.
+
+
+### Deno unit-test scaffold — pure validation helpers
+
+Added `documents-xlsx-form/validation.ts` and `validation_test.ts`, then changed the Edge Function to import the shared `norm`, `parseDateInput` and `MEETING_SHEET_RE` helpers. The tests cover accent/apostrophe/dash normalization, nullish input handling, ISO date parsing and meeting-sheet naming. The handler retains the same helper behavior; this is a first testable seam, not yet coverage of HTTP identity, storage, workbook writes or lock-release paths.
+
+The repository Deno workflow will discover the new test file through `deno test -A supabase/functions`. It has **not** been run in this session; no passing CI or runtime result is claimed. The branch remains isolated and no function has been deployed.
