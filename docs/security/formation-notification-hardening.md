@@ -171,3 +171,53 @@ Sur `formations` :
 Le trigger de limitation s'exécute avant l'insertion publique et doit être conservé dans toute correction. Ne pas supprimer la protection existante en durcissant les fonctions.
 
 Aucune fonction, ACL, policy, trigger, table, rôle ou donnée n'a été modifié.
+
+
+## Audit des dépendances du helper de limitation — lecture seule (21 décembre 2026)
+
+Un contrôle complémentaire des catalogues PostgreSQL a identifié que le helper n'est pas utilisé uniquement par Formation. Trois fonctions trigger `SECURITY DEFINER`, toutes détenues par `postgres`, l'appellent :
+
+| Fonction appelante | Table protégée | Paramètres actuels |
+|---|---|---|
+| `guard_formation_submission()` | `public.formation_requests` | bucket `formation`, fenêtre 3600 s, seuil 2 |
+| `guard_contact_submission()` | `public.contact_messages` | bucket `contact`, fenêtre 900 s, seuil 2 |
+| `guard_newsletter_submission()` | `public.newsletter_subscribers` | bucket `newsletter`, fenêtre 3600 s, seuil 3 |
+
+Les trois triggers sont actifs. Le helper `public.enforce_public_submission_rate(text,text,integer,integer)` appartient à `postgres`, est `SECURITY DEFINER`, et son ACL live accorde EXECUTE à `PUBLIC`, `anon`, `authenticated` et `service_role`. Les trois fonctions trigger ont également ces ACL larges. Le `search_path` observé est `public` pour les quatre fonctions.
+
+**Conséquence importante :** ne pas restreindre le helper au seul bucket `formation` et ne pas modifier son contrat sans traiter simultanément les parcours Contact et Newsletter. Le helper est un point commun de protection à trois parcours publics.
+
+### Proposition SQL de revue — non appliquée
+
+Le propriétaire des trois fonctions appelantes et du helper est `postgres`. Une fonction `SECURITY DEFINER` s'exécute avec les privilèges de son propriétaire ; l'appel interne au helper peut donc être conservé après révocation des droits d'appel direct aux rôles API, sous réserve d'une validation en environnement de test. La proposition minimale à évaluer est :
+
+```sql
+-- Réduire l'exposition RPC du helper partagé.
+REVOKE EXECUTE ON FUNCTION public.enforce_public_submission_rate(text, text, integer, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Les fonctions SECURITY DEFINER propriétaires (postgres) continuent
+-- d'appeler le helper en tant que propriétaire.
+-- Ne pas accorder EXECUTE à anon/authenticated pour rétablir les appels.
+
+-- Réduire l'accès SQL direct à la table interne de comptage.
+REVOKE ALL PRIVILEGES ON TABLE public.public_submission_events
+  FROM PUBLIC, anon, authenticated;
+
+-- service_role et postgres ne sont pas modifiés par cette seconde instruction.
+```
+
+Cette proposition ne doit pas être exécutée telle quelle en production. Avant migration :
+1. reproduire la révocation dans un projet/branche de test et confirmer que les trois INSERT publics légitimes continuent de fonctionner via leurs triggers ;
+2. confirmer que `anon` et `authenticated` ne peuvent plus appeler directement le helper ni manipuler la table ;
+3. vérifier les éventuels droits hérités par appartenance à d'autres rôles et les privilèges accordés à `PUBLIC` ;
+4. examiner les ACL des trois fonctions trigger : leur révocation directe peut être envisagée séparément, mais ne pas la confondre avec l'ACL du helper ;
+5. définir une migration réversible et des tests de non-régression pour Formation, Contact et Newsletter.
+
+### Durcissement complémentaire du corps
+
+Lors de la migration, remplacer `SET search_path = public` des fonctions `SECURITY DEFINER` par un chemin minimal sûr, idéalement `SET search_path = ''`, puis qualifier explicitement les objets applicatifs par leur schéma. Les fonctions intégrées peuvent être qualifiées `pg_catalog` si nécessaire. Pour le helper, valider aussi les paramètres (`p_bucket` parmi les trois buckets constatés, durée et seuil dans des bornes explicites, identité non vide et de longueur limitée) sans modifier les seuils métier existants.
+
+Le contrôle live des ACL de `public.public_submission_events` confirme des privilèges SQL directs très larges accordés à `anon` et `authenticated` (dont SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES et TRIGGER). La table a RLS activée sans policy. Le `REVOKE ALL` proposé vise cette couche SQL distincte de RLS ; il doit être testé avec les triggers avant toute application.
+
+Aucune requête d'écriture n'a été exécutée. Aucun privilège, trigger, fonction, table ou donnée live n'a été modifié.
