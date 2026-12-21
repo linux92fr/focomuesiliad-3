@@ -246,3 +246,24 @@ The repository Deno workflow will discover the new test file through `deno test 
 
 
 Date validation was tightened in the extracted helper: syntactically ISO-shaped but impossible calendar dates (for example 30 February or an invalid month) now return `null`. Tests include leap-year acceptance and non-leap-year rejection. This is a deliberate validation improvement; the Deno suite still requires execution in CI or a Deno-enabled environment.
+
+
+### Review complémentaire — durée de bail et écriture XLSX
+
+Revue statique de `documents-xlsx-form/index.ts` et de la migration, sans exécution de l'Edge Function :
+
+- Les deux parcours (`epSubmit` et `sondageSubmit`) acquièrent un bail fixe de **45 secondes**.
+- Le bail n'est ni renouvelé pendant le téléchargement, le traitement ExcelJS et l'upload, ni vérifié atomiquement au moment de l'écriture Storage.
+- Si une opération dépasse 45 secondes, une seconde requête peut acquérir le verrou expiré. La première requête peut ensuite poursuivre et téléverser son ancien classeur après la seconde : le verrou à jeton empêche un ancien propriétaire de libérer le nouveau verrou, mais **n'empêche pas à lui seul une écriture tardive dans Storage**.
+- Le `finally` libère correctement avec le jeton acquis, y compris après une exception, mais cela ne résout pas le scénario d'expiration en cours d'opération.
+- `saveWorkbook` téléverse le classeur puis met à jour `documents.file_size/updated_at`. Si cette seconde mise à jour échoue, l'erreur est seulement journalisée ; le fichier peut donc être enregistré avec des métadonnées obsolètes.
+
+**Risque prioritaire avant fusion/déploiement :** l'expiration du bail pendant une écriture peut permettre une perte de mise à jour (écrasement par un classeur plus ancien). La durée de 45 secondes n'est pas justifiée par une mesure de durée maximale dans les éléments disponibles.
+
+**Remédiation à concevoir et tester avant toute mise en production :**
+1. Ajouter une RPC de renouvellement atomique du bail, conditionnée par le couple document_id + lock_token, et renouveler suffisamment tôt pendant les opérations longues ; rejeter toute opération dont le renouvellement échoue.
+2. Ajouter un contrôle du jeton juste avant l'upload comme défense complémentaire. Ce contrôle seul ne supprime toutefois pas la course entre la vérification et l'upload.
+3. Étudier une stratégie de fencing/versionnement qui empêche réellement un écrivain périmé de remplacer une version plus récente dans Storage, ou sérialiser l'écriture via un mécanisme transactionnel adapté.
+4. Rendre explicite le traitement d'échec de la mise à jour des métadonnées après upload et ajouter des tests d'échec/expiration.
+
+**Statut :** constat issu de la revue statique ; aucun scénario de perte de données n'a été reproduit. Aucun code de production, déploiement ou configuration Supabase n'a été modifié.
