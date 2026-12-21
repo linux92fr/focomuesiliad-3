@@ -274,3 +274,27 @@ This is a provisional recommendation, not an authorization to enable the feature
 ### Scope of this review
 
 Read-only review of official Supabase documentation/changelog and the repository branch. No Supabase Auth setting was enabled or changed; no SQL, Edge Function, migration, secret, source code, production resource, or test-project resource was changed. The native beta's actual enabled state on either linked project has not yet been queried.
+
+
+## Test-project configuration read attempt — 2026-12-21
+
+The official hosted-project guide confirms the read-only Management API endpoint:
+`GET https://api.supabase.com/v1/projects/{ref}/config/auth`.
+The documented response fields relevant to this decision are `passkey_enabled`, `webauthn_rp_id`, `webauthn_rp_display_name`, and `webauthn_rp_origins`. The endpoint requires a Supabase Management API access token with sufficient project permissions. Official API reference: https://supabase.com/docs/reference/api/v1-get-auth-service-config.
+
+The linked test project `ywylksnoepsuhcagcxda` was confirmed `ACTIVE_HEALTHY` (PostgreSQL 17.12, region eu-west-1). The available Supabase connector in this session exposes project metadata and database operations but does not expose a read-only Management API config operation. Therefore the Auth Passkey settings could not be queried; their state remains **unknown**, not disabled.
+
+No access token was requested, copied, stored, or exposed. No direct Management API request was possible through the available tools. No dashboard setting, Auth configuration, database object, function, secret, or other hosted resource was changed.
+
+### Exact next read-only check
+
+An authorized project administrator can run the following request from a trusted local terminal after setting their own Management API token in the environment (do not paste the token into chat):
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "https://api.supabase.com/v1/projects/ywylksnoepsuhcagcxda/config/auth" \
+  -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+  | jq '{passkey_enabled, webauthn_rp_id, webauthn_rp_display_name, webauthn_rp_origins}'
+```
+
+This is a GET-only request. Share only the four resulting non-secret values if a review is desired. Do not run the documented PATCH example as part of this check. Once the values are available, assess whether the RP ID and origin list match the intended FOCOM3 domains before any enablement proposal.
