@@ -183,3 +183,28 @@ References:
 - https://supabase.com/docs/guides/local-development/cli/testing-and-linting
 
 No Supabase resource was changed by this check.
+
+
+## Documentation re-check and implementation constraints (2026-12-21)
+
+The current Supabase documentation and changelog were rechecked before choosing an implementation path.
+
+- Supabase documents npm package imports in Edge Functions using `npm:` specifiers and recommends a separate, function-local `deno.json` for dependency isolation.
+- Supabase documents the local CLI Edge Runtime as the parity-oriented development environment; installing the standalone Deno CLI is primarily useful for editor tooling and Deno commands. The local Edge Runtime version still needs to be recorded during the compatibility check.
+- The generic Edge Functions documentation does not expose the exact managed Deno runtime version for this test project. The project metadata endpoint exposes database version/region/status, not the Edge Runtime's Deno version.
+- Changelog review found no relevant Edge Runtime breaking change in the current entries that changes this WebAuthn plan. The recent Edge Functions deploy optimization concerns skipping unchanged deploys and does not alter runtime compatibility.
+- The changelog also announces **Supabase Auth Passkeys (Beta)** (2026-05-28). This is a material alternative to maintaining custom WebAuthn ceremonies. Before building a bespoke implementation, assess the current beta's availability, limitations, migration path, and compatibility with the existing sign-in experience. Do not assume it can replace the existing flow until tested and product requirements are checked.
+
+### Dependency decision
+
+Do not add `@simplewebauthn/server@14.x` yet. The earlier noted Deno 2.4+ requirement is not proven against the managed runtime of this project. For a local-only compatibility gate:
+
+1. Record the pinned Supabase CLI version and the Edge Runtime version reported by `supabase start` / `supabase functions serve`.
+2. Create an isolated fixture outside production and pin the candidate package to an exact version in a function-local `deno.json`.
+3. Run Deno type-check, bundle/import resolution, and a minimal WebAuthn verification test with known-good and tampered fixtures.
+4. Record the exact runtime/package versions and results. Do not infer managed runtime compatibility solely from Postgres 17 metadata.
+5. If managed test deployment is needed to close the final parity gap, obtain explicit approval before deploying anything.
+
+### Scope reminder
+
+No runtime probe, Edge Function, migration, SQL, secret, or hosted resource was created or changed during this documentation review.
