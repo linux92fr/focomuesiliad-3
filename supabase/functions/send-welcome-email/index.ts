@@ -12,6 +12,23 @@ const json = (data: unknown, status = 200) =>
     headers: { ...CORS, "Content-Type": "application/json" },
   });
 
+function readDefaultSecretKey(): string | null {
+  const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === "object" && parsed !== null && "default" in parsed) {
+        const value = (parsed as Record<string, unknown>).default;
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
+    } catch {
+      console.error("Invalid SUPABASE_SECRET_KEYS environment variable");
+    }
+  }
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  return legacy?.trim() || null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
@@ -22,9 +39,16 @@ Deno.serve(async (req) => {
       return json({ error: "Paramètres manquants" }, 400);
     }
 
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const secretKey = readDefaultSecretKey();
+    if (!supabaseUrl || !secretKey) {
+      console.error("Supabase server configuration is incomplete");
+      return json({ error: "Service temporairement indisponible" }, 503);
+    }
+
     const serviceClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      supabaseUrl,
+      secretKey,
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
 
