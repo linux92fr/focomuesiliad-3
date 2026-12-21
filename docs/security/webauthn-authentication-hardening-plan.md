@@ -447,3 +447,31 @@ The current `vite.config.ts` sets `server.host: "0.0.0.0"` and `server.allowedHo
 - `vite.config.ts`: blob `01fccf4a4811008446f8c7eb5615cd0f2bb42c38`.
 
 No environment variable, secret, application source, deployment configuration, database, Auth setting, Edge Function, or hosted resource was changed. This commit only documents the isolation gate on the existing security work branch.
+
+
+## Decision gate and operator evidence checklist — 2026-12-21
+
+This section clarifies the next required evidence and prevents accidental test traffic to production.
+
+### Evidence required from the deployment administrator
+
+1. In Kinsta, inspect the environment variables for the exact preview/branch deployment currently being used. Confirm the value of `VITE_SUPABASE_URL` is exactly `https://ywylksnoepsuhcagcxda.supabase.co` (test project), not the production ref.
+2. Confirm `VITE_SUPABASE_PUBLISHABLE_KEY` is set to the publishable key issued by that same test project. Do not copy the key into chat, screenshots, tickets, or this plan.
+3. Confirm the preview was rebuilt/redeployed after those build-time variables were set, then verify the running browser bundle is targeting the test project. Vite `VITE_*` values are embedded at build time; changing the dashboard variable alone does not update an already-built bundle.
+4. From the test project's Supabase Auth configuration, obtain only these non-secret values using the previously documented read-only Management API GET: `passkey_enabled`, `webauthn_rp_id`, `webauthn_rp_display_name`, `webauthn_rp_origins`. Do not share the Management API token.
+5. Share only the four values and a confirmation that the preview bundle points to the test project. If the values cannot be read, keep the gate blocked; do not infer them from SDK opt-in or dashboard appearance.
+
+### Acceptance criteria before any browser ceremony
+
+- Test project ref verified in deployed preview runtime.
+- Auth native Passkeys enabled in test configuration, or an explicit approved test-only enablement plan exists.
+- RP ID matches the intended test relying-party domain and origins are exact HTTPS origins actually used by the preview; no wildcard or substring allowlist.
+- The preview domain is stable and suitable for WebAuthn RP ID constraints. If its Kinsta hostname is not an appropriate stable RP, use an approved dedicated test domain before registration.
+- Test users and recovery path are available; no production user is used.
+- All test cases remain isolated to the test project.
+
+### Stop conditions
+
+Stop if the environment's project ref is missing, ambiguous, or production; if the public key's project cannot be confirmed; if RP ID/origins are unknown or mismatched; or if the deployed preview bundle cannot be proven to use the intended test settings. Do not attempt a registration as a diagnostic shortcut.
+
+No configuration, application code, database, Auth setting, secret, or hosted resource was changed by adding this checklist.
