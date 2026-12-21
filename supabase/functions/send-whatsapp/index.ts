@@ -12,38 +12,37 @@ const json = (data: unknown, status = 200) =>
 
 const EDITOR_ROLES = "admin,secretaire,representant,redacteur";
 
-async function getCallerUserId(supabaseUrl: string, serviceKey: string, authHeader: string) {
+async function getCallerUserId(supabaseUrl: string, publishableKey: string, authHeader: string) {
   const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: { Authorization: authHeader, apikey: serviceKey },
+    headers: { Authorization: authHeader, apikey: publishableKey },
   });
   if (!res.ok) return null;
   const body = await res.json();
   return typeof body?.id === "string" ? body.id : null;
 }
 
-async function callerIsEditor(supabaseUrl: string, serviceKey: string, userId: string) {
+async function callerIsEditor(supabaseUrl: string, secretKey: string, userId: string) {
   const res = await fetch(
     `${supabaseUrl}/rest/v1/user_roles?user_id=eq.${userId}&role=in.(${EDITOR_ROLES})&select=role&limit=1`,
-    { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey } },
+    { headers: { apikey: secretKey } },
   );
   const roles = await res.json();
   return Array.isArray(roles) && roles.length > 0;
 }
 
-async function restGet(supabaseUrl: string, serviceKey: string, path: string) {
+async function restGet(supabaseUrl: string, secretKey: string, path: string) {
   const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
-    headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, Accept: "application/json" },
+    headers: { apikey: secretKey, Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`REST GET ${path} -> ${res.status}`);
   return res.json();
 }
 
-async function restInsert(supabaseUrl: string, serviceKey: string, table: string, row: Record<string, unknown>) {
+async function restInsert(supabaseUrl: string, secretKey: string, table: string, row: Record<string, unknown>) {
   await fetch(`${supabaseUrl}/rest/v1/${table}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${serviceKey}`,
-      apikey: serviceKey,
+      apikey: secretKey,
       "Content-Type": "application/json",
       Prefer: "return=minimal",
     },
@@ -61,7 +60,20 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const readDefault = (name: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS", legacyName: string): string => {
+    const raw = Deno.env.get(name);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.default === "string" && parsed.default.trim()) return parsed.default.trim();
+      } catch {
+        console.error(`Invalid JSON in ${name}`);
+      }
+    }
+    return Deno.env.get(legacyName) ?? "";
+  };
+  const publishableKey = readDefault("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+  const secretKey = readDefault("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
   const accessToken = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
   const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
   const apiVersion = Deno.env.get("WHATSAPP_API_VERSION") ?? "v22.0";
@@ -71,15 +83,16 @@ Deno.serve(async (req) => {
     event: Deno.env.get("WHATSAPP_TEMPLATE_EVENT") ?? "nouvel_evenement",
   };
 
+  if (!supabaseUrl || !publishableKey || !secretKey) return json({ error: "Configuration Supabase incomplète." }, 503);
   if (!accessToken || !phoneNumberId) {
     return json({ error: "Secrets WhatsApp manquants : définir WHATSAPP_ACCESS_TOKEN et WHATSAPP_PHONE_NUMBER_ID" }, 503);
   }
 
   const authHeader = req.headers.get("Authorization") ?? "";
   if (!authHeader.startsWith("Bearer ")) return json({ error: "Non autorisé" }, 401);
-  const userId = await getCallerUserId(supabaseUrl, serviceKey, authHeader);
+  const userId = await getCallerUserId(supabaseUrl, publishableKey, authHeader);
   if (!userId) return json({ error: "Token invalide" }, 401);
-  if (!(await callerIsEditor(supabaseUrl, serviceKey, userId))) return json({ error: "Accès refusé" }, 403);
+  if (!(await callerIsEditor(supabaseUrl, secretKey, userId))) return json({ error: "Accès refusé" }, 403);
 
   let payload: { kind?: unknown; id?: unknown };
   try {
@@ -96,12 +109,12 @@ Deno.serve(async (req) => {
   let title: string;
   let url: string;
   if (kind === "article") {
-    const rows = await restGet(supabaseUrl, serviceKey, `articles?id=eq.${id}&is_published=eq.true&select=title,slug&limit=1`);
+    const rows = await restGet(supabaseUrl, secretKey, `articles?id=eq.${id}&is_published=eq.true&select=title,slug&limit=1`);
     if (!Array.isArray(rows) || rows.length === 0) return json({ error: "Article introuvable ou non publié" }, 404);
     title = String(rows[0].title ?? "");
     url = `${siteUrl}/actualites/${rows[0].slug}`;
   } else {
-    const rows = await restGet(supabaseUrl, serviceKey, `events?id=eq.${id}&is_public=eq.true&select=title&limit=1`);
+    const rows = await restGet(supabaseUrl, secretKey, `events?id=eq.${id}&is_public=eq.true&select=title&limit=1`);
     if (!Array.isArray(rows) || rows.length === 0) return json({ error: "Événement introuvable ou non public" }, 404);
     title = String(rows[0].title ?? "");
     url = `${siteUrl}/agenda`;
@@ -110,7 +123,7 @@ Deno.serve(async (req) => {
   const prefColumn = kind === "article" ? "notify_articles" : "notify_actions";
   const subscribers = await restGet(
     supabaseUrl,
-    serviceKey,
+    secretKey,
     `notification_preferences?select=user_id,whatsapp_number&notify_whatsapp=eq.true&whatsapp_number=not.is.null&${prefColumn}=eq.true`,
   );
 
@@ -165,7 +178,7 @@ Deno.serve(async (req) => {
       providerResponse = { error: String(err) };
     }
 
-    await restInsert(supabaseUrl, serviceKey, "whatsapp_notifications", {
+    await restInsert(supabaseUrl, secretKey, "whatsapp_notifications", {
       user_id: sub?.user_id ?? null,
       kind,
       target_id: id,
