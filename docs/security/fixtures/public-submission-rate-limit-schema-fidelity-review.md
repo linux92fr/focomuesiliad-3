@@ -120,3 +120,48 @@ La migration et le rollback n'ont pas été réexécutés après ces modificatio
 ## Garde-fous
 
 Cette revue est en lecture seule côté UES ILIAD. Le projet jetable contient uniquement des données synthétiques de test. Aucune migration, ACL, policy, fonction, donnée, Edge Function, secret ou configuration de production n'a été modifié.
+
+
+## Vérification ACL/RLS live complémentaire — 22 décembre 2026
+
+Lecture seule sur UES ILIAD (qinekdmyycyujsrcsfbe). Cette vérification a été réalisée après la recette de la migration corrigée sur le projet jetable.
+
+### Fonctions
+
+Les quatre fonctions live (enforce_public_submission_rate et les trois fonctions guard_*_submission) sont encore en SECURITY DEFINER, avec search_path=public. Les ACL effectives cataloguées accordent toujours EXECUTE à anon, authenticated, service_role et postgres.
+
+Cela confirme que la migration candidate n'a pas été appliquée sur UES ILIAD. Le risque d'appel direct du helper demeure donc présent en production tant que la correction n'est pas autorisée et appliquée.
+
+### Tables et RLS
+
+RLS est activée sur les quatre tables :
+- public_submission_events
+- formation_requests
+- contact_messages
+- newsletter_subscribers
+
+Elle n'est pas forcée (FORCE ROW LEVEL SECURITY absent) sur ces tables.
+
+Les ACL SQL cataloguées accordent à anon et authenticated des privilèges directs étendus sur les quatre tables, y compris SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES et TRIGGER. Les droits observés sur public_submission_events sont donc eux aussi larges. RLS reste une couche de filtrage distincte ; ces grants ne prouvent pas à eux seuls que les rôles peuvent lire ou modifier des lignes. Sur public_submission_events, aucune policy RLS n'a été relevée, ce qui bloque normalement l'accès aux lignes par ces rôles malgré les grants. La configuration exacte des schémas exposés par PostgREST/Data API n'a pas été confirmée pendant cette vérification.
+
+**Conséquence :** ne pas réduire les grants des trois tables métier dans le cadre de cette migration ciblée sans analyse séparée des appels frontend, des policies et des privilèges requis. Pour public_submission_events, la migration candidate révoque les grants directs anon/authenticated et le droit d'usage de la séquence, ce qui est cohérent avec son rôle de table interne.
+
+### Policies relevées
+
+- formation_requests : INSERT public limité aux statuts/champs initiaux attendus ; SELECT et UPDATE réservés à gestionnaire_formation.
+- contact_messages : INSERT public avec contrôles de statut, champs de réponse vides et format d'e-mail ; lecture/mise à jour par les rôles de personnel prévus ; suppression réservée à admin.
+- newsletter_subscribers : plusieurs policies publiques d'INSERT sont présentes. L'une autorise l'INSERT avec WITH CHECK (true), tandis qu'une autre impose notamment is_active=true, unsubscribed_at IS NULL, une longueur maximale et un format d'e-mail.
+
+Les policies RLS permissives d'une même commande sont combinées par OR. Par conséquent, la policy newsletter avec WITH CHECK (true) neutralise comme restriction RLS les conditions de l'autre policy d'INSERT. Cela ne signifie pas automatiquement qu'une donnée invalide est stockée : les contraintes SQL de la table peuvent encore la refuser. Il faut toutefois examiner séparément les contraintes live et les usages avant de proposer une correction de cette policy. Ce point est hors du périmètre de la migration du helper et ne doit pas être modifié dans celle-ci.
+
+### Mise à jour des résultats de recette
+
+Depuis la rédaction initiale de cette revue :
+- la migration candidate avec les préconditions corrigées a été réappliquée avec succès sur le projet jetable ;
+- les contrôles post-migration confirment les trois triggers actifs, RLS activée, quatre fonctions SECURITY DEFINER avec search_path vide et refus des accès directs anon au helper, à la table et à la séquence ;
+- les parcours synthétiques ont confirmé deux insertions Formation, deux Contact et trois Newsletter, puis le refus des tentatives suivantes par quota ;
+- les résultats restent limités à la fixture réduite et ne remplacent pas un clone DDL fidèle ni des tests PostgREST avec de vrais JWT.
+
+La phrase de la section précédente indiquant que la migration et le rollback n'avaient pas été réexécutés après les modifications décrit l'état au moment de sa rédaction. La migration a depuis été réexécutée sur la fixture réduite. Le rollback durci n'a pas été rejoué après sa dernière modification.
+
+Aucune écriture n'a été effectuée sur UES ILIAD. Aucune ACL, policy, fonction, donnée, Edge Function, configuration ou secret de production n'a été modifié.
