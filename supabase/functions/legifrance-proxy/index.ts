@@ -30,38 +30,37 @@ const API_BASE = IS_SANDBOX
 const CLIENT_ID = Deno.env.get("LEGIFRANCE_CLIENT_ID") ?? "";
 const CLIENT_SECRET = Deno.env.get("LEGIFRANCE_CLIENT_SECRET") ?? "";
 
-const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+// Origines navigateur explicitement autorisées pour les applications FO COM.
+const ALLOWED_ORIGINS = new Set([
+  "https://focomues-iliad.fr",
+  "https://www.focomues-iliad.fr",
+]);
 
-/** Liste blanche : action → endpoint POST de l'API Légifrance. */
-const ACTIONS: Record<string, string> = {
-  search: "/search",
-  suggest: "/suggest",
-  getArticle: "/consult/getArticle",
-  getArticleWithId: "/consult/getArticleWithIdEliOrAlias",
-  consultCode: "/consult/code",
-  consultLegi: "/consult/legiPart",
-  consultJuri: "/consult/juri",
-  consultKaliText: "/consult/kaliText",
-  consultJorf: "/consult/jorf",
-  tableMatieres: "/consult/code/tableMatieres",
-  ping: "/search/ping",
-};
+// Ports de développement utilisés par les applications historique et v3.
+const LOCAL_DEVELOPMENT_PORTS = new Set(["3000", "5173", "8080"]);
+
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+
+  try {
+    const url = new URL(origin);
+    return (
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+      LOCAL_DEVELOPMENT_PORTS.has(url.port)
+    );
+  } catch {
+    return false;
+  }
+}
 
 function getCorsHeaders(origin: string | null): Record<string, string> {
-  const allowed =
-    ALLOWED_ORIGINS.length === 0 ||
-    (origin !== null &&
-      (ALLOWED_ORIGINS.includes(origin) ||
-        origin.startsWith("http://localhost") ||
-        origin.startsWith("http://127.0.0.1")));
-
   return {
-    "Access-Control-Allow-Origin": allowed && origin ? origin : "null",
+    "Access-Control-Allow-Origin": isAllowedOrigin(origin) ? origin! : "null",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
   };
 }
 
