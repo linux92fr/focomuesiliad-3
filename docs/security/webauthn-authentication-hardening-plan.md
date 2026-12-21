@@ -312,3 +312,24 @@ Read-only inspection of the working branch's root manifests confirms:
 The locked Supabase JS version is above the documented minimum `2.105.0` for the experimental native Passkeys API. This establishes package-version eligibility only; it does **not** establish that the feature is enabled on the hosted project, that the API behaves correctly in this app, or that browser/session flows pass. The feature remains experimental and requires explicit client opt-in.
 
 No dependency, lockfile, application source, Supabase setting, or hosted resource was changed in this check.
+
+
+## Frontend compatibility review: native Passkeys API — 2026-12-21
+
+Read-only review of the current branch frontend found an important existing condition:
+
+1. `src/integrations/supabase/client.ts` already initializes the shared Supabase client with `auth.experimental.passkey: true`. The client opt-in required by the documented experimental API is therefore already present on this branch. This does **not** prove hosted Auth Passkeys are enabled.
+2. `src/components/AuthModal.tsx` still authenticates through the custom `webauthn-authenticate` Edge Function, `@simplewebauthn/browser`, and then `supabase.auth.verifyOtp({ type: "magiclink" })`. It does not call `supabase.auth.signInWithPasskey()`.
+3. `src/pages/Profile.tsx` still registers via custom `webauthn-register` and `startRegistration()`; it lists and deletes records directly from `public.passkey_credentials`. It does not use `supabase.auth.registerPasskey()` or `supabase.auth.passkey.list/update/delete()`.
+4. The frontend passes email and userId in custom registration request bodies, and its two-step custom ceremony does not pass a server-issued ceremony identifier. These are consistent with the previously documented custom-flow weaknesses.
+5. The native API could replace the custom registration/authentication and management calls without requiring the browser-side `@simplewebauthn/browser` ceremony for the high-level methods. However, the current UI needs deliberate adaptation: native `signInWithPasskey()` is discoverable and does not require the email-first custom flow; native passkey metadata has a different shape from the custom table's `device_type` field; renaming uses the native `update()` method; and list/delete must target the Auth-managed credential records.
+
+### Compatibility conclusion
+
+The branch is already opted into the experimental SDK surface, but the application continues to use only the custom Edge Function and custom table flows. This is a partial preparation, not a native migration. The existing `experimental.passkey: true` option must not be interpreted as enabling the hosted Auth feature.
+
+### Safe migration boundary
+
+Before changing frontend code, confirm the test project's hosted Auth config through the documented read-only Management API request and verify its RP ID/origins. Then prepare a test-only frontend migration plan covering login, registration, list, rename, delete, account confirmation requirements, recovery, and old custom credential handling. Do not delete or disable the existing custom functions or tables during evaluation. Existing custom records must not be assumed importable into Supabase Auth; users may need to re-enroll after a successful test migration.
+
+No frontend source, dependency, lockfile, Supabase Auth setting, Edge Function, database object, or hosted resource was changed in this review.
