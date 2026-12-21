@@ -1,7 +1,25 @@
 import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const LEGACY_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+
+function readDefaultPublishableKey(): string | null {
+  const raw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === "object" && parsed !== null && "default" in parsed) {
+        const value = (parsed as Record<string, unknown>).default;
+        if (typeof value === "string" && value.trim()) return value.trim();
+      }
+    } catch {
+      console.error("Invalid SUPABASE_PUBLISHABLE_KEYS environment variable");
+    }
+  }
+  return LEGACY_ANON_KEY.trim() || null;
+}
+
+const PUBLISHABLE_KEY = readDefaultPublishableKey();
 const ONE_MIN_API_KEY = Deno.env.get("ONEMIN_API_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_TOKEN") ?? "";
 const REPOSITORY = "linux92fr/focom-ues-iliad2";
@@ -64,7 +82,7 @@ async function requireAdmin(req: Request) {
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
   if (!token || token === authHeader) throw new Error("Authentification requise.");
-  const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  const supabase = createClient(SUPABASE_URL, PUBLISHABLE_KEY ?? "", {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -80,7 +98,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, headers);
   if (!origin || headers["Access-Control-Allow-Origin"] === "null") return json({ error: "Origine non autorisée." }, 403, headers);
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !ONE_MIN_API_KEY || !GITHUB_TOKEN) {
+  if (!SUPABASE_URL || !PUBLISHABLE_KEY || !ONE_MIN_API_KEY || !GITHUB_TOKEN) {
     return json({ error: "Configuration serveur incomplète. Secrets requis : ONEMIN_API_KEY et GITHUB_TOKEN." }, 503, headers);
   }
   try {
