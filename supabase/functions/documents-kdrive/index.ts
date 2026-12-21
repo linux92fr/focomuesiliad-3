@@ -13,6 +13,19 @@ const KDRIVE_API_TOKEN = Deno.env.get("KDRIVE_API_TOKEN")!;
 const KDRIVE_DRIVE_ID = Deno.env.get("KDRIVE_DRIVE_ID")!;
 const KDRIVE_DIRECTORY_ID = Deno.env.get("KDRIVE_DIRECTORY_ID")!;
 
+function readDefaultApiKey(dictionaryName: "SUPABASE_PUBLISHABLE_KEYS" | "SUPABASE_SECRET_KEYS"): string | null {
+  const raw = Deno.env.get(dictionaryName);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const value = parsed.default;
+    return typeof value === "string" && value.length > 0 ? value : null;
+  } catch {
+    console.error(`[documents-kdrive] Invalid ${dictionaryName} JSON`);
+    return null;
+  }
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -24,18 +37,27 @@ function kdriveHeaders(extra?: Record<string, string>) {
   return { Authorization: `Bearer ${KDRIVE_API_TOKEN}`, ...extra };
 }
 
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+const PUBLISHABLE_KEY = readDefaultApiKey("SUPABASE_PUBLISHABLE_KEYS")
+  ?? Deno.env.get("SUPABASE_ANON_KEY");
+const SECRET_KEY = readDefaultApiKey("SUPABASE_SECRET_KEYS")
+  ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
 function serviceClient() {
+  if (!SUPABASE_URL || !SECRET_KEY) throw new Error("Configuration Supabase serveur indisponible");
   return createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    SUPABASE_URL,
+    SECRET_KEY,
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }
 
 async function getCaller(authHeader: string) {
+  if (!SUPABASE_URL || !PUBLISHABLE_KEY) throw new Error("Configuration Supabase Auth indisponible");
   const anonClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    SUPABASE_URL,
+    PUBLISHABLE_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } },
   );
   const { data: { user } } = await anonClient.auth.getUser(authHeader.replace("Bearer ", ""));
   return user;
