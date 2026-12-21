@@ -101,5 +101,5 @@ jobs:
         run: npm run build
         env:
           VITE_SUPABASE_URL: https://qinekdmyycyujsrcsfbe.supabase.co
-          # Build only needs a non-secret placeholder; no Supabase requests run at build time.
-          VITE_SUPABASE_ANON_KEY: ci-build-placeholder
+          # Public publishable-key placeholder; no Supabase requests run at build time.
+          VITE_SUPABASE_PUBLISHABLE_KEY: ci-build-placeholder
