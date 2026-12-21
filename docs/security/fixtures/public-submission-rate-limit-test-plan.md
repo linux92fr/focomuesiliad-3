@@ -130,6 +130,10 @@ FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL PRIVILEGES
 ON TABLE public.public_submission_events
 FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL PRIVILEGES
+ON SEQUENCE public.public_submission_events_id_seq
+FROM PUBLIC, anon, authenticated;
 ```
 
 Le propriétaire `postgres` conserve ses droits de propriétaire. Les
