@@ -160,7 +160,7 @@ function AdminPVDepotContent() {
   const [confirmPurgeDuplicates, setConfirmPurgeDuplicates] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<string | null>(null);
 
-  const loadFiles = async () => {
+  const loadFiles = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setLoading(false);
       return;
@@ -237,17 +237,17 @@ function AdminPVDepotContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [ ]);
 
   React.useEffect(() => {
     if (!isSupabaseConfigured) return;
     const timer = window.setTimeout(() => void loadFiles(), 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [loadFiles]);
 
-  const setStatus = (path: string, status: FileStatus) => {
+  const setStatus = useCallback((path: string, status: FileStatus) => {
     setFileStatuses((prev) => ({ ...prev, [path]: status }));
-  };
+  }, []);
 
   const extractNativeText = async (arrayBuffer: ArrayBuffer): Promise<string> => {
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
@@ -421,7 +421,7 @@ function AdminPVDepotContent() {
     }
   };
 
-  const uploadAndIndex = async (file: File) => {
+  const uploadAndIndex = useCallback(async (file: File) => {
     const storagePath = selectedType === "CSE"
       ? `${selectedType}/${selectedYear}/${sanitizeStorageKey(file.name)}`
       : `${selectedType}/${sanitizeStorageKey(file.name)}`;
@@ -468,7 +468,7 @@ function AdminPVDepotContent() {
         message: err instanceof Error ? err.message : "Erreur inconnue",
       });
     }
-  };
+  }, [loadFiles, selectedType, selectedYear]);
 
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
