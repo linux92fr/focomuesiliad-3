@@ -10,6 +10,7 @@ const API_VERSION = "2022-11-28";
 const ALLOWED_ORIGINS = new Set([
   "https://focomues-iliad.fr",
   "https://www.focomues-iliad.fr",
+  ...(Deno.env.get("ALLOWED_ORIGIN") ?? "").split(",").map((value) => value.trim()).filter(Boolean),
 ]);
 
 // Ports de développement utilisés par les applications historique et v3.
@@ -22,6 +23,7 @@ function isAllowedOrigin(origin: string | null): boolean {
   try {
     const url = new URL(origin);
     return (
+      url.origin === origin &&
       url.protocol === "http:" &&
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
       LOCAL_DEVELOPMENT_PORTS.has(url.port)
@@ -33,7 +35,7 @@ function isAllowedOrigin(origin: string | null): boolean {
 
 function cors(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
