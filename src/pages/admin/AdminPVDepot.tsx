@@ -50,9 +50,13 @@ interface FileStatus {
 
 interface TemporaryStorageObject {
   path: string;
+  filename: string;
   kind: "staging" | "backup";
-  size: number;
-  created_at: string;
+  size: number | null;
+  created_at: string | null;
+  final_exists: boolean | null;
+  indexed_chunks: number | null;
+  lock_active: boolean | null;
 }
 
 async function getAuthHeader(): Promise<Record<string, string>> {
@@ -329,39 +333,12 @@ function AdminPVDepotContent() {
   const scanTemporaryStorageObjects = async () => {
     setScanningTemporaryObjects(true);
     try {
-      const found: TemporaryStorageObject[] = [];
-      const operationPattern = /^\.(.+)\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
-      const inspect = (prefix: string, items: Awaited<ReturnType<typeof listAllStorageObjects>>) => {
-        for (const item of items) {
-          if (!item.metadata || item.name === ".emptyFolderPlaceholder") continue;
-          const match = operationPattern.exec(item.name);
-          if (!match) continue;
-          found.push({
-            path: prefix ? `${prefix}/${item.name}` : item.name,
-            kind: match[2].toLowerCase() === "upload" ? "staging" : "backup",
-            size: item.metadata.size ?? 0,
-            created_at: item.created_at ?? "",
-          });
-        }
-      };
-
-      const rootItems = await listAllStorageObjects("", { column: "name", order: "asc" });
-      inspect("", rootItems);
-      for (const folder of rootItems) {
-        if (folder.metadata || folder.name === ".emptyFolderPlaceholder") continue;
-        const levelTwo = await listAllStorageObjects(folder.name, { column: "name", order: "asc" });
-        inspect(folder.name, levelTwo);
-        for (const childFolder of levelTwo) {
-          if (childFolder.metadata || childFolder.name === ".emptyFolderPlaceholder") continue;
-          const prefix = `${folder.name}/${childFolder.name}`;
-          inspect(prefix, await listAllStorageObjects(prefix, { column: "name", order: "asc" }));
-        }
-      }
-      found.sort((a, b) => a.created_at.localeCompare(b.created_at));
-      setTemporaryObjects(found);
-      toast.success(`${found.length} objet(s) temporaire(s) recensé(s). Aucune suppression effectuée.`);
+      const result = await callStorageMutation({ action: "storage-artifacts-diagnostic" });
+      if (!Array.isArray(result.artifacts)) throw new Error("Réponse de diagnostic invalide.");
+      setTemporaryObjects(result.artifacts as TemporaryStorageObject[]);
+      toast.success(`${result.artifacts.length} objet(s) temporaire(s) diagnostiqué(s). Aucune modification effectuée.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Impossible d'inventorier les fichiers temporaires.");
+      toast.error(err instanceof Error ? err.message : "Impossible de diagnostiquer les fichiers temporaires.");
     } finally {
       setScanningTemporaryObjects(false);
     }
@@ -1301,6 +1278,7 @@ function AdminPVDepotContent() {
                   </div>
                   <p className="font-mono break-all text-slate-700">{item.path}</p>
                   <p className="text-slate-500">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : "Date inconnue"}</p>
+                  <p className="text-slate-600">PDF final : {item.final_exists === null ? "inconnu" : item.final_exists ? "présent" : "absent"} · Index : {item.indexed_chunks === null ? "inconnu" : `${item.indexed_chunks} section(s)`} · Verrou : {item.lock_active === null ? "inconnu" : item.lock_active ? "actif" : "inactif"}</p>
                 </div>
               ))}
             </div>
