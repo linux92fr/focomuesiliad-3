@@ -111,7 +111,8 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
       console.error("Chargement des campagnes popup impossible :", error);
       closeDialogNode();
       setIsOpen(false);
-      setCandidate(null);
+      // Conserve le candidat courant : une erreur temporaire ne doit pas
+      // réarmer le timer si le même candidat est rechargé ensuite.
       return;
     }
 
