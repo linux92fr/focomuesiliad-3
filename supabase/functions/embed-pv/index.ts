@@ -210,6 +210,9 @@ Deno.serve(async (req) => {
       if (body.action === "lock-acquire" && acquired !== true) {
         return json({ error: "Ce PDF est déjà en cours de modification par une autre opération. Réessayez plus tard." }, 409);
       }
+      if (body.action === "lock-release" && acquired !== true) {
+        return json({ error: "Le verrou n’a pas été libéré : jeton absent ou non correspondant." }, 409);
+      }
       return json({ success: true });
     }
 
