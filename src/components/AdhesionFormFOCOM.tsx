@@ -46,7 +46,7 @@ const EMPTY: FormData = {
   tel_fixe: "", portable: "", mail_pers: "",
   adresse_pro: "", adresse_pro2: "", cp_pro: "", commune_pro: "",
   tel_bureau: "", mail_pro: "",
-  date_debut: "", lieu_debut: "", date_sign: "", prelevement: "",
+  date_debut: "", lieu_debut: "", date_sign: "", prelevement: "non",
   sepa: false,
   sepa_rum: "", sepa_nom: "", sepa_adresse: "", sepa_adresse2: "",
   sepa_cp: "", sepa_pays: "France", sepa_ville: "",
@@ -98,7 +98,12 @@ function SignatureCanvas({ onSignature }: { onSignature: (b64: string | null) =>
   const getPos = (e: MouseEvent | TouchEvent, c: HTMLCanvasElement) => {
     const r = c.getBoundingClientRect();
     const s = "touches" in e ? e.touches[0] : e;
-    return { x: s.clientX - r.left, y: s.clientY - r.top };
+    const scaleX = c.width / r.width;
+    const scaleY = c.height / r.height;
+    return {
+      x: (s.clientX - r.left) * scaleX,
+      y: (s.clientY - r.top) * scaleY,
+    };
   };
 
   const start = useCallback((e: MouseEvent | TouchEvent) => {
@@ -407,13 +412,9 @@ export default function AdhesionFormFOCOM() {
                   <Field label="À (lieu)"><Input value={form.lieu_debut} onChange={e => set("lieu_debut", e.target.value)} placeholder="Paris" className="h-8 text-sm" /></Field>
                   <Field label="Le (date)"><Input type="date" value={form.date_sign} onChange={e => set("date_sign", e.target.value)} className="h-8 text-sm" /></Field>
                 </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground mb-1.5 block">Prélèvement automatique des cotisations</Label>
-                  <div className="flex flex-wrap gap-2">
-                    <Pill label="✓ Je désire" checked={form.prelevement === "oui"} onClick={() => set("prelevement", "oui")} />
-                    <Pill label="✗ Je ne désire pas" checked={form.prelevement === "non"} onClick={() => set("prelevement", "non")} />
-                  </div>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Le choix du prélèvement est défini dans la rubrique « Mandat SEPA » ci-dessous.
+                </p>
                 <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
                   <div>
                     <Label className="text-xs text-muted-foreground mb-1.5 block">Après validation</Label>
@@ -479,7 +480,7 @@ export default function AdhesionFormFOCOM() {
                 </span>
               </AccordionTrigger>
               <AccordionContent className="pb-4 space-y-4">
-                <div className="flex items-center gap-3"><Switch checked={form.sepa} onCheckedChange={v => set("sepa", v)} /><span className="text-sm text-muted-foreground">Activer le prélèvement automatique</span></div>
+                <div className="flex items-center gap-3"><Switch checked={form.sepa} onCheckedChange={v => setForm(p => ({ ...p, sepa: v, prelevement: v ? "oui" : "non" }))} /><span className="text-sm text-muted-foreground">Activer le prélèvement automatique</span></div>
                 {form.sepa && (
                   <div className="space-y-3">
                     <Alert className="py-2 text-xs"><AlertDescription><strong>Identifiant créancier SEPA :</strong> FR 80 ZZZ 52 45 04 · Joindre un RIB comportant BIC-IBAN.</AlertDescription></Alert>

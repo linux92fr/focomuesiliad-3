@@ -52,6 +52,134 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function isValidIban(value: string) {
+  const iban = value.replace(/\s+/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const digits = char >= "A" && char <= "Z"
+      ? String(char.charCodeAt(0) - 55)
+      : char;
+    for (const digit of digits) {
+      remainder = (remainder * 10 + Number(digit)) % 97;
+    }
+  }
+  return remainder === 1;
+}
+
+function isValidBic(value: string) {
+  return /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/.test(value.replace(/\s+/g, "").toUpperCase());
+}
+
+const MAX_REQUEST_BYTES = 1_000_000;
+const MAX_SIGNATURE_BYTES = 256_000;
+
+async function readRequestBodyLimited(
+  req: Request,
+  maxBytes: number,
+): Promise<{ body: string; tooLarge: boolean }> {
+  if (!req.body) return { body: "", tooLarge: false };
+
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel("Request body exceeds size limit");
+        return { body: "", tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return { body: new TextDecoder("utf-8", { fatal: true }).decode(bytes), tooLarge: false };
+  } catch {
+    return { body: "", tooLarge: false };
+  }
+}
+
+function isValidIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function validatePayload(payload: Record<string, unknown>) {
+  const required: Array<[string, string]> = [
+    ["nom", "Nom"],
+    ["prenom", "Prénom"],
+    ["adresse_pers", "Adresse personnelle"],
+    ["cp_pers", "Code postal"],
+    ["commune_pers", "Commune"],
+  ];
+  for (const [key, label] of required) {
+    if (!clean(payload[key])) return `${label} obligatoire.`;
+  }
+  if (!/^\d{5}$/.test(clean(payload.cp_pers).replace(/\s/g, ""))) {
+    return "Code postal invalide.";
+  }
+  const email = clean(payload.mail_pers).toLowerCase();
+  if (!email) return "Adresse e-mail personnelle obligatoire.";
+  if (!isValidEmail(email)) return "Adresse e-mail personnelle invalide.";
+  const professionalEmail = clean(payload.mail_pro).toLowerCase();
+  if (professionalEmail && !isValidEmail(professionalEmail)) {
+    return "Adresse e-mail professionnelle invalide.";
+  }
+  for (const key of ["date_debut", "date_sign", "sepa_le"]) {
+    const value = clean(payload[key]);
+    if (value && !isValidIsoDate(value)) return "Une date renseignée est invalide.";
+  }
+  if (payload.sepa === true) {
+    const iban = clean(payload.sepa_iban).replace(/\s+/g, "").toUpperCase();
+    const bic = clean(payload.sepa_bic).replace(/\s+/g, "").toUpperCase();
+    if (!iban || !bic) {
+      return "Pour activer le prélèvement, renseignez l’IBAN et le BIC.";
+    }
+    if (!isValidIban(iban)) return "IBAN invalide : vérifiez les caractères et la clé de contrôle.";
+    if (!isValidBic(bic)) return "BIC invalide : utilisez un code de 8 ou 11 caractères.";
+    if (clean(payload.prelevement) !== "oui") {
+      return "Le choix du prélèvement doit correspondre à l’activation du mandat SEPA.";
+    }
+  } else if (payload.sepa === false) {
+    if (clean(payload.prelevement) !== "non") {
+      return "Le choix du prélèvement doit correspondre à la désactivation du mandat SEPA.";
+    }
+  } else {
+    return "Option de prélèvement invalide.";
+  }
+  const signature = clean(payload.signature_base64);
+  if (!signature) return "La signature est obligatoire.";
+  const match = signature.match(/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) return "Format de signature invalide.";
+  try {
+    if (atob(match[1]).length > MAX_SIGNATURE_BYTES) {
+      return "La signature dépasse la taille maximale autorisée.";
+    }
+  } catch {
+    return "Données de signature invalides.";
+  }
+  const mode = clean(payload.delivery_mode) || "download";
+  if (mode !== "download" && mode !== "email") return "Mode de transmission invalide.";
+  if (mode === "email" && !email) return "Adresse e-mail adhérent obligatoire pour l’envoi.";
+  return null;
+}
+
 function postalCode(value: unknown) {
   return clean(value).replace(/\s/g, "").slice(0, 5);
 }
@@ -102,6 +230,7 @@ async function fetchOfficialPdf(req: Request) {
   const pdfUrl = configuredUrl || `${fallbackBaseUrl}${DEFAULT_PDF_PATH}`;
   const response = await fetch(pdfUrl, {
     headers: { "cache-control": "max-age=3600" },
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {
@@ -390,6 +519,7 @@ async function sendEmail({
       Authorization: `Bearer ${resendKey}`,
       "Content-Type": "application/json",
     },
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
       from: `FO COM UES ILIAD <${fromEmail}>`,
       to: [to],
@@ -421,18 +551,39 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const payload = await req.json() as Record<string, unknown>;
+    const contentLengthHeader = req.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+        return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
+      }
+    }
+    const { body: rawBody, tooLarge } = await readRequestBodyLimited(req, MAX_REQUEST_BYTES);
+    if (tooLarge) {
+      return json({ error: "La demande dépasse la taille maximale autorisée." }, 413, headers);
+    }
+    if (!rawBody) {
+      return json({ error: "Corps de requête JSON invalide." }, 400, headers);
+    }
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return json({ error: "Données de formulaire invalides." }, 400, headers);
+      }
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      return json({ error: "Corps de requête JSON invalide." }, 400, headers);
+    }
+
+    const validationError = validatePayload(payload);
+    if (validationError) return json({ error: validationError }, 400, headers);
+
     const deliveryMode = clean(payload.delivery_mode) || "download";
     const memberEmail = clean(payload.mail_pers).toLowerCase();
     const sendMemberCopy = payload.send_copy_to_member === true;
-
-    if (deliveryMode === "email") {
-      if (payload.email_consent !== true) {
-        return json({ error: "Consentement e-mail requis" }, 400, headers);
-      }
-      if (!isValidEmail(memberEmail)) {
-        return json({ error: "Adresse e-mail adhérent invalide" }, 400, headers);
-      }
+    if (deliveryMode === "email" && payload.email_consent !== true) {
+      return json({ error: "Consentement e-mail requis" }, 400, headers);
     }
 
     const pdfPayload = deliveryMode === "email"
