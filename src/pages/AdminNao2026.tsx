@@ -102,7 +102,10 @@ export default function AdminNao2026() {
   }, []);
 
   useEffect(() => {
-    void fetchData(false);
+    const timer = window.setTimeout(() => {
+      void fetchData(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchData]);
 
   const totalRespondents = responses.length;
