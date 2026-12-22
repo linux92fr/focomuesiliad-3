@@ -744,7 +744,6 @@ function AdminPVDepotContent() {
             headers: { ...authHeader, "Content-Type": "application/json" },
             body: JSON.stringify({ action: "lock-acquire", filename, token }),
           });
-          const body = await response.json().catch(() => ({}));
           if (!response.ok) return { ok: false, skipped: response.status === 409 };
           acquired = true;
           outcomeUnknown = true;
