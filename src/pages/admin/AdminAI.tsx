@@ -222,7 +222,7 @@ function AIStudio() {
     const question = chatInput.trim();
     if (!question || isLoading) return;
     setError('');
-    let requestQuestion = question;
+    let requestQuestion: string;
     try {
       requestQuestion = buildPromptWithAttachments(question, MAX_CHAT_TEXT);
     } catch (err) {
