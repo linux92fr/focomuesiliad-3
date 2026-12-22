@@ -806,3 +806,49 @@ La source privée ne doit pas être intégrée dans le bundle frontend. Si elle 
 Ajouter un test de build qui inspecte les bundles et échoue si les bonnes réponses ou explications y sont présentes. Le contrôle doit être sémantique ou fondé sur une liste de marqueurs stable, car une simple recherche du mot `answer` peut produire des faux positifs.
 
 **Aucun contenu n'a été extrait ou déplacé dans cette étape.** Aucun fichier applicatif, migration, RPC ou ACL n'a été modifié.
+
+
+### Stockage privé Supabase pour les réponses du calendrier Avent — conception
+
+Documentation Supabase consultée le 22 décembre 2026 :
+- les grants déterminent quels rôles peuvent atteindre une table ; RLS détermine quelles lignes ils peuvent lire ou modifier ;
+- un schéma privé non exposé n'est pas accessible via la Data API par défaut ;
+- les Edge Functions peuvent lire les secrets via `Deno.env.get` ; la clé secrète/service role contourne RLS et ne doit jamais être envoyée au navigateur.
+- aucune breaking change récente du changelog ne modifie directement le modèle de table privée et de secrets Edge Function retenu ici. Le changement de décembre sur l'expiration des signed URLs Storage n'est pas pertinent pour ce stockage SQL.
+
+#### Option proposée
+
+Catalogue privé dans PostgreSQL, schéma `private`, lecture exclusivement depuis les Edge Functions.
+
+Structure logique proposée (pas encore créée) :
+- `private.avent_questions` : `question_id`, `day_number`, `question`, `options jsonb`, `surprise jsonb`, `correct_option_index`, `explanation`, `active`, `content_version`.
+- contraintes uniques sur `day_number` et `question_id`, contrôle de l'index correct dans les options.
+- RLS activée par défense en profondeur, aucune policy pour `anon` ou `authenticated`.
+- aucun GRANT de lecture/écriture à `anon` ou `authenticated`; droits minimum pour le rôle serveur.
+- aucun endpoint RPC public permettant de lire les champs secrets.
+- les Edge Functions ne renvoient jamais `correct_option_index` ni `explanation` au chargement initial ; ces champs sont renvoyés après soumission validée.
+
+#### Flux de soumission
+
+L'Edge Function `avent-submit-answer` devra :
+1. valider la session opaque et la limite de débit ;
+2. vérifier le jour ouvert en heure `Europe/Paris` ;
+3. charger la question par `question_id` depuis `private.avent_questions` ;
+4. comparer `answer_id` à `correct_option_index` côté serveur ;
+5. enregistrer la réponse de manière atomique et idempotente ;
+6. renvoyer le résultat et l'explication après validation seulement.
+
+La validation et l'enregistrement doivent être dans une transaction atomique (fonction SQL interne non exposée ou opération transactionnelle dédiée). Une lecture puis une écriture indépendantes laisseraient une course entre soumissions concurrentes.
+
+#### Risques à éviter
+
+- Ne pas mettre les réponses dans `src/`, un fichier Edge Function versionné dans le dépôt public, les logs, les métadonnées publiques ou un endpoint de contenu public.
+- Ne pas supposer que le schéma `private` suffit si des privilèges SQL sont accordés manuellement : vérifier les ACL et l'exposition effective.
+- Ne jamais exposer la clé service role au navigateur ; son usage reste dans les Edge Functions.
+- Éviter `SECURITY DEFINER` sauf nécessité démontrée ; si une fonction interne en a besoin, la placer dans `private`, définir `search_path = ''`, qualifier tous les objets et révoquer EXECUTE à PUBLIC/anon/authenticated.
+
+#### Limites de validation
+
+Le projet Supabase Test relié est un environnement de fixtures, pas une copie du schéma de production : il ne contient pas les tables Avent ni le schéma complet des joueurs. Une migration du catalogue ne pourrait donc pas être validée de façon représentative sans reconstruire d'abord le schéma complet depuis les migrations du dépôt.
+
+**Aucune table, donnée, policy, fonction ou secret n'a été créé/modifié sur Supabase Test ou Production.** Cette étape documente l'architecture et les contrôles requis sans stocker les réponses réelles dans un environnement distant.
