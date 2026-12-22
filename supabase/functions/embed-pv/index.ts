@@ -83,6 +83,12 @@ function extractTextFromPdfBytes(bytes: Uint8Array): string {
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
+function isSafeStoragePath(path: string): boolean {
+  if (!path || path.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(path)) return false;
+  const segments = path.split("/");
+  return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
 function toSearchResult(row: { filename: string | null; original_filename: string | null; content: string | null; chunk_index: number | null }, similarity: number) {
   return { filename: row.filename, original_filename: row.original_filename, content: row.content, chunk_index: row.chunk_index, similarity };
 }
@@ -178,7 +184,7 @@ Deno.serve(async (req) => {
       }
       const dlBody = await req.json();
       const filename = typeof dlBody?.filename === "string" ? dlBody.filename : "";
-      if (!filename || filename.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(filename)) {
+      if (!isSafeStoragePath(filename)) {
         return json({ error: "Chemin de fichier invalide" }, 400);
       }
       const { data: urlData, error: urlError } = await supabase.storage
@@ -197,7 +203,7 @@ Deno.serve(async (req) => {
     if (body?.action === "lock-acquire" || body?.action === "lock-release") {
       const lockFilename = typeof body.filename === "string" ? body.filename : "";
       const lockToken = typeof body.token === "string" ? body.token : "";
-      if (!lockFilename || lockFilename.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(lockFilename)) {
+      if (!isSafeStoragePath(lockFilename)) {
         return json({ error: "Chemin de fichier invalide" }, 400);
       }
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) return json({ error: "Jeton de verrou invalide" }, 400);
@@ -217,14 +223,13 @@ Deno.serve(async (req) => {
     }
 
     const { filename, original_filename } = body;
-    if (typeof filename !== "string" || !filename || filename.length > 500) return json({ error: "Paramètre 'filename' invalide" }, 400);
-    if (!/^[A-Za-z0-9._/-]+$/.test(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
+    if (typeof filename !== "string" || !isSafeStoragePath(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
 
     let text: string = typeof body.text === "string" ? body.text : "";
     if (text.length > MAX_INDEX_TEXT) return json({ error: "Texte trop volumineux" }, 413);
 
     if ((!text || text.trim().length === 0) && typeof body.storagePath === "string") {
-      if (body.storagePath.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(body.storagePath)) return json({ error: "Chemin de stockage invalide" }, 400);
+      if (!isSafeStoragePath(body.storagePath)) return json({ error: "Chemin de stockage invalide" }, 400);
       const { data, error: dlError } = await supabase.storage.from("pv-documents").download(body.storagePath);
       if (dlError || !data) throw new Error("Impossible de télécharger le PDF");
       const bytes = new Uint8Array(await data.arrayBuffer());
@@ -234,7 +239,12 @@ Deno.serve(async (req) => {
 
     if (!text.trim()) return json({ error: "Paramètre 'text' manquant ou vide" }, 400);
 
-    const chunks = chunkText(text);
+    let chunks: string[];
+    try {
+      chunks = chunkText(text);
+    } catch (chunkError) {
+      return json({ error: chunkError instanceof Error ? chunkError.message : "Document trop volumineux pour l’indexation" }, 413);
+    }
     if (chunks.length === 0) return json({ error: "Aucun texte exploitable à indexer" }, 400);
 
     const chunkPayload = chunks.map((content, chunk_index) => ({ chunk_index, content }));
