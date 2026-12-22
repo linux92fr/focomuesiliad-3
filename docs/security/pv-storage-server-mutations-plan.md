@@ -297,3 +297,14 @@ Vérification statique après commit :
 - la limite affichée dans l'interface est alignée sur 25 Mo.
 
 Cette vérification n'est pas une compilation ni un test d'intégration. Aucun workflow GitHub n'a été retourné pour le commit de la branche au moment du contrôle.
+
+
+### Déclenchement CI sur la branche de sécurité
+
+Les workflows `.github/workflows/deno.yml` et `.github/workflows/frontend-ci.yml` incluent désormais `security/**` dans leurs branches de déclenchement `push`. Cela permet de valider la branche de travail sans ouvrir prématurément une PR empilée sur la PR #96.
+
+Commits de configuration CI :
+- Deno : `28917ca`
+- Frontend CI : `98306bf`
+
+Au contrôle immédiatement après le commit, GitHub n'a retourné aucun workflow associé à ce SHA. Le déclenchement et les résultats CI restent donc à confirmer. La PR #96 est toujours ouverte, en brouillon, et non fusionnée ; cette branche reste basée sur son HEAD.
