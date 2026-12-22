@@ -434,6 +434,7 @@ function AdminPVDepotContent() {
     let oldFileBackedUp = false;
     let newFileInstalled = false;
     let indexCommitted = false;
+    let indexOutcomeUnknown = false;
 
     setStatus(storagePath, { path: storagePath, status: "uploading", message: "Préparation du remplacement sécurisé..." });
 
@@ -471,12 +472,14 @@ function AdminPVDepotContent() {
 
       setStatus(storagePath, { path: storagePath, status: "indexing", message: "Indexation atomique..." });
       const authHeader = await getAuthHeader();
+      indexOutcomeUnknown = true;
       const resp = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
         body: JSON.stringify({ text, filename: storagePath, original_filename: displayName }),
       });
       const result = await resp.json();
+      indexOutcomeUnknown = false;
       if (!resp.ok) throw new Error(result.error ?? "Erreur serveur");
       if (!result.chunks_indexed) throw new Error("Aucune section indexée — texte trop court ou non reconnu");
       indexCommitted = true;
@@ -498,7 +501,7 @@ function AdminPVDepotContent() {
       await loadFiles();
     } catch (err) {
       const rollbackErrors: string[] = [];
-      if (!indexCommitted) {
+      if (!indexCommitted && !indexOutcomeUnknown) {
         if (newFileInstalled) {
           const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
           if (error) rollbackErrors.push(`suppression du nouveau PDF : ${error.message}`);
@@ -513,12 +516,15 @@ function AdminPVDepotContent() {
       }
 
       const baseMessage = err instanceof Error ? err.message : "Erreur inconnue";
+      const uncertainMessage = indexOutcomeUnknown
+        ? " Réponse d'indexation incertaine : le nouveau PDF et la sauvegarde éventuelle sont conservés pour éviter de perdre une version. Vérifiez l'index avant toute nouvelle tentative."
+        : "";
       setStatus(storagePath, {
         path: storagePath,
         status: "error",
         message: rollbackErrors.length
           ? `${baseMessage}. Attention : restauration incomplète (${rollbackErrors.join("; ")}).`
-          : baseMessage,
+          : baseMessage + uncertainMessage,
       });
       await loadFiles();
     }
