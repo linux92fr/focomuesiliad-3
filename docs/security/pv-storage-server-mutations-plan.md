@@ -371,3 +371,26 @@ Contrôle statique après commit : appel Edge Function présent, en-tête de ses
 - CI vérifiée sur le commit `624c289366caaa796b2629b8b78a34e7d607d68b` : Deno et Frontend CI terminés avec succès.
 - Limite de validation : les tests CI ne constituent pas un test d'intégration avec comptes authentifiés/non authentifiés ni un test réel de téléchargement. Ces tests négatifs restent à exécuter dans un environnement de préproduction disposant de comptes de test.
 - Aucun changement appliqué au projet Supabase distant et aucun déploiement.
+
+
+## 23 décembre 2026 — matrice des tests négatifs de téléchargement
+
+Préconditions : environnement de préproduction isolé, Edge Function déployée sur cet environnement, bucket privé, un PDF de test réellement indexé et un chemin inexistant. Utiliser uniquement des comptes et un code d'accès de test ; ne jamais copier de jeton ou de code dans les journaux ou le dépôt.
+
+| Cas | Requête | Résultat attendu |
+|---|---|---|
+| Sans session ni code | `POST /download`, filename valide | HTTP 401 |
+| Session invalide et code absent/invalide | Authorization Bearer invalide + code invalide | HTTP 401 |
+| Code d'accès valide | Pas de session, code valide, PDF indexé | HTTP 200 et URL signée utilisable |
+| Utilisateur authentifié non privilégié | Session valide, PDF indexé | HTTP 200 et URL signée utilisable, conformément au contrat actuel de consultation |
+| Utilisateur authentifié privilégié | Session valide, PDF indexé | HTTP 200 et URL signée utilisable |
+| Fichier non indexé | Accès valide, chemin Storage plausible mais absent de `pv_documents` | HTTP 404 |
+| Chemin invalide | Accès valide, chemin vide, traversal ou caractères interdits | HTTP 400 |
+| Fichier indexé mais absent du Storage | Accès valide, entrée DB conservée mais objet absent | HTTP 404 « lien indisponible » |
+| Expiration du lien | Réutilisation après 120 secondes | Accès refusé par Storage après expiration |
+
+**Point de contrat à confirmer en test :** le code actuel autorise le téléchargement à tout utilisateur dont la session Supabase est valide, sans exiger l'un des trois rôles de gestion. C'est cohérent avec le contrôle d'accès de `/search` et avec l'accès partagé par code. Le bucket privé ne doit donc pas être consulté directement par le navigateur ; seul le serveur émet le lien signé après validation.
+
+**Critères de clôture :** consigner pour chaque cas le statut HTTP, le résultat observé et la date, sans enregistrer les secrets ; confirmer qu'aucune URL n'est émise pour les cas 401/400/404 ; vérifier le téléchargement réel et l'expiration. Ces tests ne sont pas exécutés à ce stade : ils nécessitent le déploiement de la branche dans une préproduction et des identifiants de test.
+
+Aucune migration, modification de policy, déploiement ou requête de mutation Supabase n'a été effectuée pour établir cette matrice.
