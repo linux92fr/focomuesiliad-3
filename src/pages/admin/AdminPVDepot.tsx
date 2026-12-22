@@ -160,11 +160,6 @@ function AdminPVDepotContent() {
   const [confirmPurgeDuplicates, setConfirmPurgeDuplicates] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    loadFiles();
-  }, []);
-
   const loadFiles = async () => {
     if (!isSupabaseConfigured) {
       setLoading(false);
@@ -243,6 +238,11 @@ function AdminPVDepotContent() {
       setLoading(false);
     }
   };
+
+  React.useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    loadFiles();
+  }, []);
 
   const setStatus = (path: string, status: FileStatus) => {
     setFileStatuses((prev) => ({ ...prev, [path]: status }));
