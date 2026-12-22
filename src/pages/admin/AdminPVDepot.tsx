@@ -787,8 +787,12 @@ function AdminPVDepotContent() {
             return { ok: false, skipped: true };
           }
           outcomeUnknown = true;
-          const { error } = await supabase.from("pv_documents").delete().eq("filename", filename);
-          if (error) throw error;
+          const deleteResponse = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete-index", filename, token }),
+          });
+          if (!deleteResponse.ok) throw new Error("Suppression de l'index refusée par le serveur");
           outcomeUnknown = false;
           return { ok: true, skipped: false };
         } catch {
@@ -864,8 +868,12 @@ function AdminPVDepotContent() {
           outcomeUnknown = true;
           const { error: storageError } = await supabase.storage.from("pv-documents").remove([filename]);
           if (storageError) throw storageError;
-          const { error: indexError } = await supabase.from("pv_documents").delete().eq("filename", filename);
-          if (indexError) throw indexError;
+          const deleteResponse = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete-index", filename, token }),
+          });
+          if (!deleteResponse.ok) throw new Error("Suppression de l'index refusée par le serveur");
           outcomeUnknown = false;
           return { ok: true, skipped: false };
         } catch {
@@ -951,11 +959,12 @@ function AdminPVDepotContent() {
         .remove([filePath]);
       if (storageError) throw new Error(`Suppression du PDF impossible : ${storageError.message}`);
 
-      const { error: indexError } = await supabase
-        .from("pv_documents")
-        .delete()
-        .eq("filename", filePath);
-      if (indexError) {
+      const deleteIndexResponse = await fetch(EDGE_FUNCTION_URL, {
+        method: "POST",
+        headers: { ...authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete-index", filename: filePath, token: lockToken }),
+      });
+      if (!deleteIndexResponse.ok) {
         throw new Error("Le PDF a été supprimé du stockage, mais son index n'a pas pu être supprimé. Relancez le nettoyage des entrées orphelines.");
       }
 
