@@ -62,8 +62,8 @@ function articleHtml(a: LegifranceArticle): string {
 }
 
 export default function LegifranceContentDialog({ target, onOpenChange }: Props) {
-  const [loading, setLoading] = useState(false);
-  const [heading, setHeading] = useState("");
+  const [loading, setLoading] = useState(target !== null);
+  const [heading, setHeading] = useState(target?.title ?? "");
   const [articles, setArticles] = useState<LegifranceArticle[]>([]);
   const [juriHtml, setJuriHtml] = useState<string | null>(null);
   const [sectionTitles, setSectionTitles] = useState<string[]>([]);
@@ -75,15 +75,9 @@ export default function LegifranceContentDialog({ target, onOpenChange }: Props)
   useEffect(() => {
     if (!open) return;
     const id = target?.id;
-    setLoading(true);
-    setArticles([]);
-    setJuriHtml(null);
-    setSectionTitles([]);
-    setHeading(target?.title ?? "");
-
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       if (!id) {
         if (!cancelled) setLoading(false);
         return;
