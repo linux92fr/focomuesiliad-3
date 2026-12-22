@@ -37,7 +37,11 @@ export default function OctobreRosePopup() {
   }, [open]);
 
   const close = () => {
-    try { sessionStorage.setItem(STORAGE_KEY, "1"); } catch {}
+    try {
+      sessionStorage.setItem(STORAGE_KEY, "1");
+    } catch {
+      // La fermeture reste effective pour la page en cours.
+    }
     setOpen(false);
   };
 
