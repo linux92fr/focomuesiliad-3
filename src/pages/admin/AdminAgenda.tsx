@@ -93,7 +93,8 @@ export default function AdminAgenda() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    loadEvents();
+    const timer = window.setTimeout(() => void loadEvents(), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const filtered = useMemo(() => events.filter((event) => {
