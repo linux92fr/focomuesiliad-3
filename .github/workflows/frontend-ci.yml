@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "audit/**"
+      - "security/**"
       - "maintenance/security-assets-optimization"
   pull_request:
     branches:
