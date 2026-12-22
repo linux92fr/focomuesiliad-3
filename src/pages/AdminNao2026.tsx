@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge'
 import {
@@ -91,17 +91,19 @@ export default function AdminNao2026() {
   // État pour basculer entre % répondants et % population totale
   const [viewMode, setViewMode] = useState<'respondents' | 'company'>('respondents');
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const { data, error } = await supabase
       .from('nao_2026_responses')
       .select('*')
       .order('created_at', { ascending: false });
     if (!error && data) setResponses(data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    void fetchData(false);
+  }, [fetchData]);
 
   const totalRespondents = responses.length;
   const currentTotal = viewMode === 'respondents' ? totalRespondents : COMPANY_SIZE;
