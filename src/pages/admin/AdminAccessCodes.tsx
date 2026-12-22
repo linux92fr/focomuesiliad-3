@@ -56,7 +56,8 @@ export default function AdminAccessCodes() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void loadCodes();
+    const timer = window.setTimeout(() => void loadCodes(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadCodes]);
 
   const handleCreate = async () => {
