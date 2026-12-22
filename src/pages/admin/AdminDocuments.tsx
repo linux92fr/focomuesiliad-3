@@ -149,9 +149,10 @@ export default function AdminDocuments() {
             toast.warning("Document mis à jour, mais l'ancien fichier n'a pas pu être supprimé.");
           }
         } else if (form.file && oldPath && oldProvider === "kdrive") {
-          toast.warning("Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte.");
+          toast.success("Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte.");
+        } else {
+          toast.success("Document mis à jour");
         }
-        toast.success("Document mis à jour");
       }
       setModal(null);
       await loadData();
