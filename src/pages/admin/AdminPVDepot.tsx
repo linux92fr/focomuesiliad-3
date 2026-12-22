@@ -330,7 +330,7 @@ function AdminPVDepotContent() {
     setScanningTemporaryObjects(true);
     try {
       const found: TemporaryStorageObject[] = [];
-      const operationPattern = /^\\.(.+)\\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+      const operationPattern = /^\.(.+)\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
       const inspect = (prefix: string, items: Awaited<ReturnType<typeof listAllStorageObjects>>) => {
         for (const item of items) {
           if (!item.metadata || item.name === ".emptyFolderPlaceholder") continue;
