@@ -1,4 +1,5 @@
 import { chunkText, hasWordAssociation, normalizeSearchQuery } from "./helpers.ts";
+import { parseTemporaryArtifactName } from "./storage-artifacts.ts";
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 
@@ -296,13 +297,13 @@ Deno.serve(async (req) => {
               await scanFolder(fullPath, depth + 1);
               continue;
             }
-            const match = pattern.exec(item.name);
-            if (!match) continue;
-            const filename = prefix ? `${prefix}/${match[1]}` : match[1];
-            if (!isSafeStoragePath(filename)) continue;
-            const { data: finalObject, error: finalError } = await bucket.list(prefix, { search: match[1], limit: 100 });
+            const parsed = parseTemporaryArtifactName(item.name, prefix);
+            if (!parsed) continue;
+            const filename = parsed.filename;
+            const basename = filename.slice(prefix ? prefix.length + 1 : 0);
+            const { data: finalObject, error: finalError } = await bucket.list(prefix, { search: basename, limit: 100 });
             if (finalError) throw finalError;
-            const finalExists = (finalObject ?? []).some((candidate) => candidate.name === match[1] && !!candidate.metadata);
+            const finalExists = (finalObject ?? []).some((candidate) => candidate.name === basename && !!candidate.metadata);
             const { count, error: indexError } = await supabase
               .from("pv_documents")
               .select("filename", { count: "exact", head: true })
@@ -318,7 +319,7 @@ Deno.serve(async (req) => {
             artifacts.push({
               path: fullPath,
               filename,
-              kind: match[2].toLowerCase() === "upload" ? "staging" : "backup",
+              kind: parsed.kind,
               size: typeof item.metadata.size === "number" ? item.metadata.size : null,
               created_at: item.created_at ?? null,
               final_exists: finalExists,
