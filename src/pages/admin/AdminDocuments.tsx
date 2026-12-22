@@ -103,9 +103,13 @@ export default function AdminDocuments() {
 
   const removeFile = async (doc: Pick<Doc, "id" | "storage_provider">, path: string) => {
     if (doc.storage_provider === "kdrive") {
-      await supabase.functions.invoke("documents-kdrive?action=delete", { body: { documentId: doc.id, path } });
+      const { error } = await supabase.functions.invoke("documents-kdrive?action=delete", {
+        body: { documentId: doc.id },
+      });
+      if (error) throw new Error(error.message || "Échec de la suppression sur kDrive");
     } else {
-      await supabase.storage.from(BUCKET).remove([path]);
+      const { error } = await supabase.storage.from(BUCKET).remove([path]);
+      if (error) throw new Error(error.message || "Échec de la suppression du fichier");
     }
   };
 
