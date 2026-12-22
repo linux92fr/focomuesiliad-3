@@ -425,12 +425,28 @@ function AdminPVDepotContent() {
       ? `${selectedType}/${selectedYear}/${sanitizeStorageKey(file.name)}`
       : `${selectedType}/${sanitizeStorageKey(file.name)}`;
     const displayName = file.name;
-    setStatus(storagePath, { path: storagePath, status: "uploading", message: "Envoi vers le stockage..." });
+    const slash = storagePath.lastIndexOf("/");
+    const parentPath = slash >= 0 ? storagePath.slice(0, slash) : "";
+    const targetName = slash >= 0 ? storagePath.slice(slash + 1) : storagePath;
+    const operationId = Date.now().toString(36);
+    const stagingPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.upload-${operationId}`;
+    const backupPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.backup-${operationId}`;
+    let oldFileBackedUp = false;
+    let newFileInstalled = false;
+    let indexCommitted = false;
+
+    setStatus(storagePath, { path: storagePath, status: "uploading", message: "Préparation du remplacement sécurisé..." });
 
     try {
+      const { data: siblings, error: listError } = await supabase.storage
+        .from("pv-documents")
+        .list(parentPath, { search: targetName, limit: 100 });
+      if (listError) throw listError;
+      const oldFileExists = (siblings ?? []).some((item) => item.name === targetName && !!item.metadata);
+
       const { error: uploadError } = await supabase.storage
         .from("pv-documents")
-        .upload(storagePath, file, { upsert: true });
+        .upload(stagingPath, file, { upsert: false });
       if (uploadError) throw uploadError;
 
       setStatus(storagePath, { path: storagePath, status: "indexing", message: "Extraction du texte..." });
@@ -439,33 +455,72 @@ function AdminPVDepotContent() {
         setStatus(storagePath, { path: storagePath, status: "indexing", message: msg })
       );
 
-      console.log(`[SEND] path=${storagePath} text.length=${text?.length} usedOcr=${usedOcr}`);
-      setStatus(storagePath, { path: storagePath, status: "indexing", message: "Indexation en cours..." });
+      if (oldFileExists) {
+        const { error: backupError } = await supabase.storage
+          .from("pv-documents")
+          .move(storagePath, backupPath);
+        if (backupError) throw backupError;
+        oldFileBackedUp = true;
+      }
+
+      const { error: installError } = await supabase.storage
+        .from("pv-documents")
+        .move(stagingPath, storagePath);
+      if (installError) throw installError;
+      newFileInstalled = true;
+
+      setStatus(storagePath, { path: storagePath, status: "indexing", message: "Indexation atomique..." });
       const authHeader = await getAuthHeader();
       const resp = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
         body: JSON.stringify({ text, filename: storagePath, original_filename: displayName }),
       });
-
       const result = await resp.json();
-      console.log(`[RESP] status=${resp.status}`, result);
       if (!resp.ok) throw new Error(result.error ?? "Erreur serveur");
       if (!result.chunks_indexed) throw new Error("Aucune section indexée — texte trop court ou non reconnu");
+      indexCommitted = true;
+
+      if (oldFileBackedUp) {
+        const { error: cleanupError } = await supabase.storage
+          .from("pv-documents")
+          .remove([backupPath]);
+        if (cleanupError) {
+          toast.error("Le nouveau PDF est indexé, mais la sauvegarde de l'ancien fichier n'a pas pu être supprimée. Signalez-le à l'administrateur.");
+        }
+      }
 
       setStatus(storagePath, {
         path: storagePath,
         status: "done",
         message: `${result.chunks_indexed} sections indexées${usedOcr ? " (via OCR)" : ""}`,
       });
-
       await loadFiles();
     } catch (err) {
+      const rollbackErrors: string[] = [];
+      if (!indexCommitted) {
+        if (newFileInstalled) {
+          const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
+          if (error) rollbackErrors.push(`suppression du nouveau PDF : ${error.message}`);
+        } else {
+          const { error } = await supabase.storage.from("pv-documents").remove([stagingPath]);
+          if (error) rollbackErrors.push(`suppression du fichier temporaire : ${error.message}`);
+        }
+        if (oldFileBackedUp) {
+          const { error } = await supabase.storage.from("pv-documents").move(backupPath, storagePath);
+          if (error) rollbackErrors.push(`restauration de l'ancien PDF : ${error.message}`);
+        }
+      }
+
+      const baseMessage = err instanceof Error ? err.message : "Erreur inconnue";
       setStatus(storagePath, {
         path: storagePath,
         status: "error",
-        message: err instanceof Error ? err.message : "Erreur inconnue",
+        message: rollbackErrors.length
+          ? `${baseMessage}. Attention : restauration incomplète (${rollbackErrors.join("; ")}).`
+          : baseMessage,
       });
+      await loadFiles();
     }
   };
 
