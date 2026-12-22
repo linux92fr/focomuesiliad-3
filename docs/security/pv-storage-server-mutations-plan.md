@@ -394,3 +394,25 @@ Préconditions : environnement de préproduction isolé, Edge Function déployé
 **Critères de clôture :** consigner pour chaque cas le statut HTTP, le résultat observé et la date, sans enregistrer les secrets ; confirmer qu'aucune URL n'est émise pour les cas 401/400/404 ; vérifier le téléchargement réel et l'expiration. Ces tests ne sont pas exécutés à ce stade : ils nécessitent le déploiement de la branche dans une préproduction et des identifiants de test.
 
 Aucune migration, modification de policy, déploiement ou requête de mutation Supabase n'a été effectuée pour établir cette matrice.
+
+
+## 23 décembre 2026 — audit statique des mutations Storage serveur
+
+Revue des branches `storage-upload-staging`, `storage-move`, `storage-remove`, `delete-index` et du verrou distribué dans `supabase/functions/embed-pv/index.ts`, ainsi que de leur orchestration dans `AdminPVDepot.tsx`.
+
+**Contrôles confirmés dans le code :**
+- Toutes les actions de mutation arrivent après le contrôle serveur d'un compte porteur de l'un des rôles `admin`, `representant`, `gestionnaire_documents`.
+- Upload staging : chemin temporaire strictement lié au chemin final et à un UUID v4 ; nom unique ; `upsert:false` ; taille maximale 25 MiB ; type MIME PDF lorsqu'il est fourni ; signature binaire `%PDF-` vérifiée.
+- Déplacements : seules les transitions final→backup, staging→final et backup→final sont acceptées ; le verrou du document est vérifié avant l'opération.
+- Suppressions : seuls le chemin final, son staging ou son backup associé sont acceptés ; le verrou est vérifié avant suppression.
+- Suppression de l'index : chemin contrôlé et verrou détenu requis.
+- Acquisition/libération du verrou : chemin contrôlé, UUID v4 requis ; la libération est conditionnée au token correspondant dans la fonction SQL.
+- Le client téléverse le staging avant l'acquisition du verrou, puis effectue les déplacements et l'indexation sous verrou. Cela réduit la durée de verrouillage pendant l'extraction/OCR ; le staging reste isolé et ne remplace pas le fichier final avant acquisition du verrou.
+
+**Limites / risques résiduels à tester :**
+- Un gestionnaire autorisé peut créer plusieurs objets staging avant verrouillage ; les objets abandonnés doivent être récupérables par le nettoyage des orphelins. Une limite de fréquence/quota applicative n'est pas implémentée dans ce flux.
+- Les vérifications de chemins et de transitions sont statiques ; elles ne prouvent pas le comportement Storage réel en cas de conflits, d'objet absent, de timeout ou de requête concurrente.
+- Vérifier en préproduction les transitions autorisées/interdites, l'impossibilité d'agir avec un token absent ou appartenant à un autre document, la restauration après échec d'indexation et le nettoyage des staging/backup orphelins.
+- Le contrôle de signature PDF confirme le marqueur initial, pas l'intégrité structurelle complète du document ; l'extraction/OCR reste une étape distincte.
+
+Aucune modification de code n'a été nécessaire lors de cette revue statique. Aucun test d'intégration, déploiement ou changement Supabase distant n'a été effectué.
