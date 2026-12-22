@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, ChevronRight, Clock, Smartphone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import {
 } from "@/lib/play-store";
 
 const STORAGE_KEY = "focom-app-launch-popup-seen";
+const subscribeToDevice = () => () => {};
+const getServerDeviceSnapshot = () => false;
 
 function wasAlreadySeen(): boolean {
   try {
@@ -34,8 +36,8 @@ export default function AppLaunchPopup() {
   // dans index.css) qui peut rendre toute la page non cliquable s'il traîne.
   const [shouldRender, setShouldRender] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [isAndroidDevice, setIsAndroidDevice] = useState(false);
-  const [isAppleDevice, setIsAppleDevice] = useState(false);
+  const isAndroidDevice = useSyncExternalStore(subscribeToDevice, detectAndroidDevice, getServerDeviceSnapshot);
+  const isAppleDevice = useSyncExternalStore(subscribeToDevice, detectAppleDevice, getServerDeviceSnapshot);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // Referme toujours le <dialog> natif AVANT que son nœud ne disparaisse du DOM :
@@ -55,8 +57,6 @@ export default function AppLaunchPopup() {
   }, []);
 
   useEffect(() => {
-    setIsAndroidDevice(detectAndroidDevice());
-    setIsAppleDevice(detectAppleDevice());
     if (wasAlreadySeen()) return;
     // Laisse le temps au contenu de la page de se charger avant l'ouverture.
     const timer = window.setTimeout(() => {
