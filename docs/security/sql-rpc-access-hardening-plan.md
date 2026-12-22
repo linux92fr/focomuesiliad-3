@@ -716,3 +716,52 @@ Le code de récupération existant doit être audité (stockage, entropie, limit
 Les tentatives de recherche GitHub de cette session n'ont pas renvoyé les fichiers d'appel Avent (index de code non exploitable pour ces symboles). Il reste donc à localiser les composants et modules concernés par inspection du dépôt cloné ou par recherche locale avant de modifier les contrats RPC. Le plan ci-dessus est une architecture de référence, pas une implémentation validée.
 
 **Aucune table de session, fonction, migration, Edge Function, ACL ou donnée n'a été créée ou modifiée. Aucune action sur le projet Supabase principal ou Test.**
+
+
+### Cartographie des appels frontend Avent — 22 décembre 2026
+
+Inspection du code source de `src/pages/Avent.tsx` et des migrations associées sur la branche de travail. Cette cartographie confirme que les signatures RPC vulnérables sont directement utilisées par le navigateur.
+
+#### Appels réellement effectués par le navigateur
+
+| RPC | Paramètres actuels | Usage frontend |
+|---|---|---|
+| `avent_state` | `p_player_id` | Chargement progression, pseudo et statut |
+| `avent_play` | `p_player_id, p_day, p_correct` | Enregistrement d'une réponse |
+| `avent_reset` | `p_player_id` | Réinitialisation de la progression |
+| `avent_set_pseudo` | `p_player_id, p_pseudo` | Création/modification pseudo et émission code |
+| `avent_login` | `p_pseudo, p_code` | Récupération du player UUID |
+| `avent_leaderboard` | `p_limit` | Classement public |
+| `avent_my_rank` | `p_player_id` | Rang individuel |
+
+Le navigateur crée `playerId` avec `crypto.randomUUID()` puis le conserve dans `localStorage` sous `avent_player_id`. Il constitue donc une donnée contrôlée et modifiable par l'utilisateur, pas une authentification. Le code de reprise `pseudo + code` appelle `avent_login`, puis le UUID retourné est également stocké dans ce même `localStorage`.
+
+Aucun appel direct à `avent_set_contact` n'a été trouvé dans `Avent.tsx` ; cette RPC reste exposée côté base et son éventuelle utilisation par d'autres clients doit être recherchée.
+
+#### Points précis de rupture de confiance
+
+- `avent_play` reçoit `p_correct` calculé dans le navigateur à partir de la réponse choisie. Le client peut donc fabriquer une réponse correcte sans répondre au quiz.
+- `avent_reset` est déclenchée depuis l'interface et envoie un UUID choisi par le navigateur ; elle supprime les lignes de progression sans preuve de possession.
+- `avent_set_pseudo` reçoit l'UUID et peut générer un nouveau code de reprise pour un joueur existant ; cela peut permettre de prendre le contrôle du pseudo et de sa progression.
+- `avent_state` renvoie `contact` dans le JSON de réponse lorsque le joueur a renseigné un email, sans preuve de possession.
+- `avent_my_rank` reçoit un UUID arbitraire, mais ne renvoie pas l'email. Le classement public `avent_leaderboard` ne renvoie que pseudo, score et nombre de jours.
+- Le code de reprise est un code de 8 caractères généré avec `random()` SQL, hashé en SHA-256 sans sel ni limitation d'essais visible dans la migration. Ce n'est pas un secret suffisamment robuste pour protéger à lui seul un compte joueur.
+- Le frontend possède un repli local en cas d'erreur réseau de `avent_play`. Ce mode peut afficher une progression locale non confirmée par le serveur ; il ne doit jamais être interprété comme un score autoritatif ni fusionné plus tard sans validation serveur.
+
+#### Implications de conception client/serveur
+
+Le changement ne peut pas se limiter à révoquer les anciennes RPC. Il faudra :
+1. remplacer la création d'identité locale par une session anonyme serveur ;
+2. faire de la récupération `pseudo + code` une opération qui émet une session à usage authentifié, avec limitation de tentatives, rotation et réponse uniforme ;
+3. modifier les appels frontend pour ne plus transmettre de `player_id` dans les opérations privées ;
+4. déplacer la validation de réponse et le calcul du score côté serveur, avec un contrat de question/jour qui ne révèle pas la bonne réponse avant soumission ;
+5. retirer `contact` de `avent_state` et créer une lecture/écriture séparée protégée par session ;
+6. clarifier le bouton de réinitialisation : réinitialisation locale de l'affichage/cache seulement, ou suppression serveur authentifiée avec confirmation et protection CSRF/anti-abus ;
+7. conserver `avent_leaderboard` comme endpoint public limité aux champs non personnels, avec borne stricte de `p_limit` ;
+8. remplacer `avent_my_rank(uuid)` par une variante liée à la session, ou accepter explicitement que le rang individuel soit public et non confidentiel.
+
+#### Limites de l'audit
+
+L'inspection a couvert le composant principal `Avent.tsx`, le composant admin `AdminAvent.tsx` (aucun appel RPC direct détecté dans ce fichier) et les migrations Avent versionnées. Il reste à rechercher d'éventuels consommateurs dans d'autres branches, scripts externes, versions mobiles ou anciens bundles. Les résultats décrivent les sources de la branche inspectée, pas nécessairement tous les clients déjà déployés.
+
+**Aucun fichier applicatif, contrat RPC, migration, fonction ou ACL n'a été modifié.** Cette étape est une cartographie de dépendances préalable à la mise en œuvre.
