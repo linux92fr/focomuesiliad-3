@@ -852,3 +852,55 @@ La validation et l'enregistrement doivent être dans une transaction atomique (f
 Le projet Supabase Test relié est un environnement de fixtures, pas une copie du schéma de production : il ne contient pas les tables Avent ni le schéma complet des joueurs. Une migration du catalogue ne pourrait donc pas être validée de façon représentative sans reconstruire d'abord le schéma complet depuis les migrations du dépôt.
 
 **Aucune table, donnée, policy, fonction ou secret n'a été créé/modifié sur Supabase Test ou Production.** Cette étape documente l'architecture et les contrôles requis sans stocker les réponses réelles dans un environnement distant.
+
+
+### Préparation de la base de validation Avent — inventaire des dépendances
+
+Inspection des migrations Avent du dépôt et contrôle en lecture seule du projet Supabase Test `ywylksnoepsuhcagcxda` le 22 décembre 2026.
+
+#### Objets requis par le jeu existant
+
+| Objet | Dépendances / rôle |
+|---|---|
+| `public.avent_players` | `player_id`, pseudo unique insensible à la casse, bannissement, contact email, hash du code de reprise |
+| `public.avent_progress` | progression unique par joueur et jour, résultat correct et date |
+| `public.avent_current_day()` | horloge métier `Europe/Paris` pour la période Avent 2026 |
+| `public.user_roles` | consultation des rôles pour les politiques du tableau admin |
+| `public.avent_reminders` | abonnements email, tokens de désinscription et consentement |
+| `public.avent_cron` | secret d'appel du job de rappel |
+| `pg_cron` / configuration de rappels | dépendances éventuelles du job de purge/envoi, à inspecter avant replay |
+| fonctions Avent | état, jeu, pseudo, contact, classement, reprise et statistiques admin |
+
+Les migrations existantes créent certaines fonctions `SECURITY DEFINER` dans `public` sans fixer un `search_path` vide et accordent explicitement EXECUTE à `anon` et `authenticated`. Les fonctions nouvellement créées ne doivent pas reproduire ces signatures publiques permissives.
+
+La migration de statistiques admin crée des policies dépendant de `public.user_roles` et de la valeur de rôle `secretaire`. La reconstruction isolée doit reprendre la définition exacte de cette table, ses contraintes, RLS et fonctions de rôle depuis les migrations antérieures, plutôt que créer une fixture approximative.
+
+#### Contrôle Supabase Test effectué (lecture seule)
+
+Résultat :
+- PostgreSQL `17.12`.
+- `public.user_roles` existe.
+- `public.avent_players` absent.
+- `public.avent_progress` absent.
+- `private.avent_questions` absent.
+
+Ce projet Test contient déjà des fixtures utilisées par les validations précédentes (notamment XLSX) et ne constitue pas un clone vierge de Production. Il ne faut donc pas rejouer toutes les migrations du dépôt sur ce projet partagé : cela risquerait des collisions avec les objets existants, des migrations non idempotentes et des effets de bord sans rapport avec Avent.
+
+#### Décision de validation
+
+La voie sûre est de créer un environnement Supabase isolé et éphémère, reconstruit depuis le dépôt complet, ou de démarrer un stack Supabase local avec CLI version explicitement vérifiée. Le schéma Avent doit être reconstruit dans l'ordre des migrations avec les vraies définitions de `user_roles`, rôles, extensions et politiques. Utiliser uniquement des joueurs et emails synthétiques.
+
+La reconstruction doit aussi vérifier les dépendances hors migration : `pg_cron`, secrets de rappels, Edge Functions, templates de contenu et tâches planifiées. Les secrets ne sont pas copiés depuis Production ; des valeurs factices dédiées aux tests sont utilisées.
+
+#### Tests de reconstruction avant toute migration du catalogue privé
+
+1. Rejouer les migrations sur environnement vierge dans l'ordre et vérifier l'absence d'erreurs.
+2. Vérifier les colonnes, contraintes, index et policies des tables Avent.
+3. Vérifier les fonctions, propriétaires, `proconfig`, SECURITY DEFINER et ACL effectives.
+4. Confirmer que le rôle anon ne peut pas lire les tables privées ni appeler les fonctions internes.
+5. Confirmer que le rôle authenticated sans rôle admin ne peut pas lire les données d'administration.
+6. Confirmer que les rôles admin/secretaire conservent le tableau de bord attendu.
+7. Vérifier qu'aucune donnée personnelle réelle ni secret de production n'est présent.
+8. Seulement après cela, intégrer le catalogue privé et les fonctions d'accès serveur.
+
+**Aucune table, migration, fonction ou policy n'a été créée sur Supabase Test ou Production dans cette étape.** Le contrôle a été strictement en lecture seule.
