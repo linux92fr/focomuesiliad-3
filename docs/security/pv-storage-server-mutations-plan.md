@@ -169,3 +169,98 @@ Le site historique n'est pas simplement un lecteur : il contient encore un parco
 ### Limites de vérification
 
 L'audit porte sur les fichiers et résultats de recherche du dépôt historique `focom-ues-iliad2`, branche `main`, au moment de la consultation. Il ne prouve pas quelle version est actuellement déployée sur le site historique, ni si d'autres clients externes/scripts écrivent dans le bucket. Ces points restent à confirmer avant migration.
+
+
+## Contrat commun aux applications historique et v3
+
+Les deux interfaces doivent appeler un contrat serveur identique, versionné et documenté. Les noms ci-dessous constituent le contrat cible ; ils ne sont pas encore implémentés.
+
+### Authentification et autorisation
+
+- Toutes les actions de mutation utilisent `POST /functions/v1/embed-pv` avec un JWT Supabase valide dans `Authorization: Bearer ...`.
+- Chaque action vérifie côté serveur que l'utilisateur détient l'un des rôles `admin`, `representant` ou `gestionnaire_documents`.
+- Le rôle UI reste une aide ergonomique ; le contrôle Edge Function fait autorité.
+- Les actions de modification d'un document existant exigent un verrou distribué détenu par le même utilisateur/opération. Le token est UUID v4 et le verrou porte sur le chemin final canonique.
+- Le serveur ne fait jamais confiance au nom de bucket, au rôle, au chemin ou au type MIME fournis par le client.
+
+### Opérations API cibles
+
+| Action | Champs | Préconditions | Résultat |
+|---|---|---|---|
+| `storage-upload-staging` | multipart : `file`, `stagingPath` | JWT, rôle élevé, PDF valide, taille sous limite | objet temporaire créé sans écrasement |
+| `storage-move` | `sourcePath`, `destinationPath`, `filename`, `token` | JWT, rôle élevé, verrou de `filename` | déplacement confirmé |
+| `storage-remove` | `path`, `filename`, `token` | JWT, rôle élevé, verrou de `filename` | suppression confirmée ou état absent explicite |
+| `delete-index` | `filename`, `token` | JWT, rôle élevé, verrou de `filename` | index supprimé |
+| `index-pv` | `text`, `filename`, `original_filename`, `lockToken` | JWT, rôle élevé, verrou de `filename` | chunks remplacés atomiquement |
+
+Les noms `delete-index` et `lockToken` doivent rester compatibles avec le contrat déjà introduit dans la PR #96, sauf évolution versionnée coordonnée.
+
+### Réponses HTTP
+
+Toutes les actions retournent un JSON homogène :
+- succès : `{ "success": true, "action": "...", ... }` ;
+- entrée invalide : HTTP 400 ;
+- authentification absente/invalide : HTTP 401 ;
+- rôle insuffisant : HTTP 403 ;
+- verrou absent ou détenu par une autre opération : HTTP 409 ;
+- fichier trop volumineux : HTTP 413 ;
+- type de contenu non pris en charge : HTTP 415 ;
+- erreur Storage/DB : HTTP 5xx avec message utilisateur générique et identifiant de corrélation non sensible.
+
+Le serveur ne renvoie jamais de service key, de contenu PDF, de JWT, de token de verrou ou de stack trace.
+
+### Canonicalisation et validation des chemins
+
+- Limite de 500 caractères pour les chemins, sous réserve d'une limite Storage plus restrictive.
+- Refuser chaîne vide, chemin absolu, antislash, segments vides, `.`, `..`, caractères de contrôle et caractères hors alphabet autorisé.
+- Refuser les chemins réservés qui ne correspondent pas aux conventions de staging/sauvegarde.
+- Les chemins temporaires et de sauvegarde sont liés à une opération unique et à un chemin final connu.
+- Aucune action ne reçoit un identifiant de bucket : le bucket est fixé côté serveur à `pv-documents`.
+- Les chemins de suppression doivent être exacts ; aucun wildcard ni préfixe n'est accepté.
+
+### Protocole commun de remplacement
+
+1. Le client valide localement le PDF et prépare le texte OCR, sans écrire encore dans le chemin final.
+2. Le client crée un identifiant d'opération aléatoire et un chemin de staging unique.
+3. Le serveur reçoit le PDF en multipart, vérifie les limites et crée le staging avec `upsert: false`.
+4. Le client acquiert le verrou sur le chemin final.
+5. Le serveur vérifie le verrou avant chaque mutation affectant le document.
+6. Si un PDF final existe, il est déplacé vers un chemin de sauvegarde propre à l'opération.
+7. Le staging est déplacé vers le chemin final.
+8. Le client appelle l'indexation avec le même token de verrou ; l'Edge Function remplace les chunks dans une transaction SQL atomique.
+9. Après confirmation certaine de l'indexation, le serveur supprime la sauvegarde et le staging résiduel.
+10. En cas d'échec certain, le serveur restaure la sauvegarde sous le même verrou.
+11. En cas de résultat incertain (timeout après requête), le client ne supprime ni sauvegarde ni verrou ; une réconciliation vérifie le fichier final et l'index avant tout nettoyage.
+
+L'upload de staging avant acquisition du verrou est acceptable uniquement parce que son chemin est unique, non final, inaccessible aux autres opérations et nettoyé de manière contrôlée si l'acquisition échoue.
+
+### Protocole commun de suppression
+
+1. Acquérir le verrou du chemin final.
+2. Vérifier côté serveur que le fichier ciblé est bien dans le périmètre PV et qu'il n'est pas un chemin staging/sauvegarde.
+3. Supprimer l'index via `delete-index` et supprimer le fichier Storage sous le même verrou.
+4. Si une étape échoue, retourner un état explicite et conserver les informations nécessaires à la reprise ; ne pas annoncer une suppression complète.
+5. Libérer le verrou uniquement si l'état final est certain.
+
+L'ordre exact Storage/index devra être implémenté avec une stratégie de reprise documentée : Storage et Postgres ne partagent pas une transaction distribuée.
+
+### Compatibilité des clients
+
+- Le client v3 et le client historique doivent adopter le même contrat avant tout durcissement des politiques Storage.
+- L'ancienne forme d'indexation sans verrou ne doit pas être réintroduite comme fallback.
+- Les clients doivent traiter 401/403/409/413 et les réponses 5xx sans masquer les erreurs.
+- Les appels multipart ne fixent pas manuellement le header `Content-Type` ; le navigateur ajoute la boundary.
+- Les opérations de lecture `list`, `download` et URL signées restent distinctes des actions de mutation.
+
+### Déploiement coordonné — ordre cible
+
+1. Implémenter et tester les nouvelles actions Edge Function sur une branche de travail.
+2. Adapter les deux clients et ajouter tests unitaires/intégration.
+3. Déployer l'Edge Function compatible avec les deux clients, en conservant temporairement les politiques actuelles.
+4. Publier les deux interfaces compatibles.
+5. Vérifier les logs, les tests de rôles et les parcours réels avec les trois rôles autorisés.
+6. Appliquer les politiques Storage restreintes dans une fenêtre validée.
+7. Vérifier les refus pour les autres rôles et la lecture autorisée.
+8. Conserver un plan de rollback : rétablir les politiques précédentes si les parcours de lecture ou d'écriture autorisés sont affectés, sans réintroduire de mutations client non contrôlées.
+
+Aucune de ces étapes de déploiement n'est autorisée par la présente documentation.
