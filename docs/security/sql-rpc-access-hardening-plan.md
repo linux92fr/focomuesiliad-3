@@ -622,3 +622,54 @@ Points à examiner dans un chantier dédié :
 5. réconcilier la migration avec l'historique sans altérer rétroactivement les environnements.
 
 Aucune table, policy, fonction, trigger, ACL ou donnée n'a été modifiée.
+
+
+### Audit des fonctions `SECURITY DEFINER` — constats critiques (lecture seule)
+
+Audit catalogue du projet Supabase principal le 22 décembre 2026. La revue a porté sur les définitions, propriétaires, `search_path`, ACL effectives et exécution possible par `anon`/`authenticated`.
+
+#### Priorité critique — fonctions Avent accessibles sans authentification
+
+Les fonctions suivantes sont dans le schéma exposé `public`, en `SECURITY DEFINER`, et exécutables par `anon` :
+
+- `avent_reset(uuid)` : supprime les lignes de progression du joueur arbitraire fourni en paramètre. Aucun contrôle d'identité ou de propriété n'est visible dans le corps.
+- `avent_play(uuid, integer, boolean)` : accepte un `player_id` arbitraire et un résultat `p_correct` fourni par le client ; peut donc enregistrer une réponse déclarée correcte pour un autre identifiant, sous réserve des validations jour/pseudo/banni.
+- `avent_set_pseudo(uuid, text)` : peut créer/modifier le pseudo et le code de récupération d'un `player_id` arbitraire ; aucun secret ou preuve de possession du joueur n'est vérifié dans le corps.
+- `avent_set_contact(uuid, text)` : peut modifier l'adresse de contact d'un joueur arbitraire.
+- `avent_state(uuid)` et `avent_my_rank(uuid)` : exposent les données de profil/progression associées à un identifiant arbitraire ; `avent_state` renvoie notamment le contact.
+- `avent_login(text,text)` : vérifie un pseudo et un code de récupération, mais le mécanisme de récupération et sa résistance aux essais doivent être examinés séparément.
+
+Ces constats constituent un **risque élevé de modification non autorisée, falsification de scores, suppression de progression et exposition d'adresses de contact**. Les RPC Avent semblent conçues pour un parcours public sans compte Supabase ; une simple révocation de `anon` casserait ce parcours sans fournir de solution de remplacement. Il faut concevoir une preuve de possession robuste (session serveur/jeton opaque à durée limitée, lié au joueur, ou autre mécanisme vérifiable côté serveur) avant de restreindre ou remplacer ces endpoints. Ne pas considérer le UUID comme un secret.
+
+#### Priorité élevée — exposition d'informations de rôle et de sondages
+
+- `get_user_role(uuid)`, `has_role(uuid, enum)` et `has_any_role(uuid, enum[])` sont exécutables par `anon` et `authenticated`, acceptent un identifiant arbitraire et lisent `user_roles` via `SECURITY DEFINER`. Elles permettent au minimum de sonder les rôles d'autres utilisateurs. Les appels frontend/RLS qui en dépendent doivent être inventoriés avant de réduire leur signature ou leur ACL.
+- `get_survey_results(uuid)` est accessible à `anon` et `authenticated` et renvoie des agrégats pour tout identifiant de sondage fourni. Il faut confirmer si les résultats sont volontairement publics et si l'état du sondage (ouverture/clôture, visibilité) doit conditionner la réponse.
+
+#### Priorité élevée — RPC XLSX historiques exposées
+
+- `try_xlsx_lock(uuid, integer)` et `release_xlsx_lock(uuid)` sont accessibles à `anon` et `authenticated`.
+- `release_xlsx_lock` supprime le verrou de n'importe quel document fourni.
+- `try_xlsx_lock` peut créer/renouveler un verrou pour un document arbitraire ; la fonction ne vérifie pas de jeton propriétaire.
+- Ces anciennes RPC peuvent compromettre la disponibilité ou la cohérence des écritures XLSX. Le chantier de verrouillage tokenisé prévoit de les révoquer, mais cela doit être testé avec les usages applicatifs et les possibilités de rollback.
+
+#### Fonctions dont l'exposition est mieux contrôlée, mais à durcir
+
+- `assign_role(uuid, user_role)` n'est pas exécutable par anon ; authenticated peut l'appeler, mais le corps exige `has_role(auth.uid(),'admin')` et interdit l'auto-promotion. Son contrôle doit être conservé et testé.
+- `enforce_public_submission_rate(...)` est réservé au service_role, mais les fonctions trigger `guard_contact_submission` et `guard_formation_submission` sont exécutables par anon/authenticated sans argument et n'ont pas besoin d'être exposées comme RPC directes.
+- `notify_admins_new_message()` est un trigger function avec EXECUTE accordé à PUBLIC par défaut ; elle devrait être révoquée aux rôles API si aucun appel direct n'est requis.
+- Plusieurs fonctions utilisent `search_path=public`, et `avent_current_day` / `avent_reset` / RPC XLSX historiques héritent du search_path de session. Le schéma `public` n'accorde actuellement pas CREATE à anon/authenticated/PUBLIC, ce qui réduit un vecteur d'attaque, mais ne remplace pas `search_path = ''` et la qualification complète.
+- Les triggers ne nécessitent généralement pas que leurs fonctions soient appelables directement par les rôles API ; l'ACL EXECUTE doit être vérifiée pour les appels SQL directs, tout en préservant les droits nécessaires au propriétaire et au service_role.
+
+#### Méthode de correction recommandée
+
+1. Ne pas appliquer de REVOKE massif : plusieurs RPC publiques sont des contrats fonctionnels (jeu Avent, résultats de sondage, helpers de rôles).
+2. Inventorier les appels frontend/Edge Functions et les parcours anonymes, puis définir des contrats de remplacement pour les RPC Avent.
+3. Corriger d'abord les opérations mutantes Avent pour qu'elles exigent une preuve de possession validée côté serveur, puis les lectures qui exposent des contacts.
+4. Limiter les helpers de rôles à l'identité de l'appelant, ou les déplacer dans un schéma privé et adapter les policies de manière testée.
+5. Conditionner les résultats de sondage à la politique métier de visibilité.
+6. Révoquer les anciennes RPC XLSX dès que le nouveau flux tokenisé est déployé et vérifié, avec rollback documenté.
+7. Remplacer les search_path mutables par `search_path = ''` et qualifier chaque référence, après tests de fonctions/triggers.
+8. Exécuter les Security Advisors et tests anon/authenticated/admin après chaque lot.
+
+**Aucune fonction, ACL, trigger ou politique n'a été modifiée.** Ces constats sont des résultats d'audit, pas une preuve d'exploitation active. La priorité est de concevoir les protections sans interrompre les parcours anonymes légitimes.
