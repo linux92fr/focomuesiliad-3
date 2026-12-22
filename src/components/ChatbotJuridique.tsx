@@ -35,6 +35,31 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   const sentInitial = useRef(false);
   const sessionIdRef = useRef(sessionId);
 
+  const saveSession = async (msgs: Message[]) => {
+    await supabase.from("chat_sessions").upsert(
+      { id: sessionIdRef.current, theme_id: themeId ?? null, messages: msgs, updated_at: new Date().toISOString() },
+      { onConflict: "id" },
+    );
+  };
+
+  const getInvokeErrorMessage = async (fnError: unknown) => {
+    const fallback = fnError instanceof Error ? fnError.message : "Erreur Edge Function";
+    const context = (fnError as { context?: Response } | null)?.context;
+    if (!context) return fallback;
+
+    try {
+      const payload = await context.clone().json();
+      return payload?.error || payload?.message || payload?.details || fallback;
+    } catch {
+      try {
+        const text = await context.text();
+        return text || fallback;
+      } catch {
+        return fallback;
+      }
+    }
+  };
+
   async function sendMessage(text?: string) {
     const content = (text ?? input).trim();
     if (!content || loading) return;
@@ -120,30 +145,7 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion, historyLoading]);
 
-  const saveSession = async (msgs: Message[]) => {
-    await supabase.from("chat_sessions").upsert(
-      { id: sessionIdRef.current, theme_id: themeId ?? null, messages: msgs, updated_at: new Date().toISOString() },
-      { onConflict: "id" },
-    );
-  };
 
-  const getInvokeErrorMessage = async (fnError: unknown) => {
-    const fallback = fnError instanceof Error ? fnError.message : "Erreur Edge Function";
-    const context = (fnError as { context?: Response } | null)?.context;
-    if (!context) return fallback;
-
-    try {
-      const payload = await context.clone().json();
-      return payload?.error || payload?.message || payload?.details || fallback;
-    } catch {
-      try {
-        const text = await context.text();
-        return text || fallback;
-      } catch {
-        return fallback;
-      }
-    }
-  };
 
 
 
