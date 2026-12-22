@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - main
+      - "fix/**"
       - "audit/**"
       - "maintenance/security-assets-optimization"
   pull_request:
     branches:
       - main
+      - "fix/**"
 
 permissions:
   contents: read
@@ -33,6 +35,8 @@ jobs:
           retention-days: 7
       - name: Install dependencies from lockfile
         run: npm ci
+      - name: Lint frontend
+        run: npm run lint
       - name: Test ExcelJS XLSX read/write and streaming reader
         run: |
           node --input-type=module <<'NODE'
