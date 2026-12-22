@@ -155,6 +155,8 @@ function NavigationMenuIndicator({
   );
 }
 
+// This CVA helper is intentionally exported alongside the navigation components.
+// eslint-disable-next-line react-refresh/only-export-components
 export {
   NavigationMenu,
   NavigationMenuList,
