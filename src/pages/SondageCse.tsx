@@ -79,7 +79,10 @@ export default function SondageCse() {
 
   useEffect(() => {
     if (authLoading) return;
-    void loadInfo().then(() => void loadRecap());
+    const timer = window.setTimeout(() => {
+      void loadInfo().then(() => void loadRecap());
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [authLoading, loadInfo, loadRecap]);
 
   const isAdmin = info?.me.isAdmin ?? false;
@@ -99,17 +102,20 @@ export default function SondageCse() {
     if (!info) return;
     const isOwnLine = Boolean(myTitulaire) && (!isAdmin || titulaireSel === myTitulaire);
     const saved = isOwnLine ? info.me.responses[meeting] : null;
-    if (saved) {
-      setStatut(saved.statut === "Disponible" || saved.statut === "Indisponible" ? saved.statut : "");
-      setMode(saved.mode || "");
-      setSuppleant(saved.suppleant || "");
-      setModeSuppleant(saved.modeSuppleant || "");
-    } else {
-      setStatut("");
-      setMode("");
-      setSuppleant("");
-      setModeSuppleant("");
-    }
+    const timer = window.setTimeout(() => {
+      if (saved) {
+        setStatut(saved.statut === "Disponible" || saved.statut === "Indisponible" ? saved.statut : "");
+        setMode(saved.mode || "");
+        setSuppleant(saved.suppleant || "");
+        setModeSuppleant(saved.modeSuppleant || "");
+      } else {
+        setStatut("");
+        setMode("");
+        setSuppleant("");
+        setModeSuppleant("");
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [info, meeting, titulaireSel, isAdmin, myTitulaire]);
 
   const handleSubmit = async (event: React.FormEvent) => {
