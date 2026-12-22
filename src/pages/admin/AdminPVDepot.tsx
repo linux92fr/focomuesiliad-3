@@ -145,6 +145,47 @@ function findRootDuplicates(files: StoredFile[]): { path: string; twin: string }
     .filter((f) => !f.path.includes("/") && byCanon.has(canonPath(f.name)))
     .map((f) => ({ path: f.path, twin: byCanon.get(canonPath(f.name))! }));
 }
+
+// Parcourt toutes les pages Storage : l'API renvoie au plus 100 objets par page.
+async function listAllStorageObjects(
+  folder: string,
+  sortBy?: { column: string; order: "asc" | "desc" }
+) {
+  const all: Awaited<ReturnType<ReturnType<typeof supabase.storage.from>["list"]>>["data"] extends (infer T)[] | null ? T[] : never = [];
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.storage.from("pv-documents").list(folder, {
+      limit: pageSize,
+      offset,
+      ...(sortBy ? { sortBy } : {}),
+    });
+    if (error) throw error;
+    const page = data ?? [];
+    all.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return all;
+}
+
+// Évite de lancer simultanément un nombre illimité d'opérations Storage/DB.
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
 function AdminPVDepotContent() {
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [loading, setLoading] = useState(isSupabaseConfigured);
@@ -178,26 +219,20 @@ function AdminPVDepotContent() {
       const indexedMap = await fetchIndexedMap();
 
       // Lister tous les types (dossiers racine)
-      const { data: rootItems } = await supabase.storage
-        .from("pv-documents")
-        .list("", { sortBy: { column: "name", order: "asc" } });
+      const rootItems = await listAllStorageObjects("", { column: "name", order: "asc" });
 
       for (const item of rootItems ?? []) {
         if (item.name === ".emptyFolderPlaceholder") continue;
         if (!item.metadata) {
           // C'est un dossier (type)
-          const { data: yearItems } = await supabase.storage
-            .from("pv-documents")
-            .list(item.name, { sortBy: { column: "name", order: "asc" } });
+          const yearItems = await listAllStorageObjects(item.name, { column: "name", order: "asc" });
 
           for (const yearItem of yearItems ?? []) {
             if (yearItem.name === ".emptyFolderPlaceholder") continue;
             if (!yearItem.metadata) {
               // C'est un sous-dossier (année)
               const prefix = `${item.name}/${yearItem.name}`;
-              const { data: pdfItems } = await supabase.storage
-                .from("pv-documents")
-                .list(prefix, { sortBy: { column: "created_at", order: "desc" } });
+              const pdfItems = await listAllStorageObjects(prefix, { column: "created_at", order: "desc" });
 
               for (const pdf of pdfItems ?? []) {
                 // Dot-prefixed objects are internal staging/backup artifacts, not user PDFs.
@@ -702,20 +737,16 @@ function AdminPVDepotContent() {
     setCleaningOrphans(true);
     try {
       const storagePaths = new Set<string>();
-      const { data: rootItems, error: rootError } = await supabase.storage
-        .from("pv-documents").list("", { sortBy: { column: "name", order: "asc" } });
-      if (rootError) throw rootError;
+      const rootItems = await listAllStorageObjects("", { column: "name", order: "asc" });
       for (const item of rootItems ?? []) {
         if (item.name === ".emptyFolderPlaceholder") continue;
         if (!item.metadata) {
-          const { data: yearItems, error: yearError } = await supabase.storage.from("pv-documents").list(item.name);
-          if (yearError) throw yearError;
+          const yearItems = await listAllStorageObjects(item.name);
           for (const yearItem of yearItems ?? []) {
             if (yearItem.name === ".emptyFolderPlaceholder") continue;
             if (!yearItem.metadata) {
               const prefix = `${item.name}/${yearItem.name}`;
-              const { data: pdfItems, error: pdfError } = await supabase.storage.from("pv-documents").list(prefix);
-              if (pdfError) throw pdfError;
+              const pdfItems = await listAllStorageObjects(prefix);
               for (const pdf of pdfItems ?? []) {
                 if (pdf.name !== ".emptyFolderPlaceholder") storagePaths.add(`${prefix}/${pdf.name}`);
               }
@@ -732,7 +763,7 @@ function AdminPVDepotContent() {
       }
 
       const authHeader = await getAuthHeader();
-      const results = await Promise.all(orphans.map(async (filename) => {
+      const results = await mapWithConcurrency(orphans, 5, async (filename) => {
         const token = crypto.randomUUID();
         let acquired = false;
         let outcomeUnknown = false;
@@ -778,7 +809,7 @@ function AdminPVDepotContent() {
             }
           }
         }
-      }));
+      });
       const deleted = results.filter((r) => r.ok).length;
       const skipped = results.filter((r) => r.skipped).length;
       const failed = results.length - deleted - skipped;
@@ -802,7 +833,7 @@ function AdminPVDepotContent() {
     try {
       const candidates = rootDuplicates.map((duplicate) => ({ filename: duplicate.path, twin: duplicate.twin }));
       const authHeader = await getAuthHeader();
-      const results = await Promise.all(candidates.map(async ({ filename, twin }) => {
+      const results = await mapWithConcurrency(candidates, 5, async ({ filename, twin }) => {
         const token = crypto.randomUUID();
         let acquired = false;
         let outcomeUnknown = false;
@@ -852,7 +883,7 @@ function AdminPVDepotContent() {
             }
           }
         }
-      }));
+      });
       const deleted = results.filter((r) => r.ok).length;
       const skipped = results.filter((r) => r.skipped).length;
       const failed = results.length - deleted - skipped;
