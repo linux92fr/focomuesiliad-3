@@ -22,6 +22,20 @@ import { fr } from "date-fns/locale";
 
 type ParticipationMode = "adherents_only" | "professional_email" | "mixed";
 
+type SurveyResultOption = { id: string; option_text: string; display_order: number };
+type SurveyResultQuestion = {
+  id: string;
+  question_text: string;
+  question_type: string;
+  survey_options: SurveyResultOption[];
+};
+type SurveyResponse = {
+  question_id: string;
+  option_id: string | null;
+  user_id: string | null;
+  external_participant_id: string | null;
+};
+
 type Survey = {
   id: string; title: string; description: string | null;
   is_active: boolean; is_anonymous: boolean; allow_multiple_votes: boolean;
@@ -122,9 +136,11 @@ export default function AdminSondages() {
           .select("id")
           .eq("survey_id", resultsId!),
       ]);
-      const memberParticipants = new Set((responses ?? []).filter((r: any) => r.user_id).map((r: any) => r.user_id)).size;
+      const typedResponses = (responses ?? []) as SurveyResponse[];
+      const typedQuestions = (questions ?? []) as SurveyResultQuestion[];
+      const memberParticipants = new Set(typedResponses.filter((r) => r.user_id).map((r) => r.user_id)).size;
       const externalCount = externalParticipants?.length ?? 0;
-      return { questions: questions ?? [], responses: responses ?? [], participantCount: memberParticipants + externalCount };
+      return { questions: typedQuestions, responses: typedResponses, participantCount: memberParticipants + externalCount };
     },
   });
 
@@ -431,10 +447,10 @@ export default function AdminSondages() {
               <div className="flex items-center gap-3"><span className="text-xs text-slate-500 flex items-center gap-1"><Users className="w-3.5 h-3.5" />{resultsData.participantCount} participant{resultsData.participantCount > 1 ? 's' : ''}</span><Button variant="ghost" size="sm" onClick={() => setResultsId(null)}><X className="w-4 h-4" /></Button></div>
             </CardHeader>
             <CardContent className="space-y-5">
-              {resultsData.questions.map((q: any, i: number) => {
-                const qResponses = resultsData.responses.filter((r: any) => r.question_id === q.id);
+              {resultsData.questions.map((q, i) => {
+                const qResponses = resultsData.responses.filter((r) => r.question_id === q.id);
                 const total = qResponses.length;
-                return <div key={q.id}><p className="text-sm font-semibold mb-2 text-slate-700">Q{i + 1}. {q.question_text}</p>{q.question_type === "text" ? <p className="text-xs text-slate-400 italic">Réponses libres — confidentielles</p> : <div className="space-y-2">{(q.survey_options ?? []).sort((a: any, b: any) => a.display_order - b.display_order).map((opt: any) => { const count = qResponses.filter((r: any) => r.option_id === opt.id).length; const pct = total > 0 ? Math.round((count / total) * 100) : 0; return <div key={opt.id} className="space-y-1"><div className="flex justify-between text-xs"><span>{opt.option_text}</span><span className="text-slate-500">{count} · {pct}%</span></div><div className="h-2 rounded-full bg-slate-200 overflow-hidden"><div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pct}%` }} /></div></div>; })}<p className="text-xs text-slate-400">{total} réponse{total > 1 ? 's' : ''}</p></div>}</div>;
+                return <div key={q.id}><p className="text-sm font-semibold mb-2 text-slate-700">Q{i + 1}. {q.question_text}</p>{q.question_type === "text" ? <p className="text-xs text-slate-400 italic">Réponses libres — confidentielles</p> : <div className="space-y-2">{[...q.survey_options].sort((a, b) => a.display_order - b.display_order).map((opt) => { const count = qResponses.filter((r) => r.option_id === opt.id).length; const pct = total > 0 ? Math.round((count / total) * 100) : 0; return <div key={opt.id} className="space-y-1"><div className="flex justify-between text-xs"><span>{opt.option_text}</span><span className="text-slate-500">{count} · {pct}%</span></div><div className="h-2 rounded-full bg-slate-200 overflow-hidden"><div className="h-full bg-blue-500 rounded-full transition-all" style={{ width: `${pct}%` }} /></div></div>; })}<p className="text-xs text-slate-400">{total} réponse{total > 1 ? 's' : ''}</p></div>}</div>;
               })}
             </CardContent>
           </Card>

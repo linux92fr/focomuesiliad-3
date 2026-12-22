@@ -57,4 +57,6 @@ function Button({
   );
 }
 
+// Exported for consumers as a styling helper, not a React component.
+// eslint-disable-next-line react-refresh/only-export-components
 export { Button, buttonVariants };

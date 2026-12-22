@@ -680,7 +680,7 @@ export default function Avent() {
   }, [playerId]);
 
   // Classement honorifique : chargé au démarrage, puis rafraîchi après chaque partie.
-  const refreshLeader = () => {
+  const refreshLeader = useCallback(() => {
     supabase
       .rpc("avent_leaderboard", { p_limit: 10 })
       .then((res) => {
@@ -697,11 +697,11 @@ export default function Avent() {
       .catch(() => {
         // rang indisponible
       });
-  };
+  }, [playerId]);
 
   useEffect(() => {
     refreshLeader();
-  }, [playerId]);
+  }, [refreshLeader]);
 
   const [openDay, setOpenDay] = useState<number | null>(null);
   const [shakeDay, setShakeDay] = useState<number | null>(null);
@@ -1408,7 +1408,7 @@ function DayModal({
 
   useEffect(() => {
     if (secondsLeft === 0 && !alreadyPlayed && !answered) onClose();
-  }, [secondsLeft, alreadyPlayed, answered]);
+  }, [secondsLeft, alreadyPlayed, answered, onClose]);
 
   const handlePick = (index: number) => {
     if (answered) return;

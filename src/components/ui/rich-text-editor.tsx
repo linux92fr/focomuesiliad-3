@@ -47,6 +47,33 @@ interface RichTextEditorProps {
   minHeight?: string;
 }
 
+interface ToolbarButtonProps {
+  isActive?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+  title: string;
+  disabled?: boolean;
+}
+
+const ToolbarButton = ({
+  isActive,
+  onClick,
+  children,
+  title,
+  disabled,
+}: ToolbarButtonProps) => (
+  <Toggle
+    size="sm"
+    pressed={isActive}
+    onPressedChange={onClick}
+    title={title}
+    disabled={disabled}
+    className="h-8 w-8 p-0 data-[state=on]:bg-accent"
+  >
+    {children}
+  </Toggle>
+);
+
 const RichTextEditor = ({
   content,
   onChange,
@@ -129,31 +156,6 @@ const RichTextEditor = ({
       </div>
     );
   }
-
-  const ToolbarButton = ({
-    isActive,
-    onClick,
-    children,
-    title,
-    disabled,
-  }: {
-    isActive?: boolean;
-    onClick: () => void;
-    children: React.ReactNode;
-    title: string;
-    disabled?: boolean;
-  }) => (
-    <Toggle
-      size="sm"
-      pressed={isActive}
-      onPressedChange={onClick}
-      title={title}
-      disabled={disabled}
-      className="h-8 w-8 p-0 data-[state=on]:bg-accent"
-    >
-      {children}
-    </Toggle>
-  );
 
   return (
     <div className={cn("rounded-lg border bg-background overflow-hidden", className)}>

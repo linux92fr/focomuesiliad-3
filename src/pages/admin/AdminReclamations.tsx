@@ -117,7 +117,11 @@ function ReclamationsContent() {
   setRefreshing(false);
 }, []);
   
-  useEffect(() => { if (isSupabaseConfigured) fetchAll(); }, [fetchAll]);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const timer = window.setTimeout(() => void fetchAll(), 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchAll]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -302,7 +306,10 @@ function ReclamationPanel({
     setLoading(false);
   }, [rec.id]);
 
-  useEffect(() => { loadDetail(); }, [loadDetail]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadDetail(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadDetail]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   const updateStatus = async () => {

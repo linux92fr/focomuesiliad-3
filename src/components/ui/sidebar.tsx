@@ -613,10 +613,8 @@ function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean;
 }) {
-  // Random width between 50 to 90%.
-  const width = React.useMemo(() => {
-    return `${Math.floor(Math.random() * 40) + 50}%`;
-  }, []);
+  // Stable width avoids impure randomness during render.
+  const width = "70%";
 
   return (
     <div
@@ -705,6 +703,8 @@ function SidebarMenuSubButton({
   );
 }
 
+// useSidebar is intentionally exported with the provider and sidebar components.
+// eslint-disable-next-line react-refresh/only-export-components
 export {
   Sidebar,
   SidebarContent,

@@ -156,6 +156,8 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
   );
 }
 
+// useFormField intentionally shares its context module with the form components.
+// eslint-disable-next-line react-refresh/only-export-components
 export {
   useFormField,
   Form,

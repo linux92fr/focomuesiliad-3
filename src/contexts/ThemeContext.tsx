@@ -55,6 +55,8 @@ export function ThemeProvider({
   );
 }
 
+// Hook intentionally shares the private context with its provider.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useTheme() {
   const context = useContext(ThemeContext);
   if (!context) {

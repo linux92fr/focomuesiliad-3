@@ -160,7 +160,7 @@ function AdminPVDepotContent() {
   const [confirmPurgeDuplicates, setConfirmPurgeDuplicates] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<string | null>(null);
 
-  const loadFiles = async () => {
+  const loadFiles = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setLoading(false);
       return;
@@ -237,31 +237,32 @@ function AdminPVDepotContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [ ]);
 
   React.useEffect(() => {
     if (!isSupabaseConfigured) return;
-    loadFiles();
+    const timer = window.setTimeout(() => void loadFiles(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadFiles]);
+
+  const setStatus = useCallback((path: string, status: FileStatus) => {
+    setFileStatuses((prev) => ({ ...prev, [path]: status }));
   }, []);
 
-  const setStatus = (path: string, status: FileStatus) => {
-    setFileStatuses((prev) => ({ ...prev, [path]: status }));
-  };
-
-  const extractNativeText = async (arrayBuffer: ArrayBuffer): Promise<string> => {
+  const extractNativeText = useCallback(async (arrayBuffer: ArrayBuffer): Promise<string> => {
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
     const pages: string[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      pages.push(content.items.map((item: any) => item.str).join(" "));
+      pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
     }
     return pages.join("\n").trim();
-  };
+  }, []);
 
   // Nettoie l'image rendue pour l'OCR : niveaux de gris puis étirement de
   // contraste (fonds gris de fax), ou binarisation par seuil d'Otsu.
-  const enhanceCanvas = (
+  const enhanceCanvas = useCallback((
     ctx: CanvasRenderingContext2D,
     width: number,
     height: number,
@@ -311,12 +312,12 @@ function AdminPVDepotContent() {
       }
     }
     ctx.putImageData(img, 0, 0);
-  };
+  }, []);
 
   // Rend la page en visant ~2400 px de large (≈ 290 DPI pour un A4) au lieu
   // d'un agrandissement fixe x2, nettoie l'image, puis la pivote si besoin
   // (les scans insérés de côté ou à l'envers sont ainsi reconnus).
-  const ocrPage = async (
+  const ocrPage = useCallback(async (
     worker: Awaited<ReturnType<typeof createWorker>>,
     page: pdfjsLib.PDFPageProxy,
     cfg: OcrConfig
@@ -328,7 +329,7 @@ function AdminPVDepotContent() {
     src.width = viewport.width;
     src.height = viewport.height;
     const sctx = src.getContext("2d")!;
-    await page.render({ canvasContext: sctx as any, viewport }).promise;
+    await page.render({ canvasContext: sctx, viewport }).promise;
     enhanceCanvas(sctx, src.width, src.height, cfg.binarize);
     let canvas = src;
     if (cfg.deg) {
@@ -343,9 +344,9 @@ function AdminPVDepotContent() {
     }
     const { data } = await worker.recognize(canvas);
     return data.text;
-  };
+  }, [enhanceCanvas]);
 
-  const extractText = async (
+  const extractText = useCallback(async (
     arrayBuffer: ArrayBuffer,
     onProgress: (msg: string) => void
   ): Promise<{ text: string; usedOcr: boolean }> => {
@@ -365,7 +366,7 @@ function AdminPVDepotContent() {
     let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
     try {
       worker = await createWorker("fra", 1, {
-        logger: (m: any) => {
+        logger: (m) => {
           if (m.status === "recognizing text" && m.progress) {
             onProgress(`OCR en cours... ${Math.round(m.progress * 100)}%`);
           }
@@ -418,9 +419,9 @@ function AdminPVDepotContent() {
     } finally {
       await worker?.terminate();
     }
-  };
+  }, [extractNativeText, ocrPage]);
 
-  const uploadAndIndex = async (file: File) => {
+  const uploadAndIndex = useCallback(async (file: File) => {
     const storagePath = selectedType === "CSE"
       ? `${selectedType}/${selectedYear}/${sanitizeStorageKey(file.name)}`
       : `${selectedType}/${sanitizeStorageKey(file.name)}`;
@@ -467,7 +468,7 @@ function AdminPVDepotContent() {
         message: err instanceof Error ? err.message : "Erreur inconnue",
       });
     }
-  };
+  }, [extractText, loadFiles, selectedType, selectedYear, setStatus]);
 
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
@@ -476,7 +477,7 @@ function AdminPVDepotContent() {
       const pdfs = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith(".pdf"));
       for (const file of pdfs) await uploadAndIndex(file);
     },
-    [selectedType, selectedYear]
+    [uploadAndIndex]
   );
 
   const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {

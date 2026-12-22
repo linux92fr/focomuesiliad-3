@@ -64,16 +64,15 @@ function PermissionsContent() {
   const [userDraft, setUserDraft] = useState<Record<string, Access> | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const db = supabase as any;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-permissions-settings"],
     enabled: isSupabaseConfigured,
     queryFn: async () => {
       const [rolesRes, usersRes, userRolesRes] = await Promise.all([
-        db.from("admin_role_permissions").select("*"),
-        db.from("admin_user_permissions").select("*"),
-        db.from("user_roles").select("user_id,role"),
+        supabase.from("admin_role_permissions").select("*"),
+        supabase.from("admin_user_permissions").select("*"),
+        supabase.from("user_roles").select("user_id,role"),
       ]);
       for (const result of [rolesRes, usersRes, userRolesRes]) if (result.error) throw result.error;
 
@@ -138,9 +137,9 @@ function PermissionsContent() {
         role: selectedRole, section: section.id,
         ...(currentRoleDraft[`${selectedRole}:${section.id}`] || emptyAccess()),
       }));
-      const { error: deleteError } = await db.from("admin_role_permissions").delete().eq("role", selectedRole);
+      const { error: deleteError } = await supabase.from("admin_role_permissions").delete().eq("role", selectedRole);
       if (deleteError) throw deleteError;
-      const { error: insertError } = await db.from("admin_role_permissions").insert(rows);
+      const { error: insertError } = await supabase.from("admin_role_permissions").insert(rows);
       if (insertError) throw insertError;
       await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
       setRoleDraft(null);
@@ -158,9 +157,9 @@ function PermissionsContent() {
         user_id: selectedMember, section: section.id,
         ...(currentUserDraft[`${selectedMember}:${section.id}`] || emptyAccess()),
       }));
-      const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
+      const { error: deleteError } = await supabase.from("admin_user_permissions").delete().eq("user_id", selectedMember);
       if (deleteError) throw deleteError;
-      const { error: insertError } = await db.from("admin_user_permissions").insert(rows);
+      const { error: insertError } = await supabase.from("admin_user_permissions").insert(rows);
       if (insertError) throw insertError;
       await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
       setUserDraft(null);
@@ -172,7 +171,7 @@ function PermissionsContent() {
 
   const resetMember = async () => {
     if (!selectedMember) return;
-    const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
+    const { error: deleteError } = await supabase.from("admin_user_permissions").delete().eq("user_id", selectedMember);
     if (deleteError) { toast.error("Impossible de réinitialiser les autorisations."); return; }
     await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
     setUserDraft(null);

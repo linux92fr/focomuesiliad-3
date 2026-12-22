@@ -125,7 +125,9 @@ export default function EspaceDocuments() {
   }, [user, guest]);
 
   useEffect(() => {
-    if (!authLoading) void fetchData();
+    if (authLoading) return;
+    const timer = window.setTimeout(() => void fetchData(), 0);
+    return () => window.clearTimeout(timer);
   }, [authLoading, fetchData]);
 
   const connectGuest = async (code: string, name: string, silent = false) => {
@@ -174,11 +176,15 @@ export default function EspaceDocuments() {
     if (!stored) return;
     try {
       const parsed = JSON.parse(stored) as { code?: string; name?: string };
-      if (parsed?.code && parsed?.name) void connectGuest(parsed.code, parsed.name, true);
+      if (parsed?.code && parsed?.name) {
+        const timer = window.setTimeout(() => {
+          void connectGuest(parsed.code!, parsed.name!, true);
+        }, 0);
+        return () => window.clearTimeout(timer);
+      }
     } catch {
       window.localStorage.removeItem(GUEST_STORAGE_KEY);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user]);
 
   const handleGuestLogout = () => {

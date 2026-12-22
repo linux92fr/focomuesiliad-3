@@ -16,6 +16,8 @@ const DialogCompositionContext = React.createContext<{
   markCompositionEnd: () => {},
 });
 
+// This hook must share the private context with the Dialog provider.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useDialogComposition = () =>
   React.useContext(DialogCompositionContext);
 
@@ -208,4 +210,3 @@ export {
   DialogTitle,
   DialogTrigger
 };
-

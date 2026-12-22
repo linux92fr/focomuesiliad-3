@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect, ReactNode } from "react
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
 
+// Shared role constants are consumed by guards and admin navigation.
+// eslint-disable-next-line react-refresh/only-export-components
 export const ADMIN_ROLES = ["admin", "secretaire", "representant", "redacteur", "tresorier", "gestionnaire_documents"] as const;
 export type AdminRole = typeof ADMIN_ROLES[number];
 
@@ -176,6 +178,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Hook intentionally shares the private context with its provider.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAdminAuth() {
   const ctx = useContext(AdminAuthContext);
   if (!ctx) throw new Error("useAdminAuth must be used within AdminAuthProvider");

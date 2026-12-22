@@ -80,16 +80,26 @@ const Sondages = () => {
   const { data: results = [] } = useQuery({
     queryKey: ['survey-results', showResults], enabled: !!showResults,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc('get_survey_results', {
+      // RPC absente du schéma généré : signature locale limitée à cet appel.
+      const surveyResultsRpc = supabase as unknown as {
+        rpc(
+          fn: 'get_survey_results',
+          args: { p_survey_id: string },
+        ): PromiseLike<{
+          data: Array<{
+            question_id: string;
+            option_id: string | null;
+            total_count: number;
+            participant_count: number;
+          }> | null;
+          error: { message: string } | null;
+        }>;
+      };
+      const { data, error } = await surveyResultsRpc.rpc('get_survey_results', {
         p_survey_id: showResults!,
       });
       if (error) throw error;
-      return (data ?? []).map((row: {
-        question_id: string;
-        option_id: string | null;
-        total_count: number;
-        participant_count: number;
-      }) => ({
+      return (data ?? []).map((row) => ({
         question_id: row.question_id,
         option_id: row.option_id,
         count: Number(row.total_count),

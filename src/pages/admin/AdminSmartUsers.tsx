@@ -55,7 +55,8 @@ function SmartUsersContent() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void loadUsers();
+    const timer = window.setTimeout(() => void loadUsers(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadUsers]);
 
   const createUser = async (event: FormEvent) => {

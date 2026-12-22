@@ -108,7 +108,11 @@ export default function DeclarerEp() {
   }, [guest, identified]);
 
   useEffect(() => {
-    if (!authLoading) void loadInfo();
+    if (authLoading) return;
+    const timer = window.setTimeout(() => {
+      void loadInfo();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [authLoading, loadInfo]);
 
   const lists = useMemo(
@@ -133,9 +137,11 @@ export default function DeclarerEp() {
   const entiteOptions = form.year === "2026" ? lists.entite : lists.entiteFutures;
 
   useEffect(() => {
-    if (form.entite && entiteOptions.length && !entiteOptions.includes(form.entite)) {
+    if (!form.entite || !entiteOptions.length || entiteOptions.includes(form.entite)) return;
+    const timer = window.setTimeout(() => {
       setForm((current) => ({ ...current, entite: "" }));
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.year, info]);
 

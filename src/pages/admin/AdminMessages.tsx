@@ -70,7 +70,8 @@ export default function AdminMessages() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    fetchMessages();
+    const timer = window.setTimeout(() => void fetchMessages(), 0);
+    return () => window.clearTimeout(timer);
   }, [fetchMessages]);
 
   const filtered = messages.filter((m) => {
