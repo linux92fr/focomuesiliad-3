@@ -144,14 +144,23 @@ export default function AdminDocuments() {
         // For kDrive, the delete endpoint resolves the path from the current DB row.
         // Since the row has just been updated, calling it here would delete the NEW file.
         // Keep the previous kDrive file until a safe, path-bound cleanup workflow exists.
+        let cleanupFailed = false;
         if (form.file && oldPath && oldProvider !== "kdrive") {
-          await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
+          try {
+            await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
+          } catch (cleanupError) {
+            console.error("Ancien fichier non nettoyé après remplacement", cleanupError);
+            cleanupFailed = true;
+            toast.warning("Document mis à jour, mais l'ancien fichier n'a pas pu être supprimé.");
+          }
         }
-        toast.success(
-          form.file && oldPath && oldProvider === "kdrive"
-            ? "Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte."
-            : "Document mis à jour",
-        );
+        if (!cleanupFailed) {
+          toast.success(
+            form.file && oldPath && oldProvider === "kdrive"
+              ? "Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte."
+              : "Document mis à jour",
+          );
+        }
       }
       setModal(null);
       await loadData();
