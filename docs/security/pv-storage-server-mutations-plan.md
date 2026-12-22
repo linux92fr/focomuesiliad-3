@@ -321,3 +321,28 @@ Contrôles statiques effectués après la CI verte :
 - Le SQL proposé dans `docs/security/proposed-pv-documents-storage-policies.sql` reste une proposition non appliquée. Il faudra relire les policies réellement présentes juste avant migration : PostgreSQL combine les policies permissives avec OR, donc supprimer uniquement les quatre noms anticipés ne garantit pas l'absence d'une autre policy d'écriture permissive.
 
 État : limite effective du bucket et policies distantes actuelles non confirmées dans cette étape. Aucun accès en écriture ni aucune modification distante n'a été effectué.
+
+
+### Vérification distante en lecture seule — 23 décembre 2026
+
+Connexion au projet Supabase FOCOM3 `qinekdmyycyujsrcsfbe`, compte Primary, requêtes SELECT uniquement.
+
+**Bucket `pv-documents` :**
+- `public = false` (bucket privé).
+- `file_size_limit = 52 428 800` octets, soit 50 MiB.
+- `allowed_mime_types = ['application/pdf']`.
+- Le plafond applicatif de 25 MiB est donc inférieur au plafond du bucket ; aucun conflit de taille n'est visible dans la configuration actuelle.
+
+**Politiques Storage observées sur `storage.objects` pour `pv-documents` :**
+- exactement quatre policies dédiées : SELECT, INSERT, UPDATE et DELETE ;
+- toutes sont PERMISSIVE, pour `authenticated` ;
+- les quatre utilisent `has_any_role(auth.uid(), ['admin','representant','gestionnaire_documents'])` ;
+- aucune autre policy relevée dans l'inventaire complet ne cible `pv-documents`.
+
+**Écart important avec la proposition documentaire :**
+La policy SELECT actuellement en production est réservée aux trois rôles privilégiés. Or `docs/security/proposed-pv-documents-storage-policies.sql` propose un SELECT pour tout utilisateur authentifié, et la revue phase 9 indique que les autres utilisateurs authentifiés conservent la lecture des PV. Ces deux éléments ne correspondent pas à l'état distant observé. Il faut décider explicitement du contrat de lecture avant de modifier ou de conserver la policy SELECT. Aucune modification n'a été effectuée.
+
+**Conséquence pour la migration des clients :**
+Les parcours de lecture de l'application historique et de v3 doivent être testés avec un compte authentifié non privilégié. Le bucket est privé et sa policy SELECT actuelle ne lui accorde pas l'accès. Ne pas déduire qu'un rôle peut consulter les PV sur la seule base de l'accès à l'écran.
+
+Aucun SQL DDL/DML, changement de policy, changement de bucket ou déploiement n'a été effectué pendant cette vérification.
