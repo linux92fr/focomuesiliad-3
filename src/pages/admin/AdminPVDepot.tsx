@@ -626,6 +626,9 @@ function AdminPVDepotContent() {
   };
 
   const reindex = async (filePath: string) => {
+    const lockToken = crypto.randomUUID();
+    let lockAcquired = false;
+    let indexOutcomeUnknown = false;
     setStatus(filePath, { path: filePath, status: "indexing", message: "Téléchargement..." });
     try {
       const { data, error } = await supabase.storage.from("pv-documents").download(filePath);
@@ -637,17 +640,34 @@ function AdminPVDepotContent() {
       );
 
       console.log(`[REINDEX] path=${filePath} text.length=${text?.length} usedOcr=${usedOcr}`);
-      setStatus(filePath, { path: filePath, status: "indexing", message: "Indexation..." });
+      setStatus(filePath, { path: filePath, status: "indexing", message: "Verrouillage du document..." });
       const authHeader = await getAuthHeader();
+      const lockResponse = await fetch(EDGE_FUNCTION_URL, {
+        method: "POST",
+        headers: { ...authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "lock-acquire", filename: filePath, token: lockToken }),
+      });
+      const lockResult = await lockResponse.json().catch(() => ({}));
+      if (!lockResponse.ok) throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
+      lockAcquired = true;
+
+      setStatus(filePath, { path: filePath, status: "indexing", message: "Indexation..." });
+      indexOutcomeUnknown = true;
       const resp = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
         body: JSON.stringify({ text, filename: filePath, original_filename: filePath.split("/").pop() }),
       });
-      const result = await resp.json();
+      const result = await resp.json().catch(() => ({}));
       console.log(`[REINDEX RESP] status=${resp.status}`, result);
-      if (!resp.ok) throw new Error(result.error ?? "Erreur serveur");
-      if (!result.chunks_indexed) throw new Error("Aucune section indexée — texte trop court ou non reconnu");
+      if (!resp.ok) {
+        if (resp.status >= 400 && resp.status < 500) indexOutcomeUnknown = false;
+        throw new Error(result.error ?? "Erreur serveur");
+      }
+      if (!Number.isInteger(result.chunks_indexed) || result.chunks_indexed <= 0) {
+        throw new Error("Réponse d'indexation invalide : résultat à vérifier avant toute nouvelle tentative.");
+      }
+      indexOutcomeUnknown = false;
       setStatus(filePath, {
         path: filePath,
         status: "done",
@@ -658,8 +678,25 @@ function AdminPVDepotContent() {
       setStatus(filePath, {
         path: filePath,
         status: "error",
-        message: err instanceof Error ? err.message : "Erreur",
+        message: (err instanceof Error ? err.message : "Erreur") +
+          (indexOutcomeUnknown ? " Réponse d'indexation incertaine : le verrou est conservé jusqu'à son expiration." : ""),
       });
+    } finally {
+      if (lockAcquired && !indexOutcomeUnknown) {
+        try {
+          const authHeader = await getAuthHeader();
+          const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-release", filename: filePath, token: lockToken }),
+          });
+          if (!releaseResponse.ok) {
+            toast.error("Le verrou du PDF n'a pas pu être libéré immédiatement ; il expirera automatiquement.");
+          }
+        } catch {
+          toast.error("La libération du verrou est incertaine ; il expirera automatiquement.");
+        }
+      }
     }
   };
 
@@ -774,7 +811,22 @@ function AdminPVDepotContent() {
   };
 
   const deleteFile = async (filePath: string) => {
+    const lockToken = crypto.randomUUID();
+    let lockAcquired = false;
+    let deletionOutcomeUnknown = false;
     try {
+      const authHeader = await getAuthHeader();
+      const lockResponse = await fetch(EDGE_FUNCTION_URL, {
+        method: "POST",
+        headers: { ...authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "lock-acquire", filename: filePath, token: lockToken }),
+      });
+      const lockResult = await lockResponse.json().catch(() => ({}));
+      if (!lockResponse.ok) throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
+      lockAcquired = true;
+
+      // Keep the lock if either mutation has an uncertain/partial outcome.
+      deletionOutcomeUnknown = true;
       const { error: storageError } = await supabase.storage
         .from("pv-documents")
         .remove([filePath]);
@@ -788,6 +840,7 @@ function AdminPVDepotContent() {
         throw new Error("Le PDF a été supprimé du stockage, mais son index n'a pas pu être supprimé. Relancez le nettoyage des entrées orphelines.");
       }
 
+      deletionOutcomeUnknown = false;
       setFileStatuses((prev) => {
         const next = { ...prev };
         delete next[filePath];
@@ -797,8 +850,25 @@ function AdminPVDepotContent() {
       toast.success("PDF et index supprimés.");
       await loadFiles();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression du PDF.");
+      toast.error((err instanceof Error ? err.message : "Erreur lors de la suppression du PDF.") +
+        (deletionOutcomeUnknown ? " L'état de suppression peut être partiel : le verrou est conservé jusqu'à son expiration." : ""));
       await loadFiles();
+    } finally {
+      if (lockAcquired && !deletionOutcomeUnknown) {
+        try {
+          const authHeader = await getAuthHeader();
+          const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-release", filename: filePath, token: lockToken }),
+          });
+          if (!releaseResponse.ok) {
+            toast.error("Le verrou du PDF n'a pas pu être libéré immédiatement ; il expirera automatiquement.");
+          }
+        } catch {
+          toast.error("La libération du verrou est incertaine ; il expirera automatiquement.");
+        }
+      }
     }
   };
 
