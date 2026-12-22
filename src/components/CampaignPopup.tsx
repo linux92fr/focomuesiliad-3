@@ -182,11 +182,13 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
     };
   }, [loadPopup]);
 
+  const candidateId = candidate?.id;
+
   useEffect(() => {
-    if (!candidate) return;
+    if (!candidateId) return;
     const timer = window.setTimeout(() => setIsOpen(true), 700);
     return () => window.clearTimeout(timer);
-  }, [candidate]);
+  }, [candidateId]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
