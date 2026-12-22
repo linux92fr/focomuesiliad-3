@@ -265,18 +265,21 @@ Deno.serve(async (req) => {
 
     if (!text.trim()) return json({ error: "Paramètre 'text' manquant ou vide" }, 400);
 
-    await supabase.from("pv_documents").delete().eq("filename", filename);
     const chunks = chunkText(text);
-    for (let i = 0; i < chunks.length; i += 50) {
-      const docs = chunks.slice(i, i + 50).map((chunk, j) => ({
-        filename,
-        original_filename: typeof original_filename === "string" ? original_filename.slice(0, 255) : filename.split("/").pop() ?? filename,
-        chunk_index: i + j,
-        content: chunk,
-        metadata: { chunk_count: chunks.length, extracted_at: new Date().toISOString() },
-      }));
-      const { error } = await supabase.from("pv_documents").insert(docs);
-      if (error) throw error;
+    if (chunks.length === 0) return json({ error: "Aucun texte exploitable à indexer" }, 400);
+
+    const chunkPayload = chunks.map((content, chunk_index) => ({ chunk_index, content }));
+    const { data: indexedCount, error: indexError } = await supabase.rpc("pv_replace_document_chunks", {
+      p_filename: filename,
+      p_original_filename: typeof original_filename === "string"
+        ? original_filename.slice(0, 255)
+        : filename.split("/").pop() ?? filename,
+      p_chunks: chunkPayload,
+      p_metadata: { chunk_count: chunks.length, extracted_at: new Date().toISOString() },
+    });
+    if (indexError) throw indexError;
+    if (Number(indexedCount) !== chunks.length) {
+      throw new Error("Indexation incomplète : le nombre de sections enregistrées est inattendu");
     }
     return json({ success: true, filename, chunks_indexed: chunks.length });
   } catch (err) {
