@@ -185,7 +185,6 @@ export default function EspaceDocuments() {
     } catch {
       window.localStorage.removeItem(GUEST_STORAGE_KEY);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user]);
 
   const handleGuestLogout = () => {
