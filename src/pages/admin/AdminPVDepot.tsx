@@ -199,7 +199,8 @@ function AdminPVDepotContent() {
                 .list(prefix, { sortBy: { column: "created_at", order: "desc" } });
 
               for (const pdf of pdfItems ?? []) {
-                if (pdf.name === ".emptyFolderPlaceholder") continue;
+                // Dot-prefixed objects are internal staging/backup artifacts, not user PDFs.
+                if (pdf.name === ".emptyFolderPlaceholder" || pdf.name.startsWith(".")) continue;
                 const fullPath = `${prefix}/${pdf.name}`;
                 allFiles.push({
                   name: pdf.name,
@@ -431,6 +432,7 @@ function AdminPVDepotContent() {
     const operationId = Date.now().toString(36);
     const stagingPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.upload-${operationId}`;
     const backupPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.backup-${operationId}`;
+    let stagingUploaded = false;
     let oldFileBackedUp = false;
     let newFileInstalled = false;
     let indexCommitted = false;
@@ -449,6 +451,7 @@ function AdminPVDepotContent() {
         .from("pv-documents")
         .upload(stagingPath, file, { upsert: false });
       if (uploadError) throw uploadError;
+      stagingUploaded = true;
 
       setStatus(storagePath, { path: storagePath, status: "indexing", message: "Extraction du texte..." });
       const arrayBuffer = await file.arrayBuffer();
@@ -478,10 +481,18 @@ function AdminPVDepotContent() {
         headers: { ...authHeader, "Content-Type": "application/json" },
         body: JSON.stringify({ text, filename: storagePath, original_filename: displayName }),
       });
+      if (!resp.ok) {
+        indexOutcomeUnknown = false;
+        const result = await resp.json().catch(() => ({}));
+        throw new Error(result.error ?? "Erreur serveur");
+      }
       const result = await resp.json();
+      if (!Number.isInteger(result.chunks_indexed) || result.chunks_indexed <= 0) {
+        // A 2xx response with an invalid payload may follow a committed RPC.
+        // Keep the backup and new PDF; do not perform a destructive rollback.
+        throw new Error("Réponse d'indexation invalide : résultat à vérifier avant toute nouvelle tentative.");
+      }
       indexOutcomeUnknown = false;
-      if (!resp.ok) throw new Error(result.error ?? "Erreur serveur");
-      if (!result.chunks_indexed) throw new Error("Aucune section indexée — texte trop court ou non reconnu");
       indexCommitted = true;
 
       if (oldFileBackedUp) {
@@ -505,7 +516,7 @@ function AdminPVDepotContent() {
         if (newFileInstalled) {
           const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
           if (error) rollbackErrors.push(`suppression du nouveau PDF : ${error.message}`);
-        } else {
+        } else if (stagingUploaded) {
           const { error } = await supabase.storage.from("pv-documents").remove([stagingPath]);
           if (error) rollbackErrors.push(`suppression du fichier temporaire : ${error.message}`);
         }
