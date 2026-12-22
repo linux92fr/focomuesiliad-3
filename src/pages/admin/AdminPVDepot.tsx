@@ -645,8 +645,7 @@ function AdminPVDepotContent() {
         .delete()
         .eq("filename", filePath);
       if (indexError) {
-        toast.error("Le PDF a été supprimé du stockage, mais son index n'a pas pu être supprimé. Relancez le nettoyage des entrées orphelines.");
-        throw indexError;
+        throw new Error("Le PDF a été supprimé du stockage, mais son index n'a pas pu être supprimé. Relancez le nettoyage des entrées orphelines.");
       }
 
       setFileStatuses((prev) => {
