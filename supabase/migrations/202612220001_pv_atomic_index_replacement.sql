@@ -9,7 +9,7 @@ create or replace function public.pv_replace_document_chunks(
 )
 returns integer
 language plpgsql
-security definer
+security invoker
 set search_path = public, pg_temp
 as $$
 declare
