@@ -62,8 +62,8 @@ function articleHtml(a: LegifranceArticle): string {
 }
 
 export default function LegifranceContentDialog({ target, onOpenChange }: Props) {
-  const [loading, setLoading] = useState(false);
-  const [heading, setHeading] = useState("");
+  const [loading, setLoading] = useState(target !== null);
+  const [heading, setHeading] = useState(target?.title ?? "");
   const [articles, setArticles] = useState<LegifranceArticle[]>([]);
   const [juriHtml, setJuriHtml] = useState<string | null>(null);
   const [sectionTitles, setSectionTitles] = useState<string[]>([]);
@@ -77,64 +77,55 @@ export default function LegifranceContentDialog({ target, onOpenChange }: Props)
     const id = target?.id;
     let cancelled = false;
 
-    queueMicrotask(() => {
-      if (cancelled) return;
-      setLoading(true);
-      setArticles([]);
-      setJuriHtml(null);
-      setSectionTitles([]);
-      setHeading(target?.title ?? "");
-
-      void (async () => {
-        if (!id) {
-          if (!cancelled) setLoading(false);
-          return;
-        }
-        try {
-          if (ARTICLE_RE.test(id)) {
-            const res = await getArticle(id);
-            if (cancelled) return;
-            const art = res.article;
-            setArticles(art ? [art] : []);
-            if (art?.num) setHeading(`Article ${art.num}`);
-          } else if (id.startsWith("JURITEXT") || id.startsWith("CETATTEXT")) {
-            const res = await consultJuri(id);
-            if (cancelled) return;
-            setJuriHtml(res.text?.texteHtml || res.text?.texte || null);
-            if (res.text?.titreLong || res.text?.titre) {
-              setHeading(res.text.titreLong || res.text.titre || target!.title);
-            }
-          } else if (id.startsWith("KALI")) {
-            const res = await consultKaliText(id);
-            if (cancelled) return;
-            if (res.title) setHeading(res.title);
-            const flat = flattenArticles(res);
-            setArticles(flat);
-            if (flat.length === 0) setSectionTitles(collectSectionTitles(res.sections));
-          } else if (id.startsWith("JORFTEXT")) {
-            const res = await consultJorf(id);
-            if (cancelled) return;
-            if (res.title) setHeading(res.title);
-            const flat = flattenArticles(res);
-            setArticles(flat);
-            if (flat.length === 0) setSectionTitles(collectSectionTitles(res.sections));
-          } else if (id.startsWith("LEGITEXT")) {
-            // consultCode pour les codes, consultLegi pour les autres textes LEGI.
-            const res = await consultLegi({ textId: id }).catch(() => consultCode({ textId: id }));
-            if (cancelled) return;
-            if (res.title) setHeading(res.title);
-            const flat = flattenArticles(res);
-            setArticles(flat);
-            if (flat.length === 0) setSectionTitles(collectSectionTitles(res.sections));
+    void (async () => {
+      if (!id) {
+        if (!cancelled) setLoading(false);
+        return;
+      }
+      try {
+        if (ARTICLE_RE.test(id)) {
+          const res = await getArticle(id);
+          if (cancelled) return;
+          const art = res.article;
+          setArticles(art ? [art] : []);
+          if (art?.num) setHeading(`Article ${art.num}`);
+        } else if (id.startsWith("JURITEXT") || id.startsWith("CETATTEXT")) {
+          const res = await consultJuri(id);
+          if (cancelled) return;
+          setJuriHtml(res.text?.texteHtml || res.text?.texte || null);
+          if (res.text?.titreLong || res.text?.titre) {
+            setHeading(res.text.titreLong || res.text.titre || target!.title);
           }
-          // Types non gérés → on retombe sur les extraits de recherche (snippets).
-        } catch {
-          // Échec de consultation → repli silencieux sur les extraits (aucune erreur affichée).
-        } finally {
-          if (!cancelled) setLoading(false);
+        } else if (id.startsWith("KALI")) {
+          const res = await consultKaliText(id);
+          if (cancelled) return;
+          if (res.title) setHeading(res.title);
+          const flat = flattenArticles(res);
+          setArticles(flat);
+          if (flat.length === 0) setSectionTitles(collectSectionTitles(res.sections));
+        } else if (id.startsWith("JORFTEXT")) {
+          const res = await consultJorf(id);
+          if (cancelled) return;
+          if (res.title) setHeading(res.title);
+          const flat = flattenArticles(res);
+          setArticles(flat);
+          if (flat.length === 0) setSectionTitles(collectSectionTitles(res.sections));
+        } else if (id.startsWith("LEGITEXT")) {
+          // consultCode pour les codes, consultLegi pour les autres textes LEGI.
+          const res = await consultLegi({ textId: id }).catch(() => consultCode({ textId: id }));
+          if (cancelled) return;
+          if (res.title) setHeading(res.title);
+          const flat = flattenArticles(res);
+          setArticles(flat);
+          if (flat.length === 0) setSectionTitles(collectSectionTitles(res.sections));
         }
-      })();
-    });
+        // Types non gérés → on retombe sur les extraits de recherche (snippets).
+      } catch {
+        // Échec de consultation → repli silencieux sur les extraits (aucune erreur affichée).
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
 
     return () => {
       cancelled = true;
