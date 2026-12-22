@@ -437,7 +437,6 @@ function AdminPVDepotContent() {
     let oldFileExists = false;
     let targetStateKnown = false;
     let oldFileBackedUp = false;
-    let newFileInstalled = false;
     let indexCommitted = false;
     let indexOutcomeUnknown = false;
     let lockAcquired = false;
@@ -489,7 +488,6 @@ function AdminPVDepotContent() {
         .from("pv-documents")
         .move(stagingPath, storagePath);
       if (installError) throw installError;
-      newFileInstalled = true;
 
       setStatus(storagePath, { path: storagePath, status: "indexing", message: "Indexation atomique..." });
       indexOutcomeUnknown = true;
