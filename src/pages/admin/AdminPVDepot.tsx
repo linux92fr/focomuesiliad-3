@@ -241,7 +241,8 @@ function AdminPVDepotContent() {
 
   React.useEffect(() => {
     if (!isSupabaseConfigured) return;
-    loadFiles();
+    const timer = window.setTimeout(() => void loadFiles(), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const setStatus = (path: string, status: FileStatus) => {
@@ -254,7 +255,7 @@ function AdminPVDepotContent() {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      pages.push(content.items.map((item: any) => item.str).join(" "));
+      pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
     }
     return pages.join("\n").trim();
   };
@@ -328,7 +329,7 @@ function AdminPVDepotContent() {
     src.width = viewport.width;
     src.height = viewport.height;
     const sctx = src.getContext("2d")!;
-    await page.render({ canvasContext: sctx as any, viewport }).promise;
+    await page.render({ canvasContext: sctx, viewport }).promise;
     enhanceCanvas(sctx, src.width, src.height, cfg.binarize);
     let canvas = src;
     if (cfg.deg) {
@@ -365,7 +366,7 @@ function AdminPVDepotContent() {
     let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
     try {
       worker = await createWorker("fra", 1, {
-        logger: (m: any) => {
+        logger: (m) => {
           if (m.status === "recognizing text" && m.progress) {
             onProgress(`OCR en cours... ${Math.round(m.progress * 100)}%`);
           }
