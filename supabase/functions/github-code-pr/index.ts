@@ -6,17 +6,45 @@ const ONE_MIN_API_KEY = Deno.env.get("ONEMIN_API_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_TOKEN") ?? "";
 const REPOSITORY = "linux92fr/focom-ues-iliad2";
 const API_VERSION = "2022-11-28";
-const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "https://focomues-iliad.fr,https://www.focomues-iliad.fr")
-  .split(",").map((value) => value.trim()).filter(Boolean);
+// Origines navigateur explicitement autorisées pour les applications FO COM.
+const ALLOWED_ORIGINS = new Set([
+  "https://focomues-iliad.fr",
+  "https://www.focomues-iliad.fr",
+  ...(Deno.env.get("ALLOWED_ORIGIN") ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+]);
+
+// Ports de développement utilisés par les applications historique et v3.
+const LOCAL_DEVELOPMENT_PORTS = new Set(["3000", "5173", "8080"]);
+
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return false;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+
+  try {
+    const url = new URL(origin);
+    return (
+      url.origin === origin &&
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+      LOCAL_DEVELOPMENT_PORTS.has(url.port)
+    );
+  } catch {
+    return false;
+  }
+}
 
 function cors(origin: string | null): Record<string, string> {
-  const allowed = origin !== null && (ALLOWED_ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
-  return {
-    "Access-Control-Allow-Origin": allowed ? origin! : "null",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
+
+  // Ne jamais renvoyer la valeur littérale "null" pour une origine refusée.
+  if (isAllowedOrigin(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin!;
+  }
+  return headers;
 }
 function json(data: unknown, status: number, headers: Record<string, string>) {
   return new Response(JSON.stringify(data), { status, headers: { ...headers, "Content-Type": "application/json" } });
@@ -79,7 +107,7 @@ Deno.serve(async (req) => {
   const headers = cors(origin);
   if (req.method === "OPTIONS") return new Response("ok", { headers });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, headers);
-  if (!origin || headers["Access-Control-Allow-Origin"] === "null") return json({ error: "Origine non autorisée." }, 403, headers);
+  if (!isAllowedOrigin(origin)) return json({ error: "Origine non autorisée." }, 403, headers);
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !ONE_MIN_API_KEY || !GITHUB_TOKEN) {
     return json({ error: "Configuration serveur incomplète. Secrets requis : ONEMIN_API_KEY et GITHUB_TOKEN." }, 503, headers);
   }
