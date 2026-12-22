@@ -482,3 +482,27 @@ La détection `findRootDuplicates` se fonde sur un nom canonique (minuscules, ac
 - Commit de suspension : `7be7ed9aa020f5775b2987ac6fcf6feb70477a3d`.
 
 Cette suspension est une mesure de sûreté ; elle ne constitue pas encore l'implémentation du comparateur d'empreintes. CI du commit de suspension à vérifier. Aucun déploiement, aucune suppression réelle et aucun changement Supabase distant.
+
+
+
+## 23 décembre 2026 — audit des objets staging et backup
+
+Contrôle statique de l'inventaire Storage, du flux `uploadAndIndex` et du nettoyage `cleanOrphanedEntries`.
+
+**Constats :**
+- Les objets temporaires sont nommés avec un préfixe caché et un UUID : `.nom.upload-UUID` et `.nom.backup-UUID`. L'interface les exclut de la liste des PDF métier.
+- `cleanOrphanedEntries` construit un ensemble de tous les objets Storage, y compris les objets cachés, puis compare cet ensemble aux chemins indexés. Il ne supprime donc pas les staging/backup non indexés.
+- Ce comportement évite une suppression automatique dangereuse, mais aucun inventaire dédié ni procédure de récupération de ces objets n'est encore fourni. Des fichiers temporaires abandonnés peuvent donc persister.
+- Les backups peuvent être indispensables après une issue d'indexation incertaine. Leur âge seul ne constitue pas un critère suffisant de suppression.
+- Les staging peuvent être créés avant acquisition du verrou, notamment si l'extraction/OCR échoue ou si le verrou est détenu par une autre opération. Ils peuvent donc rester sans entrée d'index.
+
+**Décision de sûreté :**
+- Ne pas étendre le nettoyage automatique actuel aux objets cachés.
+- La prochaine évolution doit d'abord fournir un inventaire en lecture seule des staging/backup, avec date, taille, chemin et catégorie.
+- Toute réconciliation devra prendre le verrou du document cible et vérifier l'état du chemin final, l'index et les objets associés. En cas d'état ambigu, conserver l'objet et signaler une intervention.
+- La suppression d'un backup ne sera autorisée qu'après preuve que le nouvel objet et son index sont cohérents, ou après décision humaine documentée. La suppression d'un staging ne sera autorisée qu'après vérification qu'aucune opération active ne le référence.
+- Prévoir des tests de concurrence, de perte de réponse et de restauration avant d'autoriser une suppression automatique.
+
+**CI :** les workflows Deno (#360) et Frontend CI (#467) du commit de suspension `7be7ed9aa020f5775b2987ac6fcf6feb70477a3d` sont terminés avec succès.
+
+**Conclusion :** aucun défaut de suppression automatique n'a été ajouté ; le manque actuel est l'absence d'un outil de diagnostic/récupération dédié aux objets temporaires. Aucun objet n'a été supprimé, aucun déploiement ni changement Supabase distant n'a été effectué.
