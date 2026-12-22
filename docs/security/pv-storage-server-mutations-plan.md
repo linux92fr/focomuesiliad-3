@@ -472,3 +472,13 @@ La détection `findRootDuplicates` se fonde sur un nom canonique (minuscules, ac
 - Aucun test d'intégration de suppression concurrente, aucune suppression réelle et aucun déploiement n'ont été effectués. CI du nouveau commit à vérifier séparément.
 
 **Conclusion :** l'ordre de suppression a été corrigé pour retirer la référence d'index avant l'objet Storage. La purge par nom canonique reste à suspendre jusqu'à preuve d'identité du contenu. Aucun changement Supabase distant n'a été effectué.
+
+
+## 23 décembre 2026 — validation CI et suspension de la purge heuristique
+
+- CI du commit `8d6c7fd1a3bb8b8cb82a71f0e2a165a142f85ab0` : workflows Deno (#358) et Frontend CI (#465) terminés avec succès.
+- La purge des doublons détectés uniquement par nom canonique est maintenant explicitement suspendue dans l'interface. Une correspondance de nom ne constitue pas une preuve d'identité du contenu ; aucune suppression destructive ne doit s'appuyer sur cette seule heuristique.
+- La purge restera indisponible jusqu'à l'ajout d'une comparaison SHA-256 des octets côté serveur, avec verrouillage des deux chemins, puis tests de concurrence et d'erreurs Storage.
+- Commit de suspension : `7be7ed9aa020f5775b2987ac6fcf6feb70477a3d`.
+
+Cette suspension est une mesure de sûreté ; elle ne constitue pas encore l'implémentation du comparateur d'empreintes. CI du commit de suspension à vérifier. Aucun déploiement, aucune suppression réelle et aucun changement Supabase distant.
