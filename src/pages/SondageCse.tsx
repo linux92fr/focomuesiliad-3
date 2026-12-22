@@ -91,7 +91,7 @@ export default function SondageCse() {
   // les autres membres et invités ne peuvent modifier que leur propre ligne.
   const activeTitulaire = isAdmin ? titulaireSel : myTitulaire || "";
 
-  const meetings = info?.meetings ?? [];
+  const meetings = useMemo(() => info?.meetings ?? [], [info?.meetings]);
   const meetingDate = useMemo(
     () => meetings.find((item) => item.sheet === meeting)?.date ?? null,
     [meetings, meeting],
