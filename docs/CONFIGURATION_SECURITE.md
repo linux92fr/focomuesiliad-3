@@ -59,3 +59,15 @@ Le README de v3 indique qu'aucun déploiement n'est configuré à la date de sa 
 - PR #332 du dépôt historique prépare une restriction de la navigation et de la garde de page aux rôles `admin`, `representant`, `gestionnaire_documents` : https://github.com/linux92fr/focom-ues-iliad2/pull/332.
 - La PR est encore en brouillon ; ne pas appliquer les politiques Storage proposées en PR #47 avant revue/fusion du correctif historique et tests réels de rôles. Le contrôle frontend n'est pas un substitut à RLS/Storage.
 - Aucun SQL d'écriture, aucune politique Storage, aucune donnée, Edge Function, secret ou déploiement modifié.
+
+
+## Vérification effective du bucket PV — 22 décembre 2026
+
+Audit en lecture seule de Supabase `qinekdmyycyujsrcsfbe` :
+- Le bucket `pv-documents` est privé, accepte les PDF et limite les fichiers à 50 MiB.
+- Les quatre politiques Storage effectives (SELECT/INSERT/UPDATE/DELETE) ciblent ce bucket et autorisent uniquement `admin`, `representant`, `gestionnaire_documents`.
+- Les politiques RLS de `public.pv_documents` limitent également les opérations métier aux mêmes trois rôles ; `service_role` conserve sa politique technique ALL.
+- La migration distante `20261220115115` (`restrict_pv_documents_access_to_approved_roles`) est enregistrée. Les politiques sont donc déjà appliquées : aucune migration supplémentaire n'est à exécuter sur la base de l'ancienne proposition.
+- L'ancienne proposition SQL prévoyait SELECT pour tout utilisateur authentifié ; elle est obsolète et a été neutralisée dans le dépôt afin d'éviter une réouverture involontaire de la lecture Storage.
+- La PR historique #332 est fusionnée (19 décembre 2026) et restreint la navigation/la page d'administration PV aux trois rôles. Les tests runtime par rôle et parcours de fichiers restent à faire.
+- Aucun changement de base, migration, donnée, secret ou déploiement n'a été effectué lors de cet audit.
