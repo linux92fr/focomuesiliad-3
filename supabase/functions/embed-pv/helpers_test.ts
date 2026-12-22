@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { assert, assertEquals } from "@std/assert";
 import { chunkText, hasWordAssociation, normalizeSearchQuery } from "./helpers.ts";
 
 Deno.test("normalizeSearchQuery collapses whitespace and trims", () => {
