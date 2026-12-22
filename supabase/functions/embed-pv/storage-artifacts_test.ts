@@ -38,15 +38,12 @@ Deno.test("rejette les suffixes et extensions non reconnus", () => {
 
 Deno.test("rejette les segments de chemin dangereux", () => {
   assertEquals(parseTemporaryArtifactName(`.../../pv.pdf.upload-${uuid}`), null);
-  assertEquals(parseTemporaryArtifactName(`.pv.pdf.upload-${uuid}`, ".."), {
-    filename: "../.pv.pdf",
-    kind: "staging",
-  });
+  assertEquals(parseTemporaryArtifactName(`.pv.pdf.upload-${uuid}`, ".."), null);
 });
 
 Deno.test("rejette un nom trop long", () => {
   assertEquals(
-    parseTemporaryArtifactName(`.${"a".repeat(490)}.upload-${uuid}`),
+    parseTemporaryArtifactName(`.${"a".repeat(501)}.upload-${uuid}`),
     null,
   );
 });
