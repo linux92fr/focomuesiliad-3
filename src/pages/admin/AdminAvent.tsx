@@ -14,6 +14,24 @@ import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 type PlayerRow = { player_id: string; pseudo: string; banned: boolean; created_at: string };
 type ProgressRow = { player_id: string; day: number; correct: boolean; played_at: string };
 
+type AventQueryResult<T> = {
+  data: T[] | null;
+  error: { message: string } | null;
+};
+
+type AventSupabaseClient = {
+  from(table: "avent_players"): {
+    select(columns: "player_id, pseudo, banned, created_at"): PromiseLike<AventQueryResult<PlayerRow>>;
+  };
+  from(table: "avent_progress"): {
+    select(columns: "player_id, day, correct, played_at"): PromiseLike<AventQueryResult<ProgressRow>>;
+  };
+};
+
+// Les tables du calendrier de l'Avent ne sont pas encore présentes dans les types
+// Supabase générés. Cette interface décrit uniquement les deux lectures utilisées ici.
+const aventSupabase = supabase as unknown as AventSupabaseClient;
+
 const SCORE_DAY = 10;
 const SCORE_DAY_24 = 20;
 
@@ -56,12 +74,12 @@ function formatLastSeen(iso: string): string {
 
 async function fetchAventData(): Promise<{ players: PlayerRow[]; progress: ProgressRow[] }> {
   const [playersRes, progressRes] = await Promise.all([
-    (supabase as any).from("avent_players").select("player_id, pseudo, banned, created_at"),
-    (supabase as any).from("avent_progress").select("player_id, day, correct, played_at"),
+    aventSupabase.from("avent_players").select("player_id, pseudo, banned, created_at"),
+    aventSupabase.from("avent_progress").select("player_id, day, correct, played_at"),
   ]);
   if (playersRes.error) throw new Error(playersRes.error.message || "Erreur de lecture des joueurs");
   if (progressRes.error) throw new Error(progressRes.error.message || "Erreur de lecture de la progression");
-  return { players: (playersRes.data ?? []) as PlayerRow[], progress: (progressRes.data ?? []) as ProgressRow[] };
+  return { players: playersRes.data ?? [], progress: progressRes.data ?? [] };
 }
 
 export default function AdminAvent() {
