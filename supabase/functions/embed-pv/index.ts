@@ -222,6 +222,39 @@ Deno.serve(async (req) => {
     const authUser = await getCaller(req.headers.get("Authorization") ?? "");
     if (!authUser || !(await isElevated(authUser.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
 
+    // Upload du PDF dans un chemin de staging unique. Le chemin final est
+    // fourni uniquement pour lier strictement le staging à son document cible.
+    if (req.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
+      const form = await req.formData();
+      const filename = form.get("filename");
+      const stagingPath = form.get("stagingPath");
+      const file = form.get("file");
+      if (typeof filename !== "string" || !isSafeStoragePath(filename) ||
+          typeof stagingPath !== "string" || !isOperationPath(stagingPath, filename, "upload")) {
+        return json({ error: "Chemin de staging invalide" }, 400);
+      }
+      if (!(file instanceof File)) return json({ error: "Fichier PDF manquant" }, 400);
+      const MAX_PDF_BYTES = 25 * 1024 * 1024;
+      if (file.size <= 0 || file.size > MAX_PDF_BYTES) {
+        return json({ error: "Le PDF doit peser entre 1 octet et 25 Mo" }, 413);
+      }
+      if (file.type && file.type !== "application/pdf") {
+        return json({ error: "Seuls les fichiers PDF sont acceptés" }, 415);
+      }
+      const header = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+      if (new TextDecoder().decode(header) !== "%PDF-") {
+        return json({ error: "Le contenu du fichier n'est pas un PDF valide" }, 415);
+      }
+      const { data: uploaded, error: uploadError } = await supabase.storage
+        .from("pv-documents")
+        .upload(stagingPath, file, {
+          upsert: false,
+          contentType: "application/pdf",
+        });
+      if (uploadError) throw uploadError;
+      return json({ success: true, action: "storage-upload-staging", path: uploaded.path });
+    }
+
     const body = await req.json();
 
     // Verrouillage distribué par document : seul le détenteur du token peut libérer.
