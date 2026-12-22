@@ -346,3 +346,18 @@ La policy SELECT actuellement en production est réservée aux trois rôles priv
 Les parcours de lecture de l'application historique et de v3 doivent être testés avec un compte authentifié non privilégié. Le bucket est privé et sa policy SELECT actuelle ne lui accorde pas l'accès. Ne pas déduire qu'un rôle peut consulter les PV sur la seule base de l'accès à l'écran.
 
 Aucun SQL DDL/DML, changement de policy, changement de bucket ou déploiement n'a été effectué pendant cette vérification.
+
+
+### Correction du parcours de téléchargement PDF
+
+L'audit des consommateurs a confirmé un défaut de compatibilité : `PDFSearch` utilisait encore `storage.createSignedUrl()` directement pour tout utilisateur connecté. Avec la policy SELECT actuelle, les utilisateurs authentifiés hors des trois rôles privilégiés ne peuvent pas obtenir ce lien depuis le client, même si l'Edge Function autorise la consultation après authentification.
+
+Correction sur la branche `security/pv-storage-server-mutations` :
+- tous les téléchargements passent désormais par `POST /download` de `embed-pv` ;
+- le client transmet le jeton de session lorsqu'il existe et le code d'accès lorsqu'il est utilisé ;
+- l'Edge Function génère le lien signé avec service_role après contrôle de l'authentification ou du code d'accès ;
+- aucun appel direct `createSignedUrl` ne subsiste dans `PDFSearch`.
+
+Commit : `c46c72c`.
+
+Contrôle statique après commit : appel Edge Function présent, en-tête de session transmis, appel direct Storage absent. Les workflows de ce commit n'étaient pas encore visibles au moment du contrôle ; validation CI à confirmer. Le test avec un compte non privilégié reste à exécuter en environnement de test. Aucun déploiement.
