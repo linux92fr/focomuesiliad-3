@@ -94,8 +94,8 @@ export default function AdminAvent() {
     refetchInterval: 60_000,
   });
 
-  const players = data?.players ?? [];
-  const progress = data?.progress ?? [];
+  const players = useMemo(() => data?.players ?? [], [data?.players]);
+  const progress = useMemo(() => data?.progress ?? [], [data?.progress]);
 
   const stats = useMemo(() => {
     const bannedCount = players.filter((p) => p.banned).length;
