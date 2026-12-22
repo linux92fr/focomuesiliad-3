@@ -1,3 +1,4 @@
+import { chunkText, hasWordAssociation, normalizeSearchQuery } from "./helpers.ts";
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 
@@ -80,62 +81,6 @@ function extractTextFromPdfBytes(bytes: Uint8Array): string {
     }
   }
   return parts.join(" ").replace(/\s+/g, " ").trim();
-}
-
-// Découpe le texte en tranches alignées sur les paragraphes :
-// plus de coupures au milieu d'un mot, avec un léger recouvrement
-// pour préserver le contexte entre deux tranches.
-function chunkText(text: string): string[] {
-  const MAX_LEN = 1000;
-  const OVERLAP = 120;
-  const chunks: string[] = [];
-  const pushChunk = (chunk: string) => {
-    const trimmed = chunk.trim();
-    if (trimmed.length > 50 && chunks.length < 200) chunks.push(trimmed);
-  };
-
-  const blocks = text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  let current = "";
-  for (const block of blocks) {
-    const pieces: string[] = [];
-    if (block.length <= MAX_LEN) {
-      pieces.push(block);
-    } else {
-      let rest = block;
-      while (rest.length > MAX_LEN) {
-        const cut = rest.lastIndexOf(" ", MAX_LEN);
-        const at = cut > 200 ? cut : MAX_LEN;
-        pieces.push(rest.slice(0, at).trim());
-        rest = rest.slice(at).trim();
-      }
-      if (rest) pieces.push(rest);
-    }
-    for (const piece of pieces) {
-      if (!current) {
-        current = piece;
-      } else if (current.length + piece.length + 1 <= MAX_LEN) {
-        current += "\n" + piece;
-      } else {
-        pushChunk(current);
-        current = current.slice(-OVERLAP) + "\n" + piece;
-      }
-    }
-  }
-  pushChunk(current);
-  return chunks;
-}
-
-function normalizeSearchQuery(query: string): string {
-  return query.replace(/\s+/g, " ").trim().slice(0, 200);
-}
-
-function hasWordAssociation(query: string): boolean {
-  return normalizeSearchQuery(query).split(/\s+/).length > 1;
 }
 
 function toSearchResult(row: { filename: string | null; original_filename: string | null; content: string | null; chunk_index: number | null }, similarity: number) {
