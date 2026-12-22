@@ -7,6 +7,7 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const ALLOWED_ORIGINS = new Set([
   "https://focomues-iliad.fr",
   "https://www.focomues-iliad.fr",
+  ...(Deno.env.get("ALLOWED_ORIGIN") ?? "").split(",").map((value) => value.trim()).filter(Boolean),
 ]);
 
 // Ports de développement utilisés par les applications historique et v3.
@@ -19,6 +20,7 @@ function isAllowedOrigin(origin: string | null): boolean {
   try {
     const url = new URL(origin);
     return (
+      url.origin === origin &&
       url.protocol === "http:" &&
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
       LOCAL_DEVELOPMENT_PORTS.has(url.port)
