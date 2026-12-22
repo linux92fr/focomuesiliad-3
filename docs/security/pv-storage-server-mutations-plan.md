@@ -279,3 +279,21 @@ L'action multipart est maintenant présente dans `embed-pv` :
 Le client doit transmettre les champs multipart `file`, `filename` (chemin final cible) et `stagingPath`. Il ne doit pas définir lui-même l'en-tête `Content-Type`.
 
 Cette première validation ne remplace pas l'analyse antivirus/antimalware, ni une validation complète de la structure PDF. La limite de 25 Mio doit être confrontée à la configuration réelle de Supabase Storage et aux contraintes des deux applications avant déploiement.
+
+
+### Migration de l'interface v3 — première passe
+
+Le composant `src/pages/admin/AdminPVDepot.tsx` appelle désormais les actions serveur :
+- upload multipart vers le chemin staging ;
+- déplacement final/backup/restauration via `storage-move` ;
+- suppressions staging/backup/fichier final via `storage-remove` ;
+- suppression de l'index conservée via `delete-index`.
+
+Les lectures Storage (`list`, `download`) restent côté client. Le nettoyage d'un staging après échec tente d'abord d'acquérir le verrou ; si le verrou n'est pas disponible, le temporaire est conservé plutôt que de contourner le contrôle serveur.
+
+Vérification statique après commit :
+- aucun appel direct client `.upload()`, `.move()` ou `.remove()` restant dans ce composant ;
+- les actions serveur d'upload, déplacement et suppression sont référencées ;
+- la limite affichée dans l'interface est alignée sur 25 Mo.
+
+Cette vérification n'est pas une compilation ni un test d'intégration. Aucun workflow GitHub n'a été retourné pour le commit de la branche au moment du contrôle.
