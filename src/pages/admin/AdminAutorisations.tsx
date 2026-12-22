@@ -143,6 +143,7 @@ function PermissionsContent() {
       const { error: insertError } = await db.from("admin_role_permissions").insert(rows);
       if (insertError) throw insertError;
       await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
+      setRoleDraft(null);
       toast.success("Autorisations du rôle enregistrées.");
     } catch (e) {
       console.error(e); toast.error("Enregistrement impossible. Vérifiez que la migration Supabase est appliquée et que votre compte est administrateur.");
@@ -162,6 +163,7 @@ function PermissionsContent() {
       const { error: insertError } = await db.from("admin_user_permissions").insert(rows);
       if (insertError) throw insertError;
       await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
+      setUserDraft(null);
       toast.success("Autorisations individuelles enregistrées.");
     } catch (e) {
       console.error(e); toast.error("Enregistrement impossible. Vérifiez que la migration Supabase est appliquée et que votre compte est administrateur.");
@@ -173,6 +175,7 @@ function PermissionsContent() {
     const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
     if (deleteError) { toast.error("Impossible de réinitialiser les autorisations."); return; }
     await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
+    setUserDraft(null);
     toast.success("Exceptions individuelles supprimées.");
   };
 
