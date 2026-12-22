@@ -128,9 +128,15 @@ export default function AdminDocuments() {
           body: formData,
         });
         if (error || !data?.success) {
-          throw new Error(data?.error || error?.message || "Échec de l'enregistrement du document");
+          let serverMessage: string | undefined = data?.error;
+          const context = (error as { context?: Response } | null)?.context;
+          if (!serverMessage && context && typeof context.json === "function") {
+            serverMessage = (await context.json().catch(() => null))?.error;
+          }
+          throw new Error(serverMessage || error?.message || "Échec de l'enregistrement du document");
         }
 
+        let cleanupFailed = false;
         if (modal?.mode === "edit" && modal.item?.storage_provider !== "kdrive" && modal.item?.file_path) {
           // The new DB row is already committed. A failed cleanup is reported without undoing it.
           try {
@@ -140,10 +146,13 @@ export default function AdminDocuments() {
             );
           } catch (cleanupError) {
             console.error("Ancien fichier non nettoyé après remplacement", cleanupError);
+            cleanupFailed = true;
             toast.error("Document enregistré, mais l'ancien fichier n'a pas pu être supprimé.");
           }
         }
-        toast.success(modal?.mode === "add" ? "Document ajouté" : "Document mis à jour");
+        if (!cleanupFailed) {
+          toast.success(modal?.mode === "add" ? "Document ajouté" : "Document mis à jour");
+        }
       } else if (modal?.mode === "edit" && modal.item) {
         // Metadata-only edits must preserve the original document owner.
         const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
