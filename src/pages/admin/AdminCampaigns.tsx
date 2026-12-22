@@ -111,13 +111,16 @@ function AdminCampaignsContent() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void loadData();
+    const timer = window.setTimeout(() => void loadData(), 0);
     const channel = supabase
       .channel("admin-campaigns-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "flash_banners" }, () => void loadData())
       .on("postgres_changes", { event: "*", schema: "public", table: "popups" }, () => void loadData())
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => {
+      window.clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
   }, [loadData]);
 
   const activeBannerCount = useMemo(
