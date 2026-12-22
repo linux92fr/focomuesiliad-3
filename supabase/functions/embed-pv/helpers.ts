@@ -6,7 +6,10 @@ export function chunkText(text: string): string[] {
   const chunks: string[] = [];
   const pushChunk = (chunk: string) => {
     const trimmed = chunk.trim();
-    if (trimmed.length > 50 && chunks.length < 200) chunks.push(trimmed);
+    if (trimmed.length > 50) {
+      if (chunks.length >= 200) throw new Error("Document produces more than 200 index chunks");
+      chunks.push(trimmed);
+    }
   };
 
   const blocks = text
