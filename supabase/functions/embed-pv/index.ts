@@ -268,6 +268,72 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
 
+    // Diagnostic en lecture seule des objets temporaires. Réservé aux rôles élevés.
+    if (body?.action === "storage-artifacts-diagnostic") {
+      const artifacts: {
+        path: string;
+        filename: string;
+        kind: "staging" | "backup";
+        size: number | null;
+        created_at: string | null;
+        final_exists: boolean | null;
+        indexed_chunks: number | null;
+        lock_active: boolean | null;
+      }[] = [];
+      const pattern = /^\\.(.+)\\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+      const bucket = supabase.storage.from("pv-documents");
+      const pageSize = 100;
+      const scanFolder = async (prefix: string, depth: number): Promise<void> => {
+        if (depth > 8) return;
+        for (let offset = 0; ; offset += pageSize) {
+          const { data: items, error: listError } = await bucket.list(prefix, { limit: pageSize, offset, sortBy: { column: "name", order: "asc" } });
+          if (listError) throw listError;
+          const page = items ?? [];
+          for (const item of page) {
+            if (item.name === ".emptyFolderPlaceholder") continue;
+            const fullPath = prefix ? `${prefix}/${item.name}` : item.name;
+            if (!item.metadata) {
+              await scanFolder(fullPath, depth + 1);
+              continue;
+            }
+            const match = pattern.exec(item.name);
+            if (!match) continue;
+            const filename = prefix ? `${prefix}/${match[1]}` : match[1];
+            if (!isSafeStoragePath(filename)) continue;
+            const { data: finalObject, error: finalError } = await bucket.list(prefix, { search: match[1], limit: 100 });
+            if (finalError) throw finalError;
+            const finalExists = (finalObject ?? []).some((candidate) => candidate.name === match[1] && !!candidate.metadata);
+            const { count, error: indexError } = await supabase
+              .from("pv_documents")
+              .select("filename", { count: "exact", head: true })
+              .eq("filename", filename);
+            if (indexError) throw indexError;
+            const { data: lock, error: lockError } = await supabase
+              .from("pv_document_locks")
+              .select("expires_at")
+              .eq("filename", filename)
+              .gt("expires_at", new Date().toISOString())
+              .maybeSingle();
+            if (lockError) throw lockError;
+            artifacts.push({
+              path: fullPath,
+              filename,
+              kind: match[2].toLowerCase() === "upload" ? "staging" : "backup",
+              size: typeof item.metadata.size === "number" ? item.metadata.size : null,
+              created_at: item.created_at ?? null,
+              final_exists: finalExists,
+              indexed_chunks: count ?? 0,
+              lock_active: !!lock,
+            });
+          }
+          if (page.length < pageSize) break;
+        }
+      };
+      await scanFolder("", 0);
+      artifacts.sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
+      return json({ artifacts, read_only: true });
+    }
+
     // Verrouillage distribué par document : seul le détenteur du token peut libérer.
     if (body?.action === "lock-acquire" || body?.action === "lock-release") {
       const lockFilename = typeof body.filename === "string" ? body.filename : "";
