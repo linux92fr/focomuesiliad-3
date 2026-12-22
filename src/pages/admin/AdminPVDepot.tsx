@@ -48,6 +48,13 @@ interface FileStatus {
   message?: string;
 }
 
+interface TemporaryStorageObject {
+  path: string;
+  kind: "staging" | "backup";
+  size: number;
+  created_at: string;
+}
+
 async function getAuthHeader(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -232,6 +239,8 @@ function AdminPVDepotContent() {
   const [currentFolder, setCurrentFolder] = useState<string | null>(null);
   const [cleaningOrphans, setCleaningOrphans] = useState(false);
   const [purgingDuplicates, setPurgingDuplicates] = useState(false);
+  const [temporaryObjects, setTemporaryObjects] = useState<TemporaryStorageObject[]>([]);
+  const [scanningTemporaryObjects, setScanningTemporaryObjects] = useState(false);
   const [accessCodeDraft, setAccessCodeDraft] = useState("");
   const [savingAccessCode, setSavingAccessCode] = useState(false);
   const [confirmCleanOrphans, setConfirmCleanOrphans] = useState(false);
@@ -314,6 +323,47 @@ function AdminPVDepotContent() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const scanTemporaryStorageObjects = async () => {
+    setScanningTemporaryObjects(true);
+    try {
+      const found: TemporaryStorageObject[] = [];
+      const operationPattern = /^\\.(.+)\\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+      const inspect = (prefix: string, items: Awaited<ReturnType<typeof listAllStorageObjects>>) => {
+        for (const item of items) {
+          if (!item.metadata || item.name === ".emptyFolderPlaceholder") continue;
+          const match = operationPattern.exec(item.name);
+          if (!match) continue;
+          found.push({
+            path: prefix ? `${prefix}/${item.name}` : item.name,
+            kind: match[2].toLowerCase() === "upload" ? "staging" : "backup",
+            size: item.metadata.size ?? 0,
+            created_at: item.created_at ?? "",
+          });
+        }
+      };
+
+      const rootItems = await listAllStorageObjects("", { column: "name", order: "asc" });
+      inspect("", rootItems);
+      for (const folder of rootItems) {
+        if (folder.metadata || folder.name === ".emptyFolderPlaceholder") continue;
+        const levelTwo = await listAllStorageObjects(folder.name, { column: "name", order: "asc" });
+        inspect(folder.name, levelTwo);
+        for (const childFolder of levelTwo) {
+          if (childFolder.metadata || childFolder.name === ".emptyFolderPlaceholder") continue;
+          const prefix = `${folder.name}/${childFolder.name}`;
+          inspect(prefix, await listAllStorageObjects(prefix, { column: "name", order: "asc" }));
+        }
+      }
+      found.sort((a, b) => a.created_at.localeCompare(b.created_at));
+      setTemporaryObjects(found);
+      toast.success(`${found.length} objet(s) temporaire(s) recensé(s). Aucune suppression effectuée.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Impossible d'inventorier les fichiers temporaires.");
+    } finally {
+      setScanningTemporaryObjects(false);
     }
   };
 
@@ -1217,6 +1267,44 @@ function AdminPVDepotContent() {
               Mettre à jour le code
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Inventaire non destructif des fichiers temporaires */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-base">Fichiers temporaires de sécurité</CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void scanTemporaryStorageObjects()}
+            disabled={scanningTemporaryObjects || loading}
+          >
+            {scanningTemporaryObjects ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1" />}
+            Inventorier
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <p className="text-xs text-slate-500 mb-3">
+            Inventaire en lecture seule des objets staging et backup. Aucun fichier n'est modifié ou supprimé.
+          </p>
+          {temporaryObjects.length === 0 ? (
+            <p className="text-sm text-slate-400">Aucun inventaire effectué ou aucun objet temporaire détecté.</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs text-slate-500">{temporaryObjects.length} objet(s) détecté(s)</p>
+              {temporaryObjects.map((item) => (
+                <div key={item.path} className="rounded border border-slate-200 p-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{item.kind === "staging" ? "Staging" : "Backup"}</span>
+                    <span className="text-slate-500">{formatSize(item.size)}</span>
+                  </div>
+                  <p className="font-mono break-all text-slate-700">{item.path}</p>
+                  <p className="text-slate-500">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : "Date inconnue"}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
