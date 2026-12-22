@@ -225,6 +225,20 @@ Deno.serve(async (req) => {
     const { filename, original_filename } = body;
     if (typeof filename !== "string" || !isSafeStoragePath(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
 
+    // Every indexing write must prove ownership of the distributed document lock.
+    // Re-acquiring with the same token is idempotent and refreshes the lease.
+    const lockToken = typeof body.lockToken === "string" ? body.lockToken : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) {
+      return json({ error: "Jeton de verrou requis pour indexer ce PDF" }, 400);
+    }
+    const { data: lockOwned, error: lockCheckError } = await supabase.rpc("pv_document_lock", {
+      p_filename: filename,
+      p_token: lockToken,
+      p_action: "acquire",
+    });
+    if (lockCheckError) throw lockCheckError;
+    if (lockOwned !== true) return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+
     let text: string = typeof body.text === "string" ? body.text : "";
     if (text.length > MAX_INDEX_TEXT) return json({ error: "Texte trop volumineux" }, 413);
 
