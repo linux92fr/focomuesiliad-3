@@ -19,7 +19,7 @@ begin
     raise exception 'Invalid filename';
   end if;
 
-  if jsonb_typeof(p_chunks) <> 'array' then
+  if p_chunks is null or jsonb_typeof(p_chunks) is distinct from 'array' then
     raise exception 'Chunks must be a JSON array';
   end if;
 
@@ -34,7 +34,10 @@ begin
        or chunk.chunk_index < 0
        or chunk.content is null
        or length(trim(chunk.content)) <= 50
-  ) then
+  ) or (
+    select count(distinct chunk.chunk_index)
+    from jsonb_to_recordset(p_chunks) as chunk(chunk_index integer, content text)
+  ) <> jsonb_array_length(p_chunks) then
     raise exception 'Invalid chunk payload';
   end if;
 
