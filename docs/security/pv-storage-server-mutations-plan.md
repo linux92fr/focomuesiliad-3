@@ -187,7 +187,7 @@ Les deux interfaces doivent appeler un contrat serveur identique, versionné et 
 
 | Action | Champs | Préconditions | Résultat |
 |---|---|---|---|
-| `storage-upload-staging` | multipart : `file`, `stagingPath` | JWT, rôle élevé, PDF valide, taille sous limite | objet temporaire créé sans écrasement |
+| `storage-upload-staging` | multipart : `file`, `filename`, `stagingPath` | JWT, rôle élevé, PDF valide, taille sous limite | objet temporaire créé sans écrasement |
 | `storage-move` | `sourcePath`, `destinationPath`, `filename`, `token` | JWT, rôle élevé, verrou de `filename` | déplacement confirmé |
 | `storage-remove` | `path`, `filename`, `token` | JWT, rôle élevé, verrou de `filename` | suppression confirmée ou état absent explicite |
 | `delete-index` | `filename`, `token` | JWT, rôle élevé, verrou de `filename` | index supprimé |
@@ -264,3 +264,18 @@ L'ordre exact Storage/index devra être implémenté avec une stratégie de repr
 8. Conserver un plan de rollback : rétablir les politiques précédentes si les parcours de lecture ou d'écriture autorisés sont affectés, sans réintroduire de mutations client non contrôlées.
 
 Aucune de ces étapes de déploiement n'est autorisée par la présente documentation.
+
+
+### Implémentation initiale de l'upload multipart
+
+L'action multipart est maintenant présente dans `embed-pv` :
+- authentification et rôle élevé vérifiés avant lecture du formulaire ;
+- bucket fixé à `pv-documents` ;
+- chemin staging lié au nom final et au suffixe UUID v4 de l'opération ;
+- taille limitée à 25 Mio ;
+- vérification du type MIME lorsqu'il est fourni et de la signature `%PDF-` ;
+- création sans écrasement (`upsert: false`).
+
+Le client doit transmettre les champs multipart `file`, `filename` (chemin final cible) et `stagingPath`. Il ne doit pas définir lui-même l'en-tête `Content-Type`.
+
+Cette première validation ne remplace pas l'analyse antivirus/antimalware, ni une validation complète de la structure PDF. La limite de 25 Mio doit être confrontée à la configuration réelle de Supabase Storage et aux contraintes des deux applications avant déploiement.
