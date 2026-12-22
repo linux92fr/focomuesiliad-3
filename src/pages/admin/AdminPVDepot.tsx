@@ -634,14 +634,33 @@ function AdminPVDepotContent() {
   };
 
   const deleteFile = async (filePath: string) => {
-    await supabase.storage.from("pv-documents").remove([filePath]);
-    await supabase.from("pv_documents").delete().eq("filename", filePath);
-    setFileStatuses((prev) => {
-      const next = { ...prev };
-      delete next[filePath];
-      return next;
-    });
-    await loadFiles();
+    try {
+      const { error: storageError } = await supabase.storage
+        .from("pv-documents")
+        .remove([filePath]);
+      if (storageError) throw new Error(`Suppression du PDF impossible : ${storageError.message}`);
+
+      const { error: indexError } = await supabase
+        .from("pv_documents")
+        .delete()
+        .eq("filename", filePath);
+      if (indexError) {
+        toast.error("Le PDF a été supprimé du stockage, mais son index n'a pas pu être supprimé. Relancez le nettoyage des entrées orphelines.");
+        throw indexError;
+      }
+
+      setFileStatuses((prev) => {
+        const next = { ...prev };
+        delete next[filePath];
+        return next;
+      });
+      setFileToDelete(null);
+      toast.success("PDF et index supprimés.");
+      await loadFiles();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression du PDF.");
+      await loadFiles();
+    }
   };
 
   const formatSize = (bytes: number) => {
