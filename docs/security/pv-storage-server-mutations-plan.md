@@ -308,3 +308,16 @@ Commits de configuration CI :
 - Frontend CI : `98306bf`
 
 Au contrôle immédiatement après le commit, GitHub n'a retourné aucun workflow associé à ce SHA. Le déclenchement et les résultats CI restent donc à confirmer. La PR #96 est toujours ouverte, en brouillon, et non fusionnée ; cette branche reste basée sur son HEAD.
+
+
+### Revue complémentaire — limite d'upload et politiques Storage
+
+Contrôles statiques effectués après la CI verte :
+
+- Le proxy multipart impose `MAX_PDF_BYTES = 25 * 1024 * 1024` (25 MiB) et vérifie le type MIME déclaré lorsqu'il est présent ainsi que la signature `%PDF-`.
+- Aucun réglage de bucket `pv-documents` (`file_size_limit`, configuration Storage) n'est versionné dans `supabase/config.toml` ni dans les migrations examinées. La limite effective du bucket n'est donc pas établie par le dépôt ; le plafond applicatif de 25 MiB ne prouve pas que le bucket accepte cette taille.
+- La documentation Supabase actuelle consultée indique une mémoire maximale de 256 MB par worker Edge Function et un délai d'inactivité de 150 s ; elle ne permet pas de confirmer le paramètre de taille du bucket de ce projet. L'upload traverse l'Edge Function : il faudra un test réel contrôlé avec un PDF proche de la limite et la vérification de la configuration Storage avant validation.
+- La migration historique `20261121213000_security_hardening.sql` ne durcit que l'INSERT Storage du bucket `documents`, pas celui de `pv-documents`. La migration `20261127140000_pv_documents_storage_update.sql` ajoute une policy UPDATE sur `pv-documents` pour tout utilisateur authentifié. La revue distante du 19 décembre rapporte quatre policies sur `pv-documents` limitées à l'authentification, sans rôle métier.
+- Le SQL proposé dans `docs/security/proposed-pv-documents-storage-policies.sql` reste une proposition non appliquée. Il faudra relire les policies réellement présentes juste avant migration : PostgreSQL combine les policies permissives avec OR, donc supprimer uniquement les quatre noms anticipés ne garantit pas l'absence d'une autre policy d'écriture permissive.
+
+État : limite effective du bucket et policies distantes actuelles non confirmées dans cette étape. Aucun accès en écriture ni aucune modification distante n'a été effectué.
