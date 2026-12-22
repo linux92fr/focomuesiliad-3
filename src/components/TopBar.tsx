@@ -88,15 +88,19 @@ const TopBar = () => {
         e.preventDefault();
         setSearchOpen(true);
       }
-      if (e.key === "Escape") setSearchOpen(false);
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        setQuery("");
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
   useEffect(() => {
-    if (searchOpen) setTimeout(() => inputRef.current?.focus(), 50);
-    else setQuery("");
+    if (!searchOpen) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
   }, [searchOpen]);
 
   const results = query.trim().length > 0
@@ -105,6 +109,7 @@ const TopBar = () => {
 
   const handleSelect = (href: string) => {
     setSearchOpen(false);
+    setQuery("");
     navigate(href);
   };
 
@@ -224,7 +229,7 @@ const TopBar = () => {
       {searchOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4"
-          onClick={() => setSearchOpen(false)}
+          onClick={() => { setSearchOpen(false); setQuery(""); }}
         >
           <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" />
           <div
@@ -246,7 +251,7 @@ const TopBar = () => {
                   Échap
                 </kbd>
                 <button
-                  onClick={() => setSearchOpen(false)}
+                  onClick={() => { setSearchOpen(false); setQuery(""); }}
                   className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                 >
                   <X className="w-4 h-4" />
