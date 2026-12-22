@@ -60,8 +60,8 @@ function PermissionsContent() {
   const [selectedRole, setSelectedRole] = useState("redacteur");
   const [selectedMember, setSelectedMember] = useState("");
   const [search, setSearch] = useState("");
-  const [roleDraft, setRoleDraft] = useState<Record<string, Access>>({});
-  const [userDraft, setUserDraft] = useState<Record<string, Access>>({});
+  const [roleDraft, setRoleDraft] = useState<Record<string, Access> | null>(null);
+  const [userDraft, setUserDraft] = useState<Record<string, Access> | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const db = supabase as any;
@@ -97,15 +97,24 @@ function PermissionsContent() {
     },
   });
 
-  useEffect(() => {
-    if (!data) return;
-    const nextRoles: Record<string, Access> = {};
-    const nextUsers: Record<string, Access> = {};
-    data.roleRows.forEach((r) => { nextRoles[`${r.role}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit }; });
-    data.userRows.forEach((r) => { nextUsers[`${r.user_id}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit }; });
-    setRoleDraft(nextRoles);
-    setUserDraft(nextUsers);
+  const roleDraftFromData = useMemo(() => {
+    const next: Record<string, Access> = {};
+    data?.roleRows.forEach((r) => {
+      next[`${r.role}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit };
+    });
+    return next;
   }, [data]);
+
+  const userDraftFromData = useMemo(() => {
+    const next: Record<string, Access> = {};
+    data?.userRows.forEach((r) => {
+      next[`${r.user_id}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit };
+    });
+    return next;
+  }, [data]);
+
+  const currentRoleDraft = roleDraft ?? roleDraftFromData;
+  const currentUserDraft = userDraft ?? userDraftFromData;
 
   const filteredMembers = useMemo(() => (data?.members || []).filter((m) => {
     const q = search.toLowerCase().trim();
@@ -114,11 +123,11 @@ function PermissionsContent() {
 
   const updateDraft = (setter: typeof setRoleDraft, key: string, field: keyof Access, value: boolean) => {
     setter((previous) => {
-      const current = previous[key] || emptyAccess();
+      const current = previous?.[key] || emptyAccess();
       const next = { ...current, [field]: value };
       if (field === "can_view" && !value) next.can_edit = false;
       if (field === "can_edit" && value) next.can_view = true;
-      return { ...previous, [key]: next };
+      return { ...(previous ?? {}), [key]: next };
     });
   };
 
@@ -127,7 +136,7 @@ function PermissionsContent() {
     try {
       const rows = sections.map((section) => ({
         role: selectedRole, section: section.id,
-        ...(roleDraft[`${selectedRole}:${section.id}`] || emptyAccess()),
+        ...(currentRoleDraft[`${selectedRole}:${section.id}`] || emptyAccess()),
       }));
       const { error: deleteError } = await db.from("admin_role_permissions").delete().eq("role", selectedRole);
       if (deleteError) throw deleteError;
@@ -146,7 +155,7 @@ function PermissionsContent() {
     try {
       const rows = sections.map((section) => ({
         user_id: selectedMember, section: section.id,
-        ...(userDraft[`${selectedMember}:${section.id}`] || emptyAccess()),
+        ...(currentUserDraft[`${selectedMember}:${section.id}`] || emptyAccess()),
       }));
       const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
       if (deleteError) throw deleteError;
@@ -168,7 +177,7 @@ function PermissionsContent() {
   };
 
   const accessTable = (mode: "role" | "user") => {
-    const draft = mode === "role" ? roleDraft : userDraft;
+    const draft = mode === "role" ? currentRoleDraft : currentUserDraft;
     const prefix = mode === "role" ? selectedRole : selectedMember;
     const setter = mode === "role" ? setRoleDraft : setUserDraft;
     return <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left p-3 min-w-48">Rubrique</th><th className="text-left p-3">Description</th><th className="p-3 text-center">Voir</th><th className="p-3 text-center">Modifier</th></tr></thead><tbody>{sections.map((section) => {
