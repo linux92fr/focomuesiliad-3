@@ -141,3 +141,31 @@ Le SQL proposé dans `docs/security/proposed-pv-documents-storage-policies.sql` 
 - changement de politiques Storage ;
 - modification de l'application historique avant identification de son code ;
 - modification des règles métier des trois rôles autorisés.
+
+
+## Audit de l'application historique (dépôt focom-ues-iliad2)
+
+Le dépôt historique identifié est `linux92fr/focom-ues-iliad2`, branche `main`. L'audit du code a trouvé les consommateurs suivants du bucket `pv-documents` :
+
+- `src/pages/admin/AdminPVDepot.tsx` : dépôt direct avec `upload(..., { upsert: true })`, lecture via `download` et `list`, suppression Storage en purge groupée et suppression manuelle.
+- `src/components/PDFSearch/index.tsx` : génération d'URL signée pour consultation/téléchargement ; aucun besoin d'écriture Storage trouvé dans les résultats de recherche.
+- `supabase/functions/embed-pv/index.ts` : création d'URL signée pour téléchargement, téléchargement Storage pour extraction serveur, et indexation SQL. La fonction historique n'a pas les actions de mutation Storage du plan v3.
+- `src/App.tsx` : référence de routage vers `AdminPVDepot`.
+
+Le composant historique `AdminPVDepot` est lui aussi protégé par `AdminAuthGuard` avec les rôles `admin`, `representant`, `gestionnaire_documents`. Cela confirme l'alignement du contrôle d'accès de l'interface avec la règle métier, mais ne constitue pas un contrôle Storage serveur.
+
+### Écarts historiques à traiter
+
+1. L'upload historique écrit directement dans le bucket et utilise `upsert: true`, donc il dépend des politiques INSERT et UPDATE Storage.
+2. La purge des doublons et la suppression manuelle appellent directement `storage.remove`.
+3. Le code historique supprime aussi directement les lignes `pv_documents` depuis le navigateur lors de ces suppressions. Ce comportement sera bloqué par le durcissement DB server-only introduit dans la PR #96 si les versions historiques et v3 partagent le même projet Supabase. Il faut remplacer ces suppressions par l'action serveur `delete-index` déjà introduite dans la PR #96, ou une API équivalente, avant d'appliquer les migrations.
+4. Le parcours historique de dépôt appelle l'ancienne forme d'indexation `embed-pv` sans jeton de verrouillage. Il sera incompatible avec la version de l'Edge Function de la PR #96, qui exige maintenant un token de verrou pour indexer. Les versions frontend et Edge Function doivent donc être déployées de façon coordonnée, après adaptation du client historique.
+5. Les lectures historiques (`list`, `download`, URL signées) doivent rester disponibles pour les utilisateurs authentifiés et les mécanismes de consultation prévus.
+
+### Conclusion de l'audit historique
+
+Le site historique n'est pas simplement un lecteur : il contient encore un parcours complet de dépôt et de suppression qui écrit directement dans Storage et dans la table d'index. Le plan de migration doit donc couvrir les deux interfaces. Le durcissement des politiques Storage et la mise en production des migrations de la PR #96 ne doivent pas précéder la mise à niveau du client historique, sous peine de casser ses parcours de dépôt/suppression.
+
+### Limites de vérification
+
+L'audit porte sur les fichiers et résultats de recherche du dépôt historique `focom-ues-iliad2`, branche `main`, au moment de la consultation. Il ne prouve pas quelle version est actuellement déployée sur le site historique, ni si d'autres clients externes/scripts écrivent dans le bucket. Ces points restent à confirmer avant migration.
