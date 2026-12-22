@@ -765,3 +765,44 @@ Le changement ne peut pas se limiter à révoquer les anciennes RPC. Il faudra :
 L'inspection a couvert le composant principal `Avent.tsx`, le composant admin `AdminAvent.tsx` (aucun appel RPC direct détecté dans ce fichier) et les migrations Avent versionnées. Il reste à rechercher d'éventuels consommateurs dans d'autres branches, scripts externes, versions mobiles ou anciens bundles. Les résultats décrivent les sources de la branche inspectée, pas nécessairement tous les clients déjà déployés.
 
 **Aucun fichier applicatif, contrat RPC, migration, fonction ou ACL n'a été modifié.** Cette étape est une cartographie de dépendances préalable à la mise en œuvre.
+
+
+### Cartographie du contenu des questions Avent — 22 décembre 2026
+
+Fichier inspecté : `src/pages/Avent.tsx`, blob SHA `53677ee00938d5ea945d5a7bb20fbe6b106a0524`.
+
+Le tableau `ADVENT_DAYS` est déclaré directement dans le module React. Chaque entrée contient :
+- `quiz.question` : texte de la question ;
+- `quiz.options` : choix affichés ;
+- `quiz.answer` : index de la bonne réponse ;
+- `quiz.explain` : explication de correction ;
+- `surprise` : fait, citation ou anecdote.
+
+Le composant utilise le tableau pour la grille, le contenu de la fenêtre, la vérification locale de la réponse et l'explication après réponse. Les champs `answer` et `explain` sont donc inclus dans le JavaScript livré au navigateur. La sécurité ne sera pas acquise en remplaçant seulement le paramètre `p_correct` par un calcul SQL : les réponses sont déjà extractibles depuis le bundle.
+
+#### Séparation de contenu nécessaire
+
+1. **Public avant réponse :** numéro du jour, question, options et surprise.
+2. **Privé serveur :** identifiant de la bonne réponse et explication.
+3. **Révélé après soumission :** résultat et explication renvoyés par le serveur uniquement après validation et enregistrement atomique de la réponse.
+
+Les surprises peuvent rester publiques si le produit souhaite les afficher sans condition. Elles ne doivent pas être couplées à la source privée des réponses.
+
+#### Migration du frontend
+
+- Remplacer `ADVENT_DAYS` par une source publique sans champs `answer` ni `explain`.
+- Remplacer `openData = ADVENT_DAYS[openDay - 1]` par un chargement de contenu public indexé par un identifiant stable de question.
+- Supprimer les comparaisons locales avec `quiz.answer`.
+- Afficher le résultat et l'explication exclusivement à partir de la réponse du serveur.
+- Garder le nombre de cases et les surprises disponibles sans importer la source secrète.
+- Le serveur contrôle le jour ouvrable en heure `Europe/Paris` ; le client ne décide pas lui-même du jour autorisé.
+
+#### Extraction fidèle à réaliser
+
+Avant implémentation, extraire les 24 entrées sans reformulation éditoriale et comparer chaque question, option, réponse, explication et surprise au fichier source. Attribuer des identifiants stables `question_id` indépendants de l'index du tableau.
+
+La source privée ne doit pas être intégrée dans le bundle frontend. Si elle est stockée en SQL, les tables doivent être dans un schéma privé et toutes les lectures doivent passer par des fonctions serveur réservées. Si elle est stockée dans une Edge Function, le fichier ne doit pas être importé par un module frontend ni être publié dans un artefact public.
+
+Ajouter un test de build qui inspecte les bundles et échoue si les bonnes réponses ou explications y sont présentes. Le contrôle doit être sémantique ou fondé sur une liste de marqueurs stable, car une simple recherche du mot `answer` peut produire des faux positifs.
+
+**Aucun contenu n'a été extrait ou déplacé dans cette étape.** Aucun fichier applicatif, migration, RPC ou ACL n'a été modifié.
