@@ -198,3 +198,23 @@ Cette section prévaut sur les anciennes listes de tâches et mentions « en pr�
 - La page de gestion PV historique était auparavant protégée seulement par authentification ; les actions de dépôt/remplacement/suppression et les commandes de maintenance étaient donc visibles à des rôles qui seront exclus par la future politique Storage.
 - Étapes avant application des politiques Storage : revue de la PR #332, CI/build, tests de navigation et d'accès direct avec les six rôles, puis vérification des parcours d'upload/remplacement/suppression avec les trois rôles autorisés.
 - La PR #332 est encore en brouillon et n'est pas fusionnée. Aucune politique Storage n'a été appliquée ; aucun changement Supabase, Edge Function, secret ou déploiement n'a été effectué.
+
+
+## Audit en lecture seule des politiques PV effectives — 22 décembre 2026
+
+Cette mise à jour prévaut sur les mentions historiques ci-dessus qui indiquent que les politiques Storage PV restent à appliquer.
+
+- Projet Supabase partagé `qinekdmyycyujsrcsfbe`, état `ACTIVE_HEALTHY`; audit effectué uniquement par des requêtes SELECT et consultation des migrations.
+- Bucket `pv-documents` : privé (`public = false`), PDF uniquement, limite de 50 MiB.
+- `storage.objects` contient exactement quatre politiques ciblant `pv-documents` : SELECT, INSERT, UPDATE et DELETE. Les quatre sont limitées à `admin`, `representant` et `gestionnaire_documents`. Aucune autre politique Storage retournée ne cible ce bucket.
+- La table `public.pv_documents` possède également des politiques SELECT/INSERT/UPDATE/DELETE réservées aux mêmes trois rôles (et une politique ALL pour `service_role`).
+- L'historique des migrations distantes contient `20261220115115` (`restrict_pv_documents_access_to_approved_roles`). Les politiques restrictives sont donc déjà présentes en base ; ne pas réexécuter la proposition SQL documentaire.
+- Écart important : `docs/security/proposed-pv-documents-storage-policies.sql` décrivait encore un SELECT pour tous les utilisateurs authentifiés. Ce contrat ne correspond plus à l'état effectif et serait moins restrictif que la politique actuellement installée. Le fichier est désormais marqué comme obsolète et ne contient plus de SQL exécutable.
+- PR #332 du dépôt historique `focom-ues-iliad2` est fusionnée depuis le 19 décembre 2026 (merge commit `c910cbbc6a3ab81f7288f38a2230e3df1a2eaff8`). Elle restreint le lien et la page d'administration PV aux trois rôles. Cela ne remplace pas les contrôles Storage.
+- Les tests runtime avec des comptes réels des six rôles et les parcours upload/remplacement/suppression/téléchargement dans les deux applications restent à exécuter. L'inspection des politiques ne prouve pas à elle seule le comportement complet des parcours.
+- Aucun SQL d'écriture, changement de politique, migration, donnée, Edge Function, secret ou déploiement n'a été effectué pendant cet audit.
+
+### Suite
+1. Exécuter les tests runtime par rôle, en particulier refus d'écriture pour `redacteur`, `secretaire`, `tresorier` et un compte authentifié sans rôle privilégié.
+2. Vérifier upload, remplacement/upsert, suppression et téléchargement via le site historique et v3, y compris les routes `embed-pv`.
+3. Conserver les politiques effectives en l'état tant que les tests n'ont pas établi un défaut concret et qu'une autorisation explicite de correction n'a pas été donnée.
