@@ -434,6 +434,7 @@ function AdminPVDepotContent() {
     const stagingPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.upload-${operationId}`;
     const backupPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.backup-${operationId}`;
     let stagingUploaded = false;
+    let oldFileExists = false;
     let oldFileBackedUp = false;
     let newFileInstalled = false;
     let indexCommitted = false;
@@ -446,7 +447,7 @@ function AdminPVDepotContent() {
         .from("pv-documents")
         .list(parentPath, { search: targetName, limit: 100 });
       if (listError) throw listError;
-      const oldFileExists = (siblings ?? []).some((item) => item.name === targetName && !!item.metadata);
+      oldFileExists = (siblings ?? []).some((item) => item.name === targetName && !!item.metadata);
 
       const { error: uploadError } = await supabase.storage
         .from("pv-documents")
@@ -516,16 +517,39 @@ function AdminPVDepotContent() {
     } catch (err) {
       const rollbackErrors: string[] = [];
       if (!indexCommitted && !indexOutcomeUnknown) {
-        if (newFileInstalled) {
-          const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
-          if (error) rollbackErrors.push(`suppression du nouveau PDF : ${error.message}`);
-        } else if (stagingUploaded) {
-          const { error } = await supabase.storage.from("pv-documents").remove([stagingPath]);
-          if (error) rollbackErrors.push(`suppression du fichier temporaire : ${error.message}`);
-        }
-        if (oldFileBackedUp) {
-          const { error } = await supabase.storage.from("pv-documents").move(backupPath, storagePath);
-          if (error) rollbackErrors.push(`restauration de l'ancien PDF : ${error.message}`);
+        // Reconcile actual Storage state: a move may complete even if its response is lost.
+        const { data: currentObjects, error: reconcileError } = await supabase.storage
+          .from("pv-documents")
+          .list(parentPath, { search: targetName, limit: 100 });
+        if (reconcileError) {
+          rollbackErrors.push(`état Storage impossible à vérifier : ${reconcileError.message}; aucun fichier n'a été supprimé`);
+        } else {
+          const names = new Set((currentObjects ?? []).filter((item) => !!item.metadata).map((item) => item.name));
+          const targetExists = names.has(targetName);
+          const stagingExists = names.has(`.${targetName}.upload-${operationId}`);
+          const backupExists = names.has(`.${targetName}.backup-${operationId}`);
+          if (backupExists && targetExists) {
+            const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
+            if (error) {
+              rollbackErrors.push(`suppression du nouveau PDF : ${error.message}; sauvegarde conservée`);
+            } else {
+              const { error: restoreError } = await supabase.storage.from("pv-documents").move(backupPath, storagePath);
+              if (restoreError) rollbackErrors.push(`restauration de l'ancien PDF : ${restoreError.message}`);
+            }
+          } else if (backupExists && !targetExists) {
+            const { error } = await supabase.storage.from("pv-documents").move(backupPath, storagePath);
+            if (error) rollbackErrors.push(`restauration de l'ancien PDF : ${error.message}`);
+          } else if (!backupExists && targetExists && !oldFileExists) {
+            const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
+            if (error) rollbackErrors.push(`suppression du nouveau PDF : ${error.message}`);
+          }
+          if (stagingExists) {
+            const { error } = await supabase.storage.from("pv-documents").remove([stagingPath]);
+            if (error) rollbackErrors.push(`suppression du fichier temporaire : ${error.message}`);
+          }
+          if (backupExists && targetExists && rollbackErrors.length) {
+            rollbackErrors.push("la sauvegarde de l'ancien PDF est conservée; intervention manuelle requise si la restauration n'a pas abouti");
+          }
         }
       }
 
