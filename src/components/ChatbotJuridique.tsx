@@ -35,6 +35,48 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   const sentInitial = useRef(false);
   const sessionIdRef = useRef(sessionId);
 
+  async function sendMessage(text?: string) {
+    const content = (text ?? input).trim();
+    if (!content || loading) return;
+
+    const next: Message[] = [...messages, { role: "user", content }];
+    setMessages(next);
+    if (!text) setInput("");
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke("chat-juridique", {
+        body: {
+          messages: next.map((m) => ({ role: m.role, content: m.content })),
+          ccntContext: ccntContext ?? null,
+        },
+      });
+
+      if (fnError) {
+        throw new Error(await getInvokeErrorMessage(fnError));
+      }
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
+
+      const reply = data?.reply ?? "Je n'ai pas pu générer de réponse. Veuillez réessayer.";
+      const final: Message[] = [...next, { role: "assistant", content: reply }];
+      setMessages(final);
+      await saveSession(final);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Une erreur s'est produite.";
+      setError(message);
+      setMessages([...next, {
+        role: "assistant",
+        content: `Erreur assistant juridique : ${message}`,
+      }]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -103,47 +145,7 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
     }
   };
 
-  async function sendMessage(text?: string) {
-    const content = (text ?? input).trim();
-    if (!content || loading) return;
 
-    const next: Message[] = [...messages, { role: "user", content }];
-    setMessages(next);
-    if (!text) setInput("");
-    setLoading(true);
-    setError(null);
-
-    try {
-      const { data, error: fnError } = await supabase.functions.invoke("chat-juridique", {
-        body: {
-          messages: next.map((m) => ({ role: m.role, content: m.content })),
-          ccntContext: ccntContext ?? null,
-        },
-      });
-
-      if (fnError) {
-        throw new Error(await getInvokeErrorMessage(fnError));
-      }
-
-      if (data?.error) {
-        throw new Error(data.error);
-      }
-
-      const reply = data?.reply ?? "Je n'ai pas pu générer de réponse. Veuillez réessayer.";
-      const final: Message[] = [...next, { role: "assistant", content: reply }];
-      setMessages(final);
-      await saveSession(final);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Une erreur s'est produite.";
-      setError(message);
-      setMessages([...next, {
-        role: "assistant",
-        content: `Erreur assistant juridique : ${message}`,
-      }]);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   const handleFeedback = async (msgIndex: number, rating: "up" | "down") => {
     const current = feedback[msgIndex];
