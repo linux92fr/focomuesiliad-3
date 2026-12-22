@@ -361,3 +361,13 @@ Correction sur la branche `security/pv-storage-server-mutations` :
 Commit : `c46c72c`.
 
 Contrôle statique après commit : appel Edge Function présent, en-tête de session transmis, appel direct Storage absent. Les workflows de ce commit n'étaient pas encore visibles au moment du contrôle ; validation CI à confirmer. Le test avec un compte non privilégié reste à exécuter en environnement de test. Aucun déploiement.
+
+
+## 23 décembre 2026 — contrôle du téléchargement serveur
+
+- Revue de `POST /download` dans `supabase/functions/embed-pv/index.ts` : authentification par session valide ou code d'accès partagé, validation stricte du chemin Storage, génération d'un lien signé de 120 secondes.
+- Correction : avant de signer, la fonction vérifie désormais que le nom de fichier existe dans `public.pv_documents`. Un chemin arbitraire ou non indexé reçoit HTTP 404.
+- Le client `PDFSearch` envoie le nom de fichier à cette route et n'appelle plus directement `createSignedUrl` côté navigateur.
+- CI vérifiée sur le commit `624c289366caaa796b2629b8b78a34e7d607d68b` : Deno et Frontend CI terminés avec succès.
+- Limite de validation : les tests CI ne constituent pas un test d'intégration avec comptes authentifiés/non authentifiés ni un test réel de téléchargement. Ces tests négatifs restent à exécuter dans un environnement de préproduction disposant de comptes de test.
+- Aucun changement appliqué au projet Supabase distant et aucun déploiement.
