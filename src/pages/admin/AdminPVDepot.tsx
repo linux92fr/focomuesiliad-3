@@ -435,6 +435,7 @@ function AdminPVDepotContent() {
     const backupPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.backup-${operationId}`;
     let stagingUploaded = false;
     let oldFileExists = false;
+    let targetStateKnown = false;
     let oldFileBackedUp = false;
     let newFileInstalled = false;
     let indexCommitted = false;
@@ -474,6 +475,7 @@ function AdminPVDepotContent() {
         .list(parentPath, { search: targetName, limit: 100 });
       if (listError) throw listError;
       oldFileExists = (siblings ?? []).some((item) => item.name === targetName && !!item.metadata);
+      targetStateKnown = true;
 
       if (oldFileExists) {
         const { error: backupError } = await supabase.storage
@@ -560,7 +562,7 @@ function AdminPVDepotContent() {
           } else if (backupExists && !targetExists) {
             const { error } = await supabase.storage.from("pv-documents").move(backupPath, storagePath);
             if (error) rollbackErrors.push(`restauration de l'ancien PDF : ${error.message}`);
-          } else if (!backupExists && targetExists && !oldFileExists) {
+          } else if (!backupExists && targetExists && targetStateKnown && !oldFileExists) {
             const { error } = await supabase.storage.from("pv-documents").remove([storagePath]);
             if (error) rollbackErrors.push(`suppression du nouveau PDF : ${error.message}`);
           }
