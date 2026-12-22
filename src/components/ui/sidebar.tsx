@@ -703,6 +703,8 @@ function SidebarMenuSubButton({
   );
 }
 
+// useSidebar is intentionally exported with the provider and sidebar components.
+// eslint-disable-next-line react-refresh/only-export-components
 export {
   Sidebar,
   SidebarContent,
