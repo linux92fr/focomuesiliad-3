@@ -746,6 +746,17 @@ function AdminPVDepotContent() {
           });
           if (!response.ok) return { ok: false, skipped: response.status === 409 };
           acquired = true;
+          const slash = filename.lastIndexOf("/");
+          const parentPath = slash >= 0 ? filename.slice(0, slash) : "";
+          const targetName = slash >= 0 ? filename.slice(slash + 1) : filename;
+          const { data: currentObjects, error: listError } = await supabase.storage
+            .from("pv-documents").list(parentPath, { search: targetName, limit: 100 });
+          if (listError) throw listError;
+          // The initial orphan scan is only a candidate list. Re-check under
+          // the lock so a concurrent upload cannot have made the file live.
+          if ((currentObjects ?? []).some((item) => item.name === targetName && !!item.metadata)) {
+            return { ok: false, skipped: true };
+          }
           outcomeUnknown = true;
           const { error } = await supabase.from("pv_documents").delete().eq("filename", filename);
           if (error) throw error;
