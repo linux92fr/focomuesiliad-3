@@ -905,14 +905,17 @@ function AdminPVDepotContent() {
           const twinStillExists = (twinNow ?? []).some((item) => item.name === twinName && !!item.metadata);
           if (!rootStillExists || !twinStillExists) return { ok: false, skipped: true };
 
+          // Retire d'abord la référence DB : aucun objet encore indexé
+          // ne doit être supprimé du Storage. Si Storage échoue ensuite,
+          // le PDF reste présent mais non indexé, donc récupérable.
           outcomeUnknown = true;
-          await removePdfOnServer(filename, filename, token, authHeader);
           const deleteResponse = await fetch(EDGE_FUNCTION_URL, {
             method: "POST",
             headers: { ...authHeader, "Content-Type": "application/json" },
             body: JSON.stringify({ action: "delete-index", filename, token }),
           });
           if (!deleteResponse.ok) throw new Error("Suppression de l'index refusée par le serveur");
+          await removePdfOnServer(filename, filename, token, authHeader);
           outcomeUnknown = false;
           return { ok: true, skipped: false };
         } catch {
@@ -991,18 +994,18 @@ function AdminPVDepotContent() {
       if (!lockResponse.ok) throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
       lockAcquired = true;
 
-      // Keep the lock if either mutation has an uncertain/partial outcome.
+      // Retire d'abord l'index sous verrou. Le Storage n'est supprimé
+      // qu'après confirmation de cette première mutation.
       deletionOutcomeUnknown = true;
-      await removePdfOnServer(filePath, filePath, lockToken, authHeader);
-
       const deleteIndexResponse = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete-index", filename: filePath, token: lockToken }),
       });
       if (!deleteIndexResponse.ok) {
-        throw new Error("Le PDF a été supprimé du stockage, mais son index n'a pas pu être supprimé. Relancez le nettoyage des entrées orphelines.");
+        throw new Error("L'index du PDF n'a pas pu être supprimé ; le fichier Storage est conservé.");
       }
+      await removePdfOnServer(filePath, filePath, lockToken, authHeader);
 
       deletionOutcomeUnknown = false;
       setFileStatuses((prev) => {
