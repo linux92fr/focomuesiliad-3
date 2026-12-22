@@ -141,8 +141,17 @@ export default function AdminDocuments() {
         const oldProvider = modal.item.storage_provider;
         const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
         if (error) throw error;
-        if (form.file && oldPath) await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
-        toast.success("Document mis à jour");
+        // For kDrive, the delete endpoint resolves the path from the current DB row.
+        // Since the row has just been updated, calling it here would delete the NEW file.
+        // Keep the previous kDrive file until a safe, path-bound cleanup workflow exists.
+        if (form.file && oldPath && oldProvider !== "kdrive") {
+          await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
+        }
+        toast.success(
+          form.file && oldPath && oldProvider === "kdrive"
+            ? "Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte."
+            : "Document mis à jour",
+        );
       }
       setModal(null);
       await loadData();
