@@ -95,7 +95,8 @@ export default function EditArticle() {
   });
 
   useEffect(() => {
-    if (existing) {
+    if (!existing) return;
+    const timer = window.setTimeout(() => {
       setForm({
         title: existing.title || "",
         slug: existing.slug || "",
@@ -108,7 +109,8 @@ export default function EditArticle() {
           ? format(new Date(existing.published_at), "yyyy-MM-dd'T'HH:mm")
           : "",
       });
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [existing]);
 
   const uploadArticleImage = async () => {
