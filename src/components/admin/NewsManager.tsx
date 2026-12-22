@@ -88,8 +88,11 @@ const NewsManager = () => {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void fetchNews();
-    void fetchCategories();
+    const timer = window.setTimeout(() => {
+      void fetchNews();
+      void fetchCategories();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchNews, fetchCategories]);
 
   const resetForm = () => {
