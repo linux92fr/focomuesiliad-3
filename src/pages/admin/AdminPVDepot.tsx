@@ -477,7 +477,7 @@ function AdminPVDepotContent() {
       const pdfs = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith(".pdf"));
       for (const file of pdfs) await uploadAndIndex(file);
     },
-    [selectedType, selectedYear, uploadAndIndex]
+    [uploadAndIndex]
   );
 
   const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
