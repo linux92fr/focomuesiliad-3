@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -55,7 +55,7 @@ const NewsManager = () => {
   const [categoryId, setCategoryId] = useState<string>("");
   const [published, setPublished] = useState(false);
 
-  const fetchNews = async () => {
+  const fetchNews = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from("news")
@@ -70,9 +70,9 @@ const NewsManager = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from("categories")
@@ -84,13 +84,13 @@ const NewsManager = () => {
     } catch (error) {
       console.error("Error fetching categories:", error);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    fetchNews();
-    fetchCategories();
-  }, []);
+    void fetchNews();
+    void fetchCategories();
+  }, [fetchNews, fetchCategories]);
 
   const resetForm = () => {
     setTitle("");
