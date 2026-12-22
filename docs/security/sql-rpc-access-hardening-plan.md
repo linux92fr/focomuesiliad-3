@@ -571,3 +571,54 @@ Avant toute correction :
 4. décider d'une stratégie de baseline pour le nouvel environnement local.
 
 Aucune modification de migration, table, policy, trigger ou fonction n'a été effectuée. Cette vérification est strictement en lecture seule.
+
+
+### Comparaison détaillée de `contact_messages` en production — lecture seule
+
+Contrôles effectués le 22 décembre 2026 sur les catalogues PostgreSQL du projet principal.
+
+#### Structure et contraintes
+
+La table possède bien les 11 colonnes attendues par la migration atypique. Les contraintes observées sont :
+- clé primaire UUID ;
+- statut limité à `non-lu`, `lu`, `repondu` ;
+- longueurs maximales : nom 100, email 255, sujet 200, message 2000.
+
+L'index observé est uniquement la clé primaire. Aucun index secondaire sur `created_at`, `status` ou `email` n'est présent. Cela peut affecter les listes/tri et certaines recherches à mesure que le volume croît ; ne pas ajouter d'index sans vérifier les requêtes applicatives et leur plan.
+
+#### RLS et politiques réelles
+
+RLS est activée, non forcée. Les politiques réellement présentes ne correspondent pas au fichier atypique :
+
+- INSERT : `Anyone can send a validated contact message`, accessible à anon et authenticated ; impose le statut initial `non-lu`, l'absence de réponse administrative et un format email de base.
+- SELECT : `Staff can read messages`, pour les rôles `admin`, `secretaire`, `representant`, `redacteur`, `tresorier`.
+- UPDATE : `Staff can update messages`, mêmes rôles métier.
+- DELETE : `Admins can delete messages`, réservé à admin.
+
+Le fichier atypique ne prévoyait qu'une lecture/gestion admin ; il ne décrit donc pas l'état réel actuellement déployé. Ne pas le rejouer, ni l'utiliser comme baseline de vérité.
+
+#### Triggers
+
+Trois triggers sont présents :
+- `guard_contact_submission` avant INSERT : appelle `enforce_public_submission_rate('contact', NEW.email, 900, 2)` ;
+- `on_new_contact_message` après INSERT : crée une notification pour chaque admin ;
+- `update_contact_messages_updated_at` avant UPDATE : actualise `updated_at`.
+
+Les deux premiers triggers appellent des fonctions `SECURITY DEFINER` avec `search_path = public`. C'est un point de revue de sécurité : un schéma `public` modifiable par des rôles non privilégiés peut rendre la résolution des objets plus risquée. Il faut vérifier les privilèges CREATE sur les schémas, les propriétaires et les dépendances des fonctions avant de recommander un durcissement. Aucun changement de search_path ne doit être fait sans analyse, car ces fonctions dépendent d'objets publics.
+
+#### Privilèges SQL
+
+Le relevé `information_schema.role_table_grants` montre des privilèges de table larges pour anon/authenticated, alors que RLS filtre les lignes. Cette défense en profondeur n'est pas idéale : les droits SQL devraient être réduits aux opérations réellement utilisées (INSERT public ; SELECT/UPDATE selon rôle ; DELETE admin), après inventaire des appels applicatifs et vérification des droits hérités de `PUBLIC`. Aucun REVOKE n'a été exécuté.
+
+#### Conclusion
+
+La table existe et son schéma de colonnes/contraintes est proche du fichier, mais les politiques et triggers ont évolué indépendamment. Cela confirme une dérive entre migrations versionnées et production. La baseline devra refléter l'état réel, puis les migrations historiques seront réconciliées explicitement ; le fichier atypique reste un artefact historique à ne pas rejouer.
+
+Points à examiner dans un chantier dédié :
+1. vérifier les droits CREATE sur `public`, propriétaires et ACL exactes des fonctions SECURITY DEFINER des triggers ;
+2. confirmer les rôles métier autorisés à lire/modifier les messages avec le responsable fonctionnel ;
+3. réduire les privilèges de table superflus uniquement après audit des appels frontend/Edge Functions ;
+4. évaluer les index secondaires à partir des requêtes réelles ;
+5. réconcilier la migration avec l'historique sans altérer rétroactivement les environnements.
+
+Aucune table, policy, fonction, trigger, ACL ou donnée n'a été modifiée.
