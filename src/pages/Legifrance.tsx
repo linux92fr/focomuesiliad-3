@@ -88,13 +88,13 @@ export default function Legifrance() {
   // Autocomplétion (débattue à 300 ms).
   useEffect(() => {
     if (suggestTimer.current) clearTimeout(suggestTimer.current);
-    if (query.trim().length < 3) {
-      setSuggestions([]);
-      return;
-    }
+    let cancelled = false;
+    const term = query.trim();
+    if (term.length < 3) return;
     suggestTimer.current = setTimeout(async () => {
       try {
-        const res = await suggestLegifrance(query.trim());
+        const res = await suggestLegifrance(term);
+        if (cancelled) return;
         const titres = new Set<string>();
         Object.values(res.results ?? {}).forEach((group) =>
           Object.values(group).forEach((v) => {
@@ -103,10 +103,11 @@ export default function Legifrance() {
         );
         setSuggestions([...titres].slice(0, 6));
       } catch {
-        setSuggestions([]);
+        if (!cancelled) setSuggestions([]);
       }
     }, 300);
     return () => {
+      cancelled = true;
       if (suggestTimer.current) clearTimeout(suggestTimer.current);
     };
   }, [query]);
@@ -297,6 +298,7 @@ export default function Legifrance() {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
+                if (e.target.value.trim().length < 3) setSuggestions([]);
                 setShowSuggest(true);
               }}
               onKeyDown={(e) => {
