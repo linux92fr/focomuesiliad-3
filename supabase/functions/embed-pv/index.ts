@@ -222,6 +222,25 @@ Deno.serve(async (req) => {
       return json({ success: true });
     }
 
+    if (body?.action === "delete-index") {
+      const deleteFilename = typeof body.filename === "string" ? body.filename : "";
+      const deleteToken = typeof body.token === "string" ? body.token : "";
+      if (!isSafeStoragePath(deleteFilename)) return json({ error: "Chemin de fichier invalide" }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deleteToken)) {
+        return json({ error: "Jeton de verrou requis pour supprimer l'index" }, 400);
+      }
+      const { data: lockOwned, error: lockError } = await supabase.rpc("pv_document_lock", {
+        p_filename: deleteFilename,
+        p_token: deleteToken,
+        p_action: "acquire",
+      });
+      if (lockError) throw lockError;
+      if (lockOwned !== true) return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+      const { error: deleteError } = await supabase.from("pv_documents").delete().eq("filename", deleteFilename);
+      if (deleteError) throw deleteError;
+      return json({ success: true, filename: deleteFilename });
+    }
+
     const { filename, original_filename } = body;
     if (typeof filename !== "string" || !isSafeStoragePath(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
 
