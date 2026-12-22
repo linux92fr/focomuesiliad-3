@@ -416,3 +416,35 @@ Revue des branches `storage-upload-staging`, `storage-move`, `storage-remove`, `
 - Le contrôle de signature PDF confirme le marqueur initial, pas l'intégrité structurelle complète du document ; l'extraction/OCR reste une étape distincte.
 
 Aucune modification de code n'a été nécessaire lors de cette revue statique. Aucun test d'intégration, déploiement ou changement Supabase distant n'a été effectué.
+
+
+## 23 décembre 2026 — audit concurrence et restauration des remplacements
+
+Revue statique de la séquence `AdminPVDepot.uploadAndIndex`, des actions serveur Storage et de la migration `pv_document_lock`.
+
+**Séquence observée :** upload vers un staging UUID unique, extraction/OCR avant verrouillage, acquisition du verrou, relecture de l'état du fichier cible, déplacement de l'ancien fichier vers backup, déplacement du staging vers le chemin final, indexation atomique, puis suppression du backup. Les opérations de déplacement/suppression revalident le verrou côté Edge Function.
+
+**Gestion des erreurs :**
+- Si l'indexation renvoie une erreur 4xx, le client considère que l'écriture RPC n'a pas été exécutée et tente une réconciliation Storage puis une restauration.
+- Si l'issue de l'indexation est incertaine (erreur réseau/5xx ou réponse 2xx incohérente), le client conserve le nouveau fichier et le backup éventuel, ne fait pas de rollback destructif et ne libère pas le verrou ; le bail expirera au plus tard après deux heures sans renouvellement.
+- Si le déplacement ancien→backup a abouti malgré une réponse perdue, la réconciliation par listing tente de restaurer le backup.
+- Si la restauration échoue, le code conserve la sauvegarde et signale une intervention manuelle.
+- Si le verrou ne peut pas être acquis, le staging est conservé plutôt que supprimé sans verrou ; le nettoyage ultérieur doit traiter cet orphelin.
+
+**Points de vigilance :**
+- Le bail SQL est de deux heures et n'a pas de heartbeat ; une opération anormalement longue peut perdre son verrou avant la fin. Les appels suivants échoueront alors à la vérification du verrou, ce qui évite une mutation non verrouillée, mais peut laisser des objets à réconcilier.
+- Le résultat de listing utilisé pour réconcilier le même nom est limité à 100 objets et filtré par nom ; il est ciblé, mais les conflits et délais Storage ne sont pas validés par un test d'intégration.
+- Une réponse 4xx d'indexation est traitée comme antérieure à la RPC ; vérifier que toutes les validations susceptibles de renvoyer 4xx se produisent effectivement avant toute mutation DB dans l'Edge Function.
+
+**Matrice préproduction requise :**
+1. Deux remplacements simultanés du même PDF : un seul acquiert le verrou ; l'autre ne doit jamais déplacer le fichier final.
+2. Deux remplacements de PDF différents : les opérations doivent pouvoir progresser indépendamment.
+3. Échec après sauvegarde de l'ancien fichier mais avant staging→final : l'ancien PDF doit être restauré.
+4. Échec après staging→final et avant indexation : l'ancien PDF doit être restauré et le staging nettoyé.
+5. Erreur 4xx d'indexation : vérifier rollback et cohérence Storage/index.
+6. Timeout/5xx après soumission de l'indexation : aucun rollback destructif ; nouveau fichier et backup conservés ; verrou conservé jusqu'à expiration.
+7. Échec de suppression du backup après indexation confirmée : nouveau fichier/index conservés, backup signalé pour nettoyage.
+8. Échec de libération du verrou : alerte visible et expiration automatique du bail.
+9. Verrou expiré ou token différent : déplacement/suppression refusé avec HTTP 409.
+
+**Conclusion statique :** les protections de concurrence et la stratégie de conservation en cas d'issue d'indexation incertaine sont présentes. Aucun défaut certain justifiant une modification de code n'a été établi par cette revue. Les scénarios ci-dessus ne sont pas encore exécutés : il faut une préproduction et des fichiers/comptes de test. Aucun déploiement ni changement Supabase distant n'a été effectué.
