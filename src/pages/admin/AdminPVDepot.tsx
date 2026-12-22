@@ -249,7 +249,7 @@ function AdminPVDepotContent() {
     setFileStatuses((prev) => ({ ...prev, [path]: status }));
   }, []);
 
-  const extractNativeText = async (arrayBuffer: ArrayBuffer): Promise<string> => {
+  const extractNativeText = useCallback(async (arrayBuffer: ArrayBuffer): Promise<string> => {
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer.slice(0)) }).promise;
     const pages: string[] = [];
     for (let i = 1; i <= pdf.numPages; i++) {
@@ -258,11 +258,11 @@ function AdminPVDepotContent() {
       pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
     }
     return pages.join("\n").trim();
-  };
+  }, []);
 
   // Nettoie l'image rendue pour l'OCR : niveaux de gris puis étirement de
   // contraste (fonds gris de fax), ou binarisation par seuil d'Otsu.
-  const enhanceCanvas = (
+  const enhanceCanvas = useCallback((
     ctx: CanvasRenderingContext2D,
     width: number,
     height: number,
@@ -312,12 +312,12 @@ function AdminPVDepotContent() {
       }
     }
     ctx.putImageData(img, 0, 0);
-  };
+  }, []);
 
   // Rend la page en visant ~2400 px de large (≈ 290 DPI pour un A4) au lieu
   // d'un agrandissement fixe x2, nettoie l'image, puis la pivote si besoin
   // (les scans insérés de côté ou à l'envers sont ainsi reconnus).
-  const ocrPage = async (
+  const ocrPage = useCallback(async (
     worker: Awaited<ReturnType<typeof createWorker>>,
     page: pdfjsLib.PDFPageProxy,
     cfg: OcrConfig
@@ -344,9 +344,9 @@ function AdminPVDepotContent() {
     }
     const { data } = await worker.recognize(canvas);
     return data.text;
-  };
+  }, [enhanceCanvas]);
 
-  const extractText = async (
+  const extractText = useCallback(async (
     arrayBuffer: ArrayBuffer,
     onProgress: (msg: string) => void
   ): Promise<{ text: string; usedOcr: boolean }> => {
@@ -419,7 +419,7 @@ function AdminPVDepotContent() {
     } finally {
       await worker?.terminate();
     }
-  };
+  }, [extractNativeText, ocrPage]);
 
   const uploadAndIndex = useCallback(async (file: File) => {
     const storagePath = selectedType === "CSE"
@@ -468,7 +468,7 @@ function AdminPVDepotContent() {
         message: err instanceof Error ? err.message : "Erreur inconnue",
       });
     }
-  }, [loadFiles, selectedType, selectedYear]);
+  }, [extractText, loadFiles, selectedType, selectedYear, setStatus]);
 
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
