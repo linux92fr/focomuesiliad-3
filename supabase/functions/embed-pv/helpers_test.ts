@@ -45,3 +45,13 @@ Deno.test("chunkText splits long paragraphs without exceeding the 200 chunk cap"
 Deno.test("chunkText returns no empty chunks for whitespace-only input", () => {
   assertEquals(chunkText("  \n\t  "), []);
 });
+
+Deno.test("chunkText rejects documents exceeding the 200 chunk limit instead of silently truncating", () => {
+  let rejected = false;
+  try {
+    chunkText(Array.from({ length: 205 }, () => "x".repeat(1000)).join("\n"));
+  } catch {
+    rejected = true;
+  }
+  assert(rejected, "Expected oversized document to be rejected");
+});
