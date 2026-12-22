@@ -147,7 +147,7 @@ export default function AdminDocuments() {
           } catch (cleanupError) {
             console.error("Ancien fichier non nettoyé après remplacement", cleanupError);
             cleanupFailed = true;
-            toast.error("Document enregistré, mais l'ancien fichier n'a pas pu être supprimé.");
+            toast.warning("Document enregistré, mais l'ancien fichier n'a pas pu être supprimé.");
           }
         }
         if (!cleanupFailed) {
