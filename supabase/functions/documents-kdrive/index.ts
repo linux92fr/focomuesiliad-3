@@ -84,32 +84,106 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get("Authorization") ?? "";
 
   try {
-    if (action === "upload") {
+    if (action === "save-upload") {
       const user = await getCaller(authHeader);
       if (!user) return json({ error: "Non authentifié" }, 401);
       if (!(await isElevated(user.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
 
       const form = await req.formData();
       const file = form.get("file");
-      if (!(file instanceof File)) return json({ error: "Fichier requis" }, 400);
+      const title = String(form.get("title") ?? "").trim();
+      const descriptionValue = String(form.get("description") ?? "").trim();
+      const categoryValue = String(form.get("category_id") ?? "");
+      const documentId = String(form.get("documentId") ?? "").trim();
+      if (!(file instanceof File) || file.size <= 0) return json({ error: "Fichier requis ou vide" }, 400);
+      // file_size is a PostgreSQL integer in the existing documents schema.
+      if (file.size > 2147483647) return json({ error: "Fichier trop volumineux pour le format de stockage actuel" }, 413);
+      if (!title) return json({ error: "Titre du document requis" }, 400);
+      if (!file.name.trim()) return json({ error: "Nom de fichier invalide" }, 400);
+
+      const admin = serviceClient();
+      if (documentId) {
+        const existing = await loadDocument(documentId);
+        if (!existing) return json({ error: "Document introuvable" }, 404);
+      }
 
       const uploadUrl = `${KDRIVE_API_BASE}/3/drive/${KDRIVE_DRIVE_ID}/upload`
         + `?file_name=${encodeURIComponent(file.name)}`
         + `&directory_id=${KDRIVE_DIRECTORY_ID}`
         + `&total_size=${file.size}`
         + `&conflict=rename`;
-
       const kdriveRes = await fetch(uploadUrl, {
         method: "POST",
         headers: kdriveHeaders({ "Content-Type": "application/octet-stream" }),
         body: file,
       });
-      const kdriveBody = await kdriveRes.json();
-      if (!kdriveRes.ok || kdriveBody.result !== "success") {
-        console.error("kDrive upload error", kdriveBody);
+      const kdriveBody = await kdriveRes.json().catch(() => null);
+      if (!kdriveRes.ok || kdriveBody?.result !== "success" || !kdriveBody?.data?.id) {
+        console.error("kDrive upload error", { status: kdriveRes.status, body: kdriveBody });
         return json({ error: "Échec de l'upload vers kDrive" }, 502);
       }
-      return json({ path: String(kdriveBody.data.id), size: file.size });
+
+      const newFileId = String(kdriveBody.data.id);
+      const values = {
+        title,
+        description: descriptionValue || null,
+        category_id: categoryValue && categoryValue !== "none" ? categoryValue : null,
+        file_name: file.name,
+        file_path: newFileId,
+        file_size: file.size,
+        file_type: file.type || null,
+        storage_provider: "kdrive",
+        updated_at: new Date().toISOString(),
+      };
+
+      let savedDocumentId: string | null = null;
+      let writeFailure: unknown = null;
+      try {
+        const write = documentId
+          ? await admin.from("documents").update(values).eq("id", documentId).select("id").single()
+          : await admin.from("documents").insert({ ...values, uploaded_by: user.id }).select("id").single();
+        if (write.error || !write.data) {
+          writeFailure = write.error ?? new Error("Aucune fiche documentaire retournée");
+        } else {
+          savedDocumentId = write.data.id;
+        }
+      } catch (error) {
+        writeFailure = error;
+      }
+
+      if (writeFailure || !savedDocumentId) {
+        console.error("documents write failed after kDrive upload", {
+          documentId: documentId || null,
+          kdriveFileId: newFileId,
+          error: writeFailure,
+        });
+        // Compensate only the newly-created file. Never target a client-supplied path.
+        let cleanupSucceeded = false;
+        try {
+          const cleanup = await fetch(
+            `${KDRIVE_API_BASE}/2/drive/${KDRIVE_DRIVE_ID}/files/${newFileId}`,
+            { method: "DELETE", headers: kdriveHeaders() },
+          );
+          cleanupSucceeded = cleanup.ok;
+          if (!cleanup.ok) {
+            console.error("kDrive upload compensation failed; orphan may remain", {
+              kdriveFileId: newFileId,
+              status: cleanup.status,
+            });
+          }
+        } catch (cleanupError) {
+          console.error("kDrive upload compensation threw; orphan may remain", {
+            kdriveFileId: newFileId,
+            error: cleanupError,
+          });
+        }
+        return json({
+          error: "La fiche documentaire n'a pas été enregistrée. "
+            + (cleanupSucceeded ? "Le fichier temporaire a été supprimé." : "Le nettoyage du fichier a échoué et nécessite une vérification."),
+        }, 500);
+      }
+      // Keep the previous physical file until a separately verified cleanup workflow exists.
+      return json({ success: true, documentId: savedDocumentId, path: newFileId, size: file.size });
     }
 
     if (action === "download") {

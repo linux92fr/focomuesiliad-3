@@ -93,14 +93,6 @@ export default function AdminDocuments() {
   const openView = (item: Doc) => setModal({ mode: "view", item });
   const setField = (key: keyof FormState, value: string | File | null) => setForm((old) => ({ ...old, [key]: value }));
 
-  const uploadFile = async (file: File) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    const { data, error } = await supabase.functions.invoke("documents-kdrive?action=upload", { body: formData });
-    if (error || !data?.path) throw new Error(error?.message || "Échec de l'upload vers kDrive");
-    return { file_path: data.path as string, storage_provider: "kdrive", file_size: (data.size as number) ?? file.size };
-  };
-
   const removeFile = async (doc: Pick<Doc, "id" | "storage_provider">, path: string) => {
     if (doc.storage_provider === "kdrive") {
       const { error } = await supabase.functions.invoke("documents-kdrive?action=delete", {
@@ -118,49 +110,54 @@ export default function AdminDocuments() {
     if (modal?.mode === "add" && !form.file) return toast.error("Fichier requis");
     setSaving(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      let fileData = {};
-      if (form.file) {
-        const uploaded = await uploadFile(form.file);
-        fileData = { file_name: form.file.name, file_path: uploaded.file_path, file_size: uploaded.file_size, file_type: form.file.type || null, storage_provider: uploaded.storage_provider };
-      }
       const payload = {
         title: form.title.trim(),
         description: form.description.trim() || null,
         category_id: form.category_id === NO_CATEGORY ? null : form.category_id,
-        uploaded_by: user?.id || null,
-        ...fileData,
       };
-      if (modal?.mode === "add") {
-        const { error } = await supabase.from("documents").insert(payload as never);
-        if (error) throw error;
-        toast.success("Document ajouté");
-      }
-      if (modal?.mode === "edit" && modal.item) {
-        const oldPath = modal.item.file_path;
-        const oldProvider = modal.item.storage_provider;
-        const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
-        if (error) throw error;
-        // For kDrive, the delete endpoint resolves the path from the current DB row.
-        // Since the row has just been updated, calling it here would delete the NEW file.
-        // Keep the previous kDrive file until a safe, path-bound cleanup workflow exists.
+
+      if (form.file) {
+        const formData = new FormData();
+        formData.append("file", form.file);
+        formData.append("title", payload.title);
+        formData.append("description", payload.description || "");
+        formData.append("category_id", payload.category_id || "none");
+        if (modal?.mode === "edit" && modal.item) formData.append("documentId", modal.item.id);
+
+        const { data, error } = await supabase.functions.invoke("documents-kdrive?action=save-upload", {
+          body: formData,
+        });
+        if (error || !data?.success) {
+          let serverMessage: string | undefined = data?.error;
+          const context = (error as { context?: Response } | null)?.context;
+          if (!serverMessage && context && typeof context.json === "function") {
+            serverMessage = (await context.json().catch(() => null))?.error;
+          }
+          throw new Error(serverMessage || error?.message || "Échec de l'enregistrement du document");
+        }
+
         let cleanupFailed = false;
-        if (form.file && oldPath && oldProvider !== "kdrive") {
+        if (modal?.mode === "edit" && modal.item?.storage_provider !== "kdrive" && modal.item?.file_path) {
+          // The new DB row is already committed. A failed cleanup is reported without undoing it.
           try {
-            await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
+            await removeFile(
+              { id: modal.item.id, storage_provider: modal.item.storage_provider },
+              modal.item.file_path,
+            );
           } catch (cleanupError) {
             console.error("Ancien fichier non nettoyé après remplacement", cleanupError);
             cleanupFailed = true;
-            toast.warning("Document mis à jour, mais l'ancien fichier n'a pas pu être supprimé.");
+            toast.warning("Document enregistré, mais l'ancien fichier n'a pas pu être supprimé.");
           }
         }
         if (!cleanupFailed) {
-          toast.success(
-            form.file && oldPath && oldProvider === "kdrive"
-              ? "Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte."
-              : "Document mis à jour",
-          );
+          toast.success(modal?.mode === "add" ? "Document ajouté" : "Document mis à jour");
         }
+      } else if (modal?.mode === "edit" && modal.item) {
+        // Metadata-only edits must preserve the original document owner.
+        const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
+        if (error) throw error;
+        toast.success("Document mis à jour");
       }
       setModal(null);
       await loadData();
