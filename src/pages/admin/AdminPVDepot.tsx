@@ -59,7 +59,8 @@ function sanitizeStorageKey(name: string): string {
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-zA-Z0-9._-]/g, "_")
-    .replace(/_+/g, "_");
+    .replace(/_+/g, "_")
+    .replace(/^\.+/, "") || "document.pdf";
 }
 
 // Densité de lettres du texte extrait : détecte les textes natifs illisibles (glyphes vides, symboles).
@@ -482,7 +483,9 @@ function AdminPVDepotContent() {
         body: JSON.stringify({ text, filename: storagePath, original_filename: displayName }),
       });
       if (!resp.ok) {
-        indexOutcomeUnknown = false;
+        // A 4xx validation response occurs before the RPC; 5xx/gateway errors
+        // may happen after commit, so preserve the new PDF and backup.
+        if (resp.status >= 400 && resp.status < 500) indexOutcomeUnknown = false;
         const result = await resp.json().catch(() => ({}));
         throw new Error(result.error ?? "Erreur serveur");
       }
