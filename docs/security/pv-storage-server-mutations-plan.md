@@ -521,3 +521,18 @@ Audit statique du flux `uploadAndIndex`, des actions Storage de `embed-pv` et de
 Limite identifiée : l'inventaire ajouté dans l'interface est un relevé Storage en lecture seule, pas encore un diagnostic de récupérabilité. Il n'affiche pas l'existence du fichier final associé, le nombre de chunks indexés, ni l'état du verrou. Il ne doit donc pas proposer de bouton de suppression ou de restauration.
 
 Prochaine évolution avant toute action de récupération : déplacer l'inventaire dans une action Edge Function réservée aux trois rôles autorisés, puis enrichir chaque artefact avec les états vérifiés (fichier final, index, verrou). Prévoir des états « inconnu » en cas d'erreur plutôt que de conclure à l'absence. Ajouter des tests de concurrence et d'expiration du bail. Aucun changement de Storage, index ou verrou distant n'a été effectué pendant cet audit.
+
+## 23 décembre 2026 — diagnostic serveur des artefacts temporaires
+
+Ajout d'une action Edge Function `storage-artifacts-diagnostic`, appelée après le contrôle d'authentification et de rôle élevé (admin, representant, gestionnaire_documents). L'interface ne liste plus directement les objets temporaires depuis le navigateur ; elle consomme le diagnostic serveur.
+
+Pour chaque staging/backup détecté, le diagnostic rapporte :
+- chemin de l'objet temporaire et chemin final associé ;
+- taille et date de création si disponibles ;
+- présence ou absence du PDF final ;
+- nombre de sections indexées pour le chemin final ;
+- présence d'un verrou non expiré.
+
+Le diagnostic est strictement en lecture seule : aucune acquisition de verrou, suppression, déplacement, restauration ou écriture en base. Les erreurs d'une requête interrompent le diagnostic et sont remontées, plutôt que de présenter un état partiel comme complet. Les valeurs d'index sont des nombres de chunks, pas une validation du contenu du PDF.
+
+Validation restante : attendre les workflows Deno et Frontend CI sur les commits de code `235bcff`, `a45bf15` et `02b869a` ; exécuter des tests d'intégration en environnement de préproduction avec objets factices et verrous actifs/expirés. Aucune opération distante de mutation ni déploiement n'a été exécuté.
