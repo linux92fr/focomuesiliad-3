@@ -506,3 +506,18 @@ Contrôle statique de l'inventaire Storage, du flux `uploadAndIndex` et du netto
 **CI :** les workflows Deno (#360) et Frontend CI (#467) du commit de suspension `7be7ed9aa020f5775b2987ac6fcf6feb70477a3d` sont terminés avec succès.
 
 **Conclusion :** aucun défaut de suppression automatique n'a été ajouté ; le manque actuel est l'absence d'un outil de diagnostic/récupération dédié aux objets temporaires. Aucun objet n'a été supprimé, aucun déploiement ni changement Supabase distant n'a été effectué.
+
+## 23 décembre 2026 — audit de récupérabilité des objets temporaires
+
+Audit statique du flux `uploadAndIndex`, des actions Storage de `embed-pv` et de la migration `pv_document_lock` :
+
+- **Staging sans fichier final** : un objet `.upload-UUID` peut rester après échec OCR, indisponibilité du verrou ou erreur de nettoyage. Il est conservé sans risque de suppression automatique ; il faut confirmer qu'aucune opération active ne le référence avant toute suppression.
+- **Backup avec fichier final** : peut correspondre à un remplacement dont l'indexation a échoué ou dont la réponse réseau est incertaine. Ne pas supprimer le backup sur la seule présence du fichier final.
+- **Backup sans fichier final** : candidat à restauration, mais uniquement après vérification du verrou et de l'état de l'index. Aucune restauration automatique n'est autorisée à ce stade.
+- **Index absent** : l'absence de ligne d'index ne suffit pas à prouver qu'un backup est inutile ; un PDF peut être en cours de remplacement ou une requête peut avoir un résultat incertain.
+- **Verrou actif** : les opérations de mutation valident/renouvellent le bail via `pv_document_lock`. La table ne permet pas de lecture directe aux rôles client. L'inventaire actuel ne connaît pas le statut du verrou.
+- **Verrou expiré** : un bail expire après deux heures ; une opération très longue peut donc perdre son exclusivité. Aucun heartbeat n'est implémenté. Le délai et l'absence de renouvellement doivent être traités dans les tests de préproduction.
+
+Limite identifiée : l'inventaire ajouté dans l'interface est un relevé Storage en lecture seule, pas encore un diagnostic de récupérabilité. Il n'affiche pas l'existence du fichier final associé, le nombre de chunks indexés, ni l'état du verrou. Il ne doit donc pas proposer de bouton de suppression ou de restauration.
+
+Prochaine évolution avant toute action de récupération : déplacer l'inventaire dans une action Edge Function réservée aux trois rôles autorisés, puis enrichir chaque artefact avec les états vérifiés (fichier final, index, verrou). Prévoir des états « inconnu » en cas d'erreur plutôt que de conclure à l'absence. Ajouter des tests de concurrence et d'expiration du bail. Aucun changement de Storage, index ou verrou distant n'a été effectué pendant cet audit.
