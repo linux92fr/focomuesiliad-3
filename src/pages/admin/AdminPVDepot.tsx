@@ -591,12 +591,17 @@ function AdminPVDepotContent() {
     } catch (err) {
       const rollbackErrors: string[] = [];
       if (!lockAcquired && stagingUploaded) {
-        // The lock was not acquired, so the target was never touched; remove
-        // only this operation's unique staging object.
+        // A server-side remove requires the document lock. Acquire it only for
+        // cleanup; if another operation owns the document, leave staging intact.
         try {
+          const cleanupLock = await callStorageMutation({
+            action: "lock-acquire", filename: storagePath, token: lockToken,
+          });
+          void cleanupLock;
+          lockAcquired = true;
           await removePdfOnServer(storagePath, stagingPath, lockToken);
         } catch (cleanupError) {
-          rollbackErrors.push(`suppression du fichier temporaire : ${cleanupError instanceof Error ? cleanupError.message : "erreur inconnue"}`);
+          rollbackErrors.push(`fichier temporaire conservé (nettoyage serveur impossible) : ${cleanupError instanceof Error ? cleanupError.message : "erreur inconnue"}`);
         }
       }
       if (lockAcquired && !indexCommitted && !indexOutcomeUnknown) {
