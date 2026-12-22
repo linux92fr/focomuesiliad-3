@@ -9,7 +9,7 @@ const PLACEHOLDER_VALUES = new Set([
 ]);
 
 function cleanEnvValue(value: string | undefined): string {
-  return (value || '').trim().replace(/^['\"]|['\"]$/g, '');
+  return (value || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
 function isValidHttpUrl(value: string): boolean {
