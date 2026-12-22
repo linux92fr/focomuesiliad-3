@@ -1,5 +1,14 @@
-import { assert, assertEquals } from "@std/assert";
 import { chunkText, hasWordAssociation, normalizeSearchQuery } from "./helpers.ts";
+
+function assert(condition: boolean, message = "Assertion failed"): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function assertEquals<T>(actual: T, expected: T): void {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
 
 Deno.test("normalizeSearchQuery collapses whitespace and trims", () => {
   assertEquals(normalizeSearchQuery("  procès\n\t-verbal   CSE  "), "procès -verbal CSE");
