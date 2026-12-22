@@ -1,5 +1,4 @@
 import { useEditor, EditorContent } from '@tiptap/react';
-import type { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
@@ -172,7 +171,6 @@ const RichTextEditor = ({
             <Undo className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             onClick={() => editor.chain().focus().redo().run()}
             title="Rétablir"
             disabled={!editor.can().redo()}
@@ -184,7 +182,6 @@ const RichTextEditor = ({
         {/* Headings */}
         <div className="flex items-center gap-0.5 pr-2 border-r mr-2">
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('paragraph')}
             onClick={() => editor.chain().focus().setParagraph().run()}
             title="Paragraphe"
@@ -192,7 +189,6 @@ const RichTextEditor = ({
             <Pilcrow className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('heading', { level: 1 })}
             onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
             title="Titre 1"
@@ -200,7 +196,6 @@ const RichTextEditor = ({
             <Heading1 className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('heading', { level: 2 })}
             onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
             title="Titre 2"
@@ -208,7 +203,6 @@ const RichTextEditor = ({
             <Heading2 className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('heading', { level: 3 })}
             onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
             title="Titre 3"
@@ -220,7 +214,6 @@ const RichTextEditor = ({
         {/* Text formatting */}
         <div className="flex items-center gap-0.5 pr-2 border-r mr-2">
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('bold')}
             onClick={() => editor.chain().focus().toggleBold().run()}
             title="Gras (Ctrl+B)"
@@ -228,7 +221,6 @@ const RichTextEditor = ({
             <Bold className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('italic')}
             onClick={() => editor.chain().focus().toggleItalic().run()}
             title="Italique (Ctrl+I)"
@@ -236,7 +228,6 @@ const RichTextEditor = ({
             <Italic className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('underline')}
             onClick={() => editor.chain().focus().toggleUnderline().run()}
             title="Souligné (Ctrl+U)"
@@ -244,7 +235,6 @@ const RichTextEditor = ({
             <UnderlineIcon className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('strike')}
             onClick={() => editor.chain().focus().toggleStrike().run()}
             title="Barré"
@@ -252,7 +242,6 @@ const RichTextEditor = ({
             <Strikethrough className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('code')}
             onClick={() => editor.chain().focus().toggleCode().run()}
             title="Code"
@@ -264,7 +253,6 @@ const RichTextEditor = ({
         {/* Alignment */}
         <div className="flex items-center gap-0.5 pr-2 border-r mr-2">
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive({ textAlign: 'left' })}
             onClick={() => editor.chain().focus().setTextAlign('left').run()}
             title="Aligner à gauche"
@@ -272,7 +260,6 @@ const RichTextEditor = ({
             <AlignLeft className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive({ textAlign: 'center' })}
             onClick={() => editor.chain().focus().setTextAlign('center').run()}
             title="Centrer"
@@ -280,7 +267,6 @@ const RichTextEditor = ({
             <AlignCenter className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive({ textAlign: 'right' })}
             onClick={() => editor.chain().focus().setTextAlign('right').run()}
             title="Aligner à droite"
@@ -292,7 +278,6 @@ const RichTextEditor = ({
         {/* Lists */}
         <div className="flex items-center gap-0.5 pr-2 border-r mr-2">
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('bulletList')}
             onClick={() => editor.chain().focus().toggleBulletList().run()}
             title="Liste à puces"
@@ -300,7 +285,6 @@ const RichTextEditor = ({
             <List className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('orderedList')}
             onClick={() => editor.chain().focus().toggleOrderedList().run()}
             title="Liste numérotée"
@@ -308,7 +292,6 @@ const RichTextEditor = ({
             <ListOrdered className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             isActive={editor.isActive('blockquote')}
             onClick={() => editor.chain().focus().toggleBlockquote().run()}
             title="Citation"
@@ -316,7 +299,6 @@ const RichTextEditor = ({
             <Quote className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
-            editor={editor}
             onClick={() => editor.chain().focus().setHorizontalRule().run()}
             title="Ligne horizontale"
           >
