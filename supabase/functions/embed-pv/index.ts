@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
       if (!lockFilename || lockFilename.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(lockFilename)) {
         return json({ error: "Chemin de fichier invalide" }, 400);
       }
-      if (!/^[a-f0-9-]{36}$/i.test(lockToken)) return json({ error: "Jeton de verrou invalide" }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) return json({ error: "Jeton de verrou invalide" }, 400);
       const { data: acquired, error: lockError } = await supabase.rpc("pv_document_lock", {
         p_filename: lockFilename,
         p_token: lockToken,
