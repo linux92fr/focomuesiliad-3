@@ -529,7 +529,7 @@ function AdminPVDepotContent() {
       const resp = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, filename: storagePath, original_filename: displayName }),
+        body: JSON.stringify({ text, filename: storagePath, original_filename: displayName, lockToken }),
       });
       if (!resp.ok) {
         // A 4xx validation response occurs before the RPC; 5xx/gateway errors
@@ -689,7 +689,7 @@ function AdminPVDepotContent() {
       const resp = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, filename: filePath, original_filename: filePath.split("/").pop() }),
+        body: JSON.stringify({ text, filename: filePath, original_filename: filePath.split("/").pop(), lockToken }),
       });
       const result = await resp.json().catch(() => ({}));
       console.log(`[REINDEX RESP] status=${resp.status}`, result);
