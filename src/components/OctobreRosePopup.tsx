@@ -18,14 +18,18 @@ export default function OctobreRosePopup() {
   }, []);
 
   useEffect(() => {
+    let timer: number | undefined;
     try {
       if (!sessionStorage.getItem(STORAGE_KEY)) {
-        const timer = window.setTimeout(() => setOpen(true), 700);
-        return () => window.clearTimeout(timer);
+        timer = window.setTimeout(() => setOpen(true), 700);
       }
     } catch {
-      setOpen(true);
+      timer = window.setTimeout(() => setOpen(true), 700);
     }
+
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
