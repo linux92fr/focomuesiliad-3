@@ -145,11 +145,8 @@ export default function AdminDocuments() {
         }
         toast.success(modal?.mode === "add" ? "Document ajouté" : "Document mis à jour");
       } else if (modal?.mode === "edit" && modal.item) {
-        const { data: { user } } = await supabase.auth.getUser();
-        const { error } = await supabase.from("documents").update({
-          ...payload,
-          uploaded_by: user?.id || null,
-        } as never).eq("id", modal.item.id);
+        // Metadata-only edits must preserve the original document owner.
+        const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
         if (error) throw error;
         toast.success("Document mis à jour");
       }
