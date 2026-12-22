@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
 
     let status = "failed";
     let messageId: string | null = null;
-    let providerResponse: unknown = null;
+    let providerResponse: unknown;
     try {
       const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
         method: "POST",
