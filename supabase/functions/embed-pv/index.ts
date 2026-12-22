@@ -280,7 +280,7 @@ Deno.serve(async (req) => {
         indexed_chunks: number | null;
         lock_active: boolean | null;
       }[] = [];
-      const pattern = /^\\.(.+)\\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+      const pattern = /^\.(.+)\.(upload|backup)-([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
       const bucket = supabase.storage.from("pv-documents");
       const pageSize = 100;
       const scanFolder = async (prefix: string, depth: number): Promise<void> => {
