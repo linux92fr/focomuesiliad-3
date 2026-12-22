@@ -536,3 +536,15 @@ Pour chaque staging/backup détecté, le diagnostic rapporte :
 Le diagnostic est strictement en lecture seule : aucune acquisition de verrou, suppression, déplacement, restauration ou écriture en base. Les erreurs d'une requête interrompent le diagnostic et sont remontées, plutôt que de présenter un état partiel comme complet. Les valeurs d'index sont des nombres de chunks, pas une validation du contenu du PDF.
 
 Validation restante : attendre les workflows Deno et Frontend CI sur les commits de code `235bcff`, `a45bf15` et `02b869a` ; exécuter des tests d'intégration en environnement de préproduction avec objets factices et verrous actifs/expirés. Aucune opération distante de mutation ni déploiement n'a été exécuté.
+
+
+## 23 décembre 2026 — extraction et tests du parseur d'artefacts
+
+Le motif de détection staging/backup a été extrait dans `supabase/functions/embed-pv/storage-artifacts.ts` (`parseTemporaryArtifactName`) puis réutilisé par l'action de diagnostic. Le parseur :
+- n'accepte que les suffixes `upload` et `backup` associés à un UUIDv4 ;
+- reconstitue le chemin final en tenant compte du dossier Storage ;
+- rejette les segments vides, `.`, `..`, les caractères hors liste et les chemins de plus de 500 caractères.
+
+Des tests Deno ont été ajoutés dans `storage-artifacts_test.ts` : staging racine, backup imbriqué, UUID en majuscules, UUID non-v4, suffixes invalides, traversal et longueur excessive.
+
+Le contrôle du dernier commit sur GitHub Actions n'a retourné aucun workflow pour l'événement push au moment de la vérification. **Les tests ne sont donc pas encore déclarés exécutés ni réussis** ; il faut obtenir un résultat CI explicite avant d'aller plus loin. Aucun test d'intégration Storage/Supabase, déploiement ou changement distant n'a été effectué.
