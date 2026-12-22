@@ -449,6 +449,7 @@ export default function Legifrance() {
 
       {/* Consultation du contenu en page */}
       <LegifranceContentDialog
+        key={`${selected?.id ?? "none"}:${selected?.title ?? ""}`}
         target={selected}
         onOpenChange={(o) => {
           if (!o) setSelected(null);
