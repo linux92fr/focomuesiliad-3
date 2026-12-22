@@ -673,3 +673,46 @@ Ces constats constituent un **risque élevé de modification non autorisée, fal
 8. Exécuter les Security Advisors et tests anon/authenticated/admin après chaque lot.
 
 **Aucune fonction, ACL, trigger ou politique n'a été modifiée.** Ces constats sont des résultats d'audit, pas une preuve d'exploitation active. La priorité est de concevoir les protections sans interrompre les parcours anonymes légitimes.
+
+
+### Plan de remédiation des RPC Avent — conception sans changement de production
+
+La priorité retenue est de protéger les mutations et les données de contact sans supprimer le parcours de jeu anonyme.
+
+#### Modèle de confiance cible
+
+Un UUID de joueur est un identifiant, pas un secret ni une preuve de possession. Les RPC ne doivent plus accepter un `player_id` arbitraire comme autorisation suffisante.
+
+Proposition de flux :
+1. À la création ou à la récupération d'un joueur, le serveur vérifie le code de récupération existant et émet un secret de session aléatoire à forte entropie, distinct du `player_id`.
+2. Seul un hash du secret de session est conservé côté base ; le secret brut est remis au navigateur une fois et stocké dans un emplacement adapté au modèle de menace (idéalement cookie HttpOnly via un endpoint serveur si l'architecture le permet).
+3. Chaque mutation Avent vérifie côté serveur le hash, l'expiration, la révocation et l'association à un seul joueur. Les paramètres `player_id` fournis par le client sont supprimés ou comparés à l'identité issue de la session.
+4. `p_correct` ne doit plus être une valeur de confiance envoyée par le client : la correction doit être calculée côté serveur à partir de la réponse et de la configuration de la question, ou d'un jeton de question signé et à usage unique.
+5. Les fonctions de lecture retournent uniquement les données nécessaires au joueur authentifié par cette session. L'adresse de contact n'est jamais incluse dans l'état public ; sa lecture ou sa modification nécessite une vérification distincte.
+6. Les fonctions d'administration exigent un rôle vérifié côté serveur et ne réutilisent pas le jeton joueur.
+
+Le code de récupération existant doit être audité (stockage, entropie, limitation d'essais, comparaison constante, renouvellement, réinitialisation) avant de le conserver comme facteur de récupération. Aucun secret brut ne doit être écrit dans les logs.
+
+#### Lots de migration recommandés
+
+- **Lot A — inventaire fonctionnel :** identifier tous les appels frontend et Edge Functions aux RPC Avent, les structures de stockage navigateur, les usages du code de récupération, et les attentes de données des écrans.
+- **Lot B — primitives de session :** table privée de sessions avec hash, expiration, révocation, index et RLS sans accès direct client ; fonctions serveur étroites de création/récupération/validation.
+- **Lot C — mutations :** remplacer `avent_play`, `avent_set_pseudo`, `avent_set_contact` et `avent_reset` par des opérations qui dérivent le joueur de la session et valident toutes les entrées. L'opération de score doit calculer la justesse côté serveur.
+- **Lot D — lectures :** remplacer `avent_state` et `avent_my_rank` par des lectures limitées à la session ; séparer les informations personnelles et les données de classement publiques.
+- **Lot E — fermeture :** révoquer les anciennes signatures publiques seulement après migration de tous les clients, tests de compatibilité et stratégie de rollback.
+
+#### Tests de sécurité requis
+
+- Joueur A ne peut ni lire, ni modifier, ni supprimer les données de B en connaissant son UUID.
+- Un jeton expiré, révoqué, aléatoire ou associé à un autre joueur est rejeté.
+- Une réponse `p_correct=true` forgée par le client ne peut pas augmenter le score.
+- Le pseudo, le contact et la progression ne peuvent pas être modifiés sans session valide.
+- Les limites de tentatives de récupération résistent au brute force et ne révèlent pas l'existence d'un joueur.
+- Les données personnelles ne figurent pas dans les réponses publiques, classements, erreurs ou logs.
+- Les parcours existants (nouveau joueur, retour, récupération, jeu quotidien, classement, contact) fonctionnent sur préproduction.
+
+#### État d'avancement et limite d'inspection
+
+Les tentatives de recherche GitHub de cette session n'ont pas renvoyé les fichiers d'appel Avent (index de code non exploitable pour ces symboles). Il reste donc à localiser les composants et modules concernés par inspection du dépôt cloné ou par recherche locale avant de modifier les contrats RPC. Le plan ci-dessus est une architecture de référence, pas une implémentation validée.
+
+**Aucune table de session, fonction, migration, Edge Function, ACL ou donnée n'a été créée ou modifiée. Aucune action sur le projet Supabase principal ou Test.**
