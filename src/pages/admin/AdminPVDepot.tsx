@@ -430,7 +430,7 @@ function AdminPVDepotContent() {
     const slash = storagePath.lastIndexOf("/");
     const parentPath = slash >= 0 ? storagePath.slice(0, slash) : "";
     const targetName = slash >= 0 ? storagePath.slice(slash + 1) : storagePath;
-    const operationId = Date.now().toString(36);
+    const operationId = crypto.randomUUID();
     const stagingPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.upload-${operationId}`;
     const backupPath = `${parentPath ? parentPath + "/" : ""}.${targetName}.backup-${operationId}`;
     let stagingUploaded = false;
@@ -446,6 +446,20 @@ function AdminPVDepotContent() {
 
     try {
       const authHeader = await getAuthHeader();
+      const { error: uploadError } = await supabase.storage
+        .from("pv-documents")
+        .upload(stagingPath, file, { upsert: false });
+      if (uploadError) throw uploadError;
+      stagingUploaded = true;
+
+      setStatus(storagePath, { path: storagePath, status: "indexing", message: "Extraction du texte..." });
+      const arrayBuffer = await file.arrayBuffer();
+      const { text, usedOcr } = await extractText(arrayBuffer, (msg) =>
+        setStatus(storagePath, { path: storagePath, status: "indexing", message: msg })
+      );
+
+      // Acquire the distributed lock only after extraction/OCR, which can take
+      // a long time. Re-check the target while holding the lock before any move.
       const lockResponse = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
@@ -460,18 +474,6 @@ function AdminPVDepotContent() {
         .list(parentPath, { search: targetName, limit: 100 });
       if (listError) throw listError;
       oldFileExists = (siblings ?? []).some((item) => item.name === targetName && !!item.metadata);
-
-      const { error: uploadError } = await supabase.storage
-        .from("pv-documents")
-        .upload(stagingPath, file, { upsert: false });
-      if (uploadError) throw uploadError;
-      stagingUploaded = true;
-
-      setStatus(storagePath, { path: storagePath, status: "indexing", message: "Extraction du texte..." });
-      const arrayBuffer = await file.arrayBuffer();
-      const { text, usedOcr } = await extractText(arrayBuffer, (msg) =>
-        setStatus(storagePath, { path: storagePath, status: "indexing", message: msg })
-      );
 
       if (oldFileExists) {
         const { error: backupError } = await supabase.storage
@@ -527,6 +529,14 @@ function AdminPVDepotContent() {
       await loadFiles();
     } catch (err) {
       const rollbackErrors: string[] = [];
+      if (!lockAcquired && stagingUploaded) {
+        // The lock was not acquired, so the target was never touched; remove
+        // only this operation's unique staging object.
+        const { error: stagingCleanupError } = await supabase.storage
+          .from("pv-documents")
+          .remove([stagingPath]);
+        if (stagingCleanupError) rollbackErrors.push(`suppression du fichier temporaire : ${stagingCleanupError.message}`);
+      }
       if (lockAcquired && !indexCommitted && !indexOutcomeUnknown) {
         // Reconcile actual Storage state: a move may complete even if its response is lost.
         const { data: currentObjects, error: reconcileError } = await supabase.storage
