@@ -52,6 +52,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   }, [silent]);
   const [candidate, setCandidate] = useState<CampaignPopupRecord | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [canScheduleOpen, setCanScheduleOpen] = useState(false);
   const authenticatedRef = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -98,6 +99,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
     if (silentRef.current || !isSupabaseConfigured) {
       closeDialogNode();
       setIsOpen(false);
+      setCanScheduleOpen(false);
       setCandidate(null);
       return;
     }
@@ -111,8 +113,10 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
       console.error("Chargement des campagnes popup impossible :", error);
       closeDialogNode();
       setIsOpen(false);
-      // Conserve le candidat courant : une erreur temporaire ne doit pas
-      // réarmer le timer si le même candidat est rechargé ensuite.
+      setCanScheduleOpen(false);
+      // Conserve le candidat, mais désarme explicitement son timer.
+      // Une lecture réussie pourra le réarmer sans transition artificielle
+      // candidateId -> undefined -> candidateId.
       return;
     }
 
@@ -140,6 +144,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
       newsletter_enabled: true,
     };
     const nextCandidate = eligible ?? (wasAlreadySeen(fallbackPopup) ? null : fallbackPopup);
+    setCanScheduleOpen(true);
     if (!nextCandidate) {
       closeDialogNode();
       setIsOpen(false);
@@ -186,10 +191,10 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   const candidateId = candidate?.id;
 
   useEffect(() => {
-    if (!candidateId) return;
+    if (!candidateId || !canScheduleOpen) return;
     const timer = window.setTimeout(() => setIsOpen(true), 700);
     return () => window.clearTimeout(timer);
-  }, [candidateId]);
+  }, [candidateId, canScheduleOpen]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
