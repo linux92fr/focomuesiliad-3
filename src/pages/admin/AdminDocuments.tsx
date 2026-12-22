@@ -170,7 +170,13 @@ export default function AdminDocuments() {
   };
 
   const handleDelete = async (doc: Doc) => {
-    if (doc.file_path) await removeFile(doc, doc.file_path);
+    try {
+      if (doc.file_path) await removeFile(doc, doc.file_path);
+    } catch (error) {
+      console.error("Échec de suppression du fichier documentaire", error);
+      toast.error(error instanceof Error ? error.message : "Impossible de supprimer le fichier");
+      return;
+    }
     const { error } = await supabase.from("documents").delete().eq("id", doc.id);
     if (error) return toast.error("Impossible de supprimer le document");
     setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
