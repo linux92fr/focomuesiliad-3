@@ -703,48 +703,77 @@ function AdminPVDepotContent() {
   const cleanOrphanedEntries = async () => {
     setCleaningOrphans(true);
     try {
-      // 1. Récupère tous les chemins de fichiers actuellement en storage
       const storagePaths = new Set<string>();
-      const { data: rootItems } = await supabase.storage.from("pv-documents").list("", { sortBy: { column: "name", order: "asc" } });
+      const { data: rootItems, error: rootError } = await supabase.storage
+        .from("pv-documents").list("", { sortBy: { column: "name", order: "asc" } });
+      if (rootError) throw rootError;
       for (const item of rootItems ?? []) {
         if (item.name === ".emptyFolderPlaceholder") continue;
         if (!item.metadata) {
-          const { data: yearItems } = await supabase.storage.from("pv-documents").list(item.name);
+          const { data: yearItems, error: yearError } = await supabase.storage.from("pv-documents").list(item.name);
+          if (yearError) throw yearError;
           for (const yearItem of yearItems ?? []) {
             if (yearItem.name === ".emptyFolderPlaceholder") continue;
             if (!yearItem.metadata) {
-              const { data: pdfItems } = await supabase.storage.from("pv-documents").list(`${item.name}/${yearItem.name}`);
+              const prefix = `${item.name}/${yearItem.name}`;
+              const { data: pdfItems, error: pdfError } = await supabase.storage.from("pv-documents").list(prefix);
+              if (pdfError) throw pdfError;
               for (const pdf of pdfItems ?? []) {
-                if (pdf.name !== ".emptyFolderPlaceholder") storagePaths.add(`${item.name}/${yearItem.name}/${pdf.name}`);
+                if (pdf.name !== ".emptyFolderPlaceholder") storagePaths.add(`${prefix}/${pdf.name}`);
               }
-            } else {
-              storagePaths.add(`${item.name}/${yearItem.name}`);
-            }
+            } else storagePaths.add(`${item.name}/${yearItem.name}`);
           }
-        } else {
-          storagePaths.add(item.name);
-        }
+        } else storagePaths.add(item.name);
       }
 
-      // 2. Récupère tous les filenames distincts dans pv_documents
       const indexedMap = await fetchIndexedMap();
-      const dbFilenames = Object.keys(indexedMap);
-
-      // 3. Identifie les orphelins (dans DB mais pas en storage)
-      const orphans = dbFilenames.filter((f) => !storagePaths.has(f));
-
+      const orphans = Object.keys(indexedMap).filter((f) => !storagePaths.has(f));
       if (orphans.length === 0) {
         toast.success("Aucune entrée orpheline trouvée — tout est cohérent.");
         return;
       }
 
-      // 4. Supprime par batch, en parallèle
-      const results = await Promise.allSettled(
-        orphans.map((orphan) => supabase.from("pv_documents").delete().eq("filename", orphan))
-      );
-      const deleted = results.filter((r) => r.status === "fulfilled").length;
-
-      toast.success(`${deleted} entrée(s) orpheline(s) supprimée(s) de l'index.`);
+      const authHeader = await getAuthHeader();
+      const results = await Promise.all(orphans.map(async (filename) => {
+        const token = crypto.randomUUID();
+        let acquired = false;
+        let outcomeUnknown = false;
+        try {
+          const response = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-acquire", filename, token }),
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) return { ok: false, skipped: response.status === 409 };
+          acquired = true;
+          outcomeUnknown = true;
+          const { error } = await supabase.from("pv_documents").delete().eq("filename", filename);
+          if (error) throw error;
+          outcomeUnknown = false;
+          return { ok: true, skipped: false };
+        } catch {
+          return { ok: false, skipped: false };
+        } finally {
+          if (acquired && !outcomeUnknown) {
+            try {
+              await fetch(EDGE_FUNCTION_URL, {
+                method: "POST",
+                headers: { ...authHeader, "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "lock-release", filename, token }),
+              });
+            } catch {
+              // Le verrou expirera automatiquement si sa libération échoue.
+            }
+          }
+        }
+      }));
+      const deleted = results.filter((r) => r.ok).length;
+      const skipped = results.filter((r) => r.skipped).length;
+      const failed = results.length - deleted - skipped;
+      if (failed || skipped) {
+        toast.warning(`${deleted} entrée(s) supprimée(s), ${skipped} verrou(s) occupé(s), ${failed} échec(s). Rechargez puis réessayez.`);
+      } else toast.success(`${deleted} entrée(s) orpheline(s) supprimée(s) de l'index.`);
       await loadFiles();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur lors du nettoyage");
@@ -761,19 +790,48 @@ function AdminPVDepotContent() {
     setPurgingDuplicates(true);
     try {
       const paths = rootDuplicates.map((d) => d.path);
-      const { error: removeError } = await supabase.storage.from("pv-documents").remove(paths);
-      if (removeError) throw removeError;
-      // Suppression des entrées d'index en parallèle (au lieu d'une boucle await séquentielle).
-      const results = await Promise.allSettled(
-        paths.map((path) => supabase.from("pv_documents").delete().eq("filename", path))
-      );
-      const failed = results.filter((r) => r.status === "rejected").length;
-      const count = rootDuplicates.length;
-      if (failed > 0) {
-        toast.error(`${count - failed} doublon(s) supprimé(s), ${failed} suppression(s) d'index en échec — rechargez puis réessayez.`);
-      } else {
-        toast.success(`${count} doublon(s) racine supprimé(s) — fichiers et index nettoyés.`);
-      }
+      const authHeader = await getAuthHeader();
+      const results = await Promise.all(paths.map(async (filename) => {
+        const token = crypto.randomUUID();
+        let acquired = false;
+        let outcomeUnknown = false;
+        try {
+          const response = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-acquire", filename, token }),
+          });
+          if (!response.ok) return { ok: false, skipped: response.status === 409 };
+          acquired = true;
+          outcomeUnknown = true;
+          const { error: storageError } = await supabase.storage.from("pv-documents").remove([filename]);
+          if (storageError) throw storageError;
+          const { error: indexError } = await supabase.from("pv_documents").delete().eq("filename", filename);
+          if (indexError) throw indexError;
+          outcomeUnknown = false;
+          return { ok: true, skipped: false };
+        } catch {
+          return { ok: false, skipped: false };
+        } finally {
+          if (acquired && !outcomeUnknown) {
+            try {
+              await fetch(EDGE_FUNCTION_URL, {
+                method: "POST",
+                headers: { ...authHeader, "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "lock-release", filename, token }),
+              });
+            } catch {
+              // Le verrou expirera automatiquement si sa libération échoue.
+            }
+          }
+        }
+      }));
+      const deleted = results.filter((r) => r.ok).length;
+      const skipped = results.filter((r) => r.skipped).length;
+      const failed = results.length - deleted - skipped;
+      if (failed || skipped) {
+        toast.error(`${deleted} doublon(s) supprimé(s), ${skipped} verrou(s) occupé(s), ${failed} échec(s). Les opérations incertaines conservent leur verrou.`);
+      } else toast.success(`${deleted} doublon(s) racine supprimé(s) — fichiers et index nettoyés.`);
       await loadFiles();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur pendant la purge des doublons");
