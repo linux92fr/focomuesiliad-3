@@ -103,9 +103,13 @@ export default function AdminDocuments() {
 
   const removeFile = async (doc: Pick<Doc, "id" | "storage_provider">, path: string) => {
     if (doc.storage_provider === "kdrive") {
-      await supabase.functions.invoke("documents-kdrive?action=delete", { body: { documentId: doc.id, path } });
+      const { error } = await supabase.functions.invoke("documents-kdrive?action=delete", {
+        body: { documentId: doc.id },
+      });
+      if (error) throw new Error(error.message || "Échec de la suppression sur kDrive");
     } else {
-      await supabase.storage.from(BUCKET).remove([path]);
+      const { error } = await supabase.storage.from(BUCKET).remove([path]);
+      if (error) throw new Error(error.message || "Échec de la suppression du fichier");
     }
   };
 
@@ -137,8 +141,26 @@ export default function AdminDocuments() {
         const oldProvider = modal.item.storage_provider;
         const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
         if (error) throw error;
-        if (form.file && oldPath) await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
-        toast.success("Document mis à jour");
+        // The kDrive delete endpoint resolves the path from the current DB row.
+        // Since the row has just been updated, calling it here would delete the NEW file.
+        // Keep the previous kDrive file until a safe, path-bound cleanup workflow exists.
+        let cleanupFailed = false;
+        if (form.file && oldPath && oldProvider !== "kdrive") {
+          try {
+            await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
+          } catch (cleanupError) {
+            console.error("Ancien fichier non nettoyé après remplacement", cleanupError);
+            cleanupFailed = true;
+            toast.warning("Document mis à jour, mais l'ancien fichier n'a pas pu être supprimé.");
+          }
+        }
+        if (!cleanupFailed) {
+          toast.success(
+            form.file && oldPath && oldProvider === "kdrive"
+              ? "Document mis à jour. L'ancien fichier kDrive est conservé pour éviter une suppression incorrecte."
+              : "Document mis à jour",
+          );
+        }
       }
       setModal(null);
       await loadData();
@@ -151,7 +173,13 @@ export default function AdminDocuments() {
   };
 
   const handleDelete = async (doc: Doc) => {
-    if (doc.file_path) await removeFile(doc, doc.file_path);
+    try {
+      if (doc.file_path) await removeFile(doc, doc.file_path);
+    } catch (error) {
+      console.error("Échec de suppression du fichier documentaire", error);
+      toast.error(error instanceof Error ? error.message : "Impossible de supprimer le fichier");
+      return;
+    }
     const { error } = await supabase.from("documents").delete().eq("id", doc.id);
     if (error) return toast.error("Impossible de supprimer le document");
     setDocuments((prev) => prev.filter((d) => d.id !== doc.id));

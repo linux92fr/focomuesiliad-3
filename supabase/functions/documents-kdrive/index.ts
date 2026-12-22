@@ -33,22 +33,29 @@ function serviceClient() {
 }
 
 async function getCaller(authHeader: string) {
+  if (!authHeader.startsWith("Bearer ")) return null;
   const anonClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
   );
-  const { data: { user } } = await anonClient.auth.getUser(authHeader.replace("Bearer ", ""));
-  return user;
+  const { data: { user }, error } = await anonClient.auth.getUser(authHeader.slice(7));
+  return error ? null : user;
 }
 
-async function canManageOrOwn(userId: string | null, uploadedBy: string | null): Promise<boolean> {
+async function isElevated(userId: string | null): Promise<boolean> {
   if (!userId) return false;
-  if (uploadedBy === userId) return true;
-  const { data } = await serviceClient()
+  const { data, error } = await serviceClient()
     .from("user_roles")
     .select("role")
     .eq("user_id", userId);
+  if (error) return false;
   return (data ?? []).some((r) => ELEVATED_ROLES.includes(r.role as string));
+}
+
+function canManageOrOwn(userId: string | null, uploadedBy: string | null): Promise<boolean> {
+  if (!userId) return Promise.resolve(false);
+  if (uploadedBy === userId) return Promise.resolve(true);
+  return isElevated(userId);
 }
 
 type DocumentRow = {
@@ -80,6 +87,7 @@ Deno.serve(async (req) => {
     if (action === "upload") {
       const user = await getCaller(authHeader);
       if (!user) return json({ error: "Non authentifié" }, 401);
+      if (!(await isElevated(user.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
 
       const form = await req.formData();
       const file = form.get("file");
@@ -205,17 +213,20 @@ Deno.serve(async (req) => {
     }
 
     if (action === "delete") {
-      const { documentId, path } = await req.json();
+      const { documentId } = await req.json();
       if (!documentId) return json({ error: "documentId requis" }, 400);
 
       const doc = await loadDocument(documentId);
-      if (!doc || doc.storage_provider !== "kdrive") return json({ error: "Document introuvable" }, 404);
+      if (!doc || doc.storage_provider !== "kdrive" || !doc.file_path) {
+        return json({ error: "Document introuvable" }, 404);
+      }
 
       const user = await getCaller(authHeader);
       const authorized = await canManageOrOwn(user?.id ?? null, doc.uploaded_by);
       if (!authorized) return json({ error: "Accès refusé" }, 403);
 
-      const fileId = path || doc.file_path;
+      // Le chemin est exclusivement issu de la fiche autorisée en base.
+      const fileId = doc.file_path;
       const trashRes = await fetch(`${KDRIVE_API_BASE}/2/drive/${KDRIVE_DRIVE_ID}/files/${fileId}`, {
         method: "DELETE",
         headers: kdriveHeaders(),
