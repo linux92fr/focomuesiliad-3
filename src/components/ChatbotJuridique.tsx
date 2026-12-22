@@ -35,6 +35,73 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   const sentInitial = useRef(false);
   const sessionIdRef = useRef(sessionId);
 
+  const saveSession = async (msgs: Message[]) => {
+    await supabase.from("chat_sessions").upsert(
+      { id: sessionIdRef.current, theme_id: themeId ?? null, messages: msgs, updated_at: new Date().toISOString() },
+      { onConflict: "id" },
+    );
+  };
+
+  const getInvokeErrorMessage = async (fnError: unknown) => {
+    const fallback = fnError instanceof Error ? fnError.message : "Erreur Edge Function";
+    const context = (fnError as { context?: Response } | null)?.context;
+    if (!context) return fallback;
+
+    try {
+      const payload = await context.clone().json();
+      return payload?.error || payload?.message || payload?.details || fallback;
+    } catch {
+      try {
+        const text = await context.text();
+        return text || fallback;
+      } catch {
+        return fallback;
+      }
+    }
+  };
+
+  async function sendMessage(text?: string) {
+    const content = (text ?? input).trim();
+    if (!content || loading) return;
+
+    const next: Message[] = [...messages, { role: "user", content }];
+    setMessages(next);
+    if (!text) setInput("");
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke("chat-juridique", {
+        body: {
+          messages: next.map((m) => ({ role: m.role, content: m.content })),
+          ccntContext: ccntContext ?? null,
+        },
+      });
+
+      if (fnError) {
+        throw new Error(await getInvokeErrorMessage(fnError));
+      }
+
+      if (data?.error) {
+        throw new Error(data.error);
+      }
+
+      const reply = data?.reply ?? "Je n'ai pas pu générer de réponse. Veuillez réessayer.";
+      const final: Message[] = [...next, { role: "assistant", content: reply }];
+      setMessages(final);
+      await saveSession(final);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Une erreur s'est produite.";
+      setError(message);
+      setMessages([...next, {
+        role: "assistant",
+        content: `Erreur assistant juridique : ${message}`,
+      }]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -78,72 +145,9 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion, historyLoading]);
 
-  const saveSession = async (msgs: Message[]) => {
-    await supabase.from("chat_sessions").upsert(
-      { id: sessionIdRef.current, theme_id: themeId ?? null, messages: msgs, updated_at: new Date().toISOString() },
-      { onConflict: "id" },
-    );
-  };
 
-  const getInvokeErrorMessage = async (fnError: unknown) => {
-    const fallback = fnError instanceof Error ? fnError.message : "Erreur Edge Function";
-    const context = (fnError as { context?: Response } | null)?.context;
-    if (!context) return fallback;
 
-    try {
-      const payload = await context.clone().json();
-      return payload?.error || payload?.message || payload?.details || fallback;
-    } catch {
-      try {
-        const text = await context.text();
-        return text || fallback;
-      } catch {
-        return fallback;
-      }
-    }
-  };
 
-  const sendMessage = async (text?: string) => {
-    const content = (text ?? input).trim();
-    if (!content || loading) return;
-
-    const next: Message[] = [...messages, { role: "user", content }];
-    setMessages(next);
-    if (!text) setInput("");
-    setLoading(true);
-    setError(null);
-
-    try {
-      const { data, error: fnError } = await supabase.functions.invoke("chat-juridique", {
-        body: {
-          messages: next.map((m) => ({ role: m.role, content: m.content })),
-          ccntContext: ccntContext ?? null,
-        },
-      });
-
-      if (fnError) {
-        throw new Error(await getInvokeErrorMessage(fnError));
-      }
-
-      if (data?.error) {
-        throw new Error(data.error);
-      }
-
-      const reply = data?.reply ?? "Je n'ai pas pu générer de réponse. Veuillez réessayer.";
-      const final: Message[] = [...next, { role: "assistant", content: reply }];
-      setMessages(final);
-      await saveSession(final);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Une erreur s'est produite.";
-      setError(message);
-      setMessages([...next, {
-        role: "assistant",
-        content: `Erreur assistant juridique : ${message}`,
-      }]);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleFeedback = async (msgIndex: number, rating: "up" | "down") => {
     const current = feedback[msgIndex];
