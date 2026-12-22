@@ -97,6 +97,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   const loadPopup = useCallback(async (authenticated: boolean) => {
     if (silentRef.current || !isSupabaseConfigured) {
       closeDialogNode();
+      setIsOpen(false);
       setCandidate(null);
       return;
     }
@@ -109,6 +110,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
     if (error) {
       console.error("Chargement des campagnes popup impossible :", error);
       closeDialogNode();
+      setIsOpen(false);
       setCandidate(null);
       return;
     }
@@ -137,7 +139,10 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
       newsletter_enabled: true,
     };
     const nextCandidate = eligible ?? (wasAlreadySeen(fallbackPopup) ? null : fallbackPopup);
-    if (!nextCandidate) closeDialogNode();
+    if (!nextCandidate) {
+      closeDialogNode();
+      setIsOpen(false);
+    }
     setCandidate(nextCandidate);
   }, [closeDialogNode]);
 
@@ -178,13 +183,10 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   }, [loadPopup]);
 
   useEffect(() => {
-    if (!candidate) {
-      setIsOpen(false);
-      return;
-    }
+    if (!candidate) return;
     const timer = window.setTimeout(() => setIsOpen(true), 700);
     return () => window.clearTimeout(timer);
-  }, [candidate?.id]);
+  }, [candidate]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
