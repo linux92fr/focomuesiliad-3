@@ -212,10 +212,21 @@ Deno.serve(async (req) => {
       if (!isSafeStoragePath(filename)) {
         return json({ error: "Chemin de fichier invalide" }, 400);
       }
+      // Ne pas signer un chemin arbitraire du bucket : le fichier doit
+      // correspondre à un document actuellement indexé dans pv_documents.
+      const { data: indexedDocument, error: lookupError } = await supabase
+        .from("pv_documents")
+        .select("filename")
+        .eq("filename", filename)
+        .limit(1)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!indexedDocument) return json({ error: "Document introuvable" }, 404);
+
       const { data: urlData, error: urlError } = await supabase.storage
         .from("pv-documents")
         .createSignedUrl(filename, 120);
-      if (urlError || !urlData?.signedUrl) return json({ error: "Lien de téléchargement indisponible" }, 500);
+      if (urlError || !urlData?.signedUrl) return json({ error: "Lien de téléchargement indisponible" }, 404);
       return json({ url: urlData.signedUrl });
     }
 
