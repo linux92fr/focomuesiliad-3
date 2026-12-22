@@ -577,7 +577,9 @@ function AdminPVDepotContent() {
       });
       await loadFiles();
     } finally {
-      if (lockAcquired) {
+      // En cas d'issue d'indexation incertaine, conserver le verrou jusqu'à expiration
+      // évite qu'un second remplacement aggrave un état Storage/index incohérent.
+      if (lockAcquired && !indexOutcomeUnknown) {
         try {
           const authHeader = await getAuthHeader();
           const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
