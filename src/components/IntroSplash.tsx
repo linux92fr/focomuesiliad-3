@@ -14,8 +14,10 @@ const IntroSplash = () => {
     if (typeof window === "undefined") return;
     const seen = sessionStorage.getItem(STORAGE_KEY);
     if (seen) return;
-    setShow(true);
-    requestAnimationFrame(() => setMounted(true));
+    const mountFrame = requestAnimationFrame(() => {
+      setShow(true);
+      setMounted(true);
+    });
 
     const fadeTimer = setTimeout(() => setFadeOut(true), DISPLAY_MS);
     const hideTimer = setTimeout(() => {
@@ -24,6 +26,7 @@ const IntroSplash = () => {
     }, DISPLAY_MS + FADE_MS);
 
     return () => {
+      cancelAnimationFrame(mountFrame);
       clearTimeout(fadeTimer);
       clearTimeout(hideTimer);
     };
