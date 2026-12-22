@@ -448,3 +448,27 @@ Revue statique de la séquence `AdminPVDepot.uploadAndIndex`, des actions serveu
 9. Verrou expiré ou token différent : déplacement/suppression refusé avec HTTP 409.
 
 **Conclusion statique :** les protections de concurrence et la stratégie de conservation en cas d'issue d'indexation incertaine sont présentes. Aucun défaut certain justifiant une modification de code n'a été établi par cette revue. Les scénarios ci-dessus ne sont pas encore exécutés : il faut une préproduction et des fichiers/comptes de test. Aucun déploiement ni changement Supabase distant n'a été effectué.
+
+
+
+## 23 décembre 2026 — audit des suppressions définitives et des orphelins
+
+Revue statique de `cleanOrphanedEntries`, `purgeRootDuplicates`, `deleteFile` et des actions serveur `storage-remove` / `delete-index`.
+
+**Constats :**
+- Le nettoyage des entrées orphelines construit d'abord un inventaire Storage et une carte des index. Chaque candidat est ensuite verrouillé et le Storage est relisté sous verrou ; si l'objet existe encore, la suppression d'index est ignorée. La suppression ne cible donc que les références DB dont l'objet est absent au moment du contrôle.
+- La suppression manuelle et la purge des doublons effectuaient initialement la suppression Storage avant la suppression de l'index. En cas d'échec de la seconde opération, un index pouvait continuer à référencer un objet déjà supprimé.
+- Correction appliquée : sous le même verrou, supprimer d'abord l'index, puis supprimer l'objet Storage. Si la suppression Storage échoue, le fichier reste présent mais non indexé et peut être réconcilié ; on évite ainsi de supprimer un PDF encore référencé par `pv_documents`.
+- Les opérations incertaines conservent le verrou jusqu'à expiration ; les suppressions réussies libèrent le verrou.
+
+Commit correctif : `8d6c7fd1a3bb8b8cb82a71f0e2a165a142f85ab0`.
+
+**Risque résiduel important — purge des doublons :**
+La détection `findRootDuplicates` se fonde sur un nom canonique (minuscules, accents, suffixe hexadécimal et ponctuation retirés), et non sur une empreinte du contenu PDF. Deux documents différents peuvent donc être classés comme doublons sur la seule similarité de leurs noms. La présence simultanée des deux objets est revalidée sous verrou, mais cela ne prouve pas leur identité. Ne pas exécuter la purge automatique des doublons en production tant qu'une vérification d'identité du contenu (hash calculé côté serveur) ou une validation humaine explicite n'est pas ajoutée.
+
+**Limites de l'audit :**
+- La revalidation d'un orphelin repose sur l'absence de l'objet Storage ; elle ne protège pas contre un producteur historique qui écrirait directement dans Storage sans prendre le verrou. Le verrou ne protège que les clients migrés et les mutations serveur.
+- Les listes de candidats sont des instantanés paginés ; le contrôle sous verrou réduit la fenêtre de course, mais les mutations d'un ancien client ne sont pas coordonnées.
+- Aucun test d'intégration de suppression concurrente, aucune suppression réelle et aucun déploiement n'ont été effectués. CI du nouveau commit à vérifier séparément.
+
+**Conclusion :** l'ordre de suppression a été corrigé pour retirer la référence d'index avant l'objet Storage. La purge par nom canonique reste à suspendre jusqu'à preuve d'identité du contenu. Aucun changement Supabase distant n'a été effectué.
