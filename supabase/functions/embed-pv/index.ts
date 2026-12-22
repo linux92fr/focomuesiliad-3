@@ -89,6 +89,31 @@ function isSafeStoragePath(path: string): boolean {
   return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
+function isUuidV4(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function isOperationPath(path: string, filename: string, kind: "upload" | "backup"): boolean {
+  if (!isSafeStoragePath(path) || path === filename) return false;
+  const slash = filename.lastIndexOf("/");
+  const parent = slash >= 0 ? filename.slice(0, slash + 1) : "";
+  const name = slash >= 0 ? filename.slice(slash + 1) : filename;
+  const prefix = kind === "upload" ? ".upload-" : ".backup-";
+  const expectedStart = `${parent}.${name}${prefix}`;
+  return path.startsWith(expectedStart) && isUuidV4(path.slice(expectedStart.length));
+}
+
+async function assertDocumentLock(filename: string, token: string): Promise<boolean> {
+  if (!isSafeStoragePath(filename) || !isUuidV4(token)) return false;
+  const { data, error } = await supabase.rpc("pv_document_lock", {
+    p_filename: filename,
+    p_token: token,
+    p_action: "acquire",
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 function toSearchResult(row: { filename: string | null; original_filename: string | null; content: string | null; chunk_index: number | null }, similarity: number) {
   return { filename: row.filename, original_filename: row.original_filename, content: row.content, chunk_index: row.chunk_index, similarity };
 }
@@ -220,6 +245,51 @@ Deno.serve(async (req) => {
         return json({ error: "Le verrou n’a pas été libéré : jeton absent ou non correspondant." }, 409);
       }
       return json({ success: true });
+    }
+
+    if (body?.action === "storage-move") {
+      const filename = typeof body.filename === "string" ? body.filename : "";
+      const sourcePath = typeof body.sourcePath === "string" ? body.sourcePath : "";
+      const destinationPath = typeof body.destinationPath === "string" ? body.destinationPath : "";
+      const token = typeof body.token === "string" ? body.token : "";
+      if (!isSafeStoragePath(filename) || !isSafeStoragePath(sourcePath) || !isSafeStoragePath(destinationPath)) {
+        return json({ error: "Chemin de fichier invalide" }, 400);
+      }
+      if (!isUuidV4(token)) return json({ error: "Jeton de verrou invalide" }, 400);
+
+      const allowedMove =
+        (sourcePath === filename && isOperationPath(destinationPath, filename, "backup")) ||
+        (isOperationPath(sourcePath, filename, "upload") && destinationPath === filename) ||
+        (isOperationPath(sourcePath, filename, "backup") && destinationPath === filename);
+      if (!allowedMove) return json({ error: "Déplacement non autorisé pour ce document" }, 400);
+      if (!(await assertDocumentLock(filename, token))) {
+        return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+      }
+
+      const { error: moveError } = await supabase.storage.from("pv-documents").move(sourcePath, destinationPath);
+      if (moveError) throw moveError;
+      return json({ success: true, action: "storage-move", filename, sourcePath, destinationPath });
+    }
+
+    if (body?.action === "storage-remove") {
+      const filename = typeof body.filename === "string" ? body.filename : "";
+      const path = typeof body.path === "string" ? body.path : "";
+      const token = typeof body.token === "string" ? body.token : "";
+      if (!isSafeStoragePath(filename) || !isSafeStoragePath(path)) {
+        return json({ error: "Chemin de fichier invalide" }, 400);
+      }
+      if (!isUuidV4(token)) return json({ error: "Jeton de verrou invalide" }, 400);
+      const allowedPath = path === filename ||
+        isOperationPath(path, filename, "upload") ||
+        isOperationPath(path, filename, "backup");
+      if (!allowedPath) return json({ error: "Suppression non autorisée pour ce document" }, 400);
+      if (!(await assertDocumentLock(filename, token))) {
+        return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+      }
+
+      const { error: removeError } = await supabase.storage.from("pv-documents").remove([path]);
+      if (removeError) throw removeError;
+      return json({ success: true, action: "storage-remove", filename, path });
     }
 
     if (body?.action === "delete-index") {
