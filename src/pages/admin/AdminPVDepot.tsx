@@ -488,7 +488,6 @@ function AdminPVDepotContent() {
       newFileInstalled = true;
 
       setStatus(storagePath, { path: storagePath, status: "indexing", message: "Indexation atomique..." });
-      const authHeader = await getAuthHeader();
       indexOutcomeUnknown = true;
       const resp = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
