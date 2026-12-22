@@ -192,6 +192,27 @@ Deno.serve(async (req) => {
     if (!authUser || !(await isElevated(authUser.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
 
     const body = await req.json();
+
+    // Verrouillage distribué par document : seul le détenteur du token peut libérer.
+    if (body?.action === "lock-acquire" || body?.action === "lock-release") {
+      const lockFilename = typeof body.filename === "string" ? body.filename : "";
+      const lockToken = typeof body.token === "string" ? body.token : "";
+      if (!lockFilename || lockFilename.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(lockFilename)) {
+        return json({ error: "Chemin de fichier invalide" }, 400);
+      }
+      if (!/^[a-f0-9-]{36}$/i.test(lockToken)) return json({ error: "Jeton de verrou invalide" }, 400);
+      const { data: acquired, error: lockError } = await supabase.rpc("pv_document_lock", {
+        p_filename: lockFilename,
+        p_token: lockToken,
+        p_action: body.action === "lock-acquire" ? "acquire" : "release",
+      });
+      if (lockError) throw lockError;
+      if (body.action === "lock-acquire" && acquired !== true) {
+        return json({ error: "Ce PDF est déjà en cours de modification par une autre opération. Réessayez plus tard." }, 409);
+      }
+      return json({ success: true });
+    }
+
     const { filename, original_filename } = body;
     if (typeof filename !== "string" || !filename || filename.length > 500) return json({ error: "Paramètre 'filename' invalide" }, 400);
     if (!/^[A-Za-z0-9._/-]+$/.test(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
