@@ -439,10 +439,22 @@ function AdminPVDepotContent() {
     let newFileInstalled = false;
     let indexCommitted = false;
     let indexOutcomeUnknown = false;
+    let lockAcquired = false;
+    const lockToken = crypto.randomUUID();
 
     setStatus(storagePath, { path: storagePath, status: "uploading", message: "Préparation du remplacement sécurisé..." });
 
     try {
+      const authHeader = await getAuthHeader();
+      const lockResponse = await fetch(EDGE_FUNCTION_URL, {
+        method: "POST",
+        headers: { ...authHeader, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "lock-acquire", filename: storagePath, token: lockToken }),
+      });
+      const lockResult = await lockResponse.json().catch(() => ({}));
+      if (!lockResponse.ok) throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
+      lockAcquired = true;
+
       const { data: siblings, error: listError } = await supabase.storage
         .from("pv-documents")
         .list(parentPath, { search: targetName, limit: 100 });
@@ -516,7 +528,7 @@ function AdminPVDepotContent() {
       await loadFiles();
     } catch (err) {
       const rollbackErrors: string[] = [];
-      if (!indexCommitted && !indexOutcomeUnknown) {
+      if (lockAcquired && !indexCommitted && !indexOutcomeUnknown) {
         // Reconcile actual Storage state: a move may complete even if its response is lost.
         const { data: currentObjects, error: reconcileError } = await supabase.storage
           .from("pv-documents")
@@ -565,6 +577,22 @@ function AdminPVDepotContent() {
           : baseMessage + uncertainMessage,
       });
       await loadFiles();
+    } finally {
+      if (lockAcquired) {
+        try {
+          const authHeader = await getAuthHeader();
+          const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-release", filename: storagePath, token: lockToken }),
+          });
+          if (!releaseResponse.ok) {
+            toast.error("Le verrou du PDF n'a pas pu être libéré immédiatement ; il expirera automatiquement.");
+          }
+        } catch {
+          toast.error("La libération du verrou est incertaine ; il expirera automatiquement.");
+        }
+      }
     }
   };
 
