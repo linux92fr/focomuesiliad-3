@@ -869,6 +869,11 @@ function AdminPVDepotContent() {
   };
 
   const purgeRootDuplicates = async () => {
+    // A canonical filename match is only a heuristic, not proof that two
+    // PDFs have identical bytes. Keep the destructive purge disabled until
+    // server-side SHA-256 comparison is implemented and tested.
+    toast.warning("Purge automatique suspendue : l'identité des PDF doit être vérifiée par empreinte de contenu.");
+    return;
     if (rootDuplicates.length === 0) {
       toast.info("Aucun doublon racine détecté — rien à purger.");
       return;
