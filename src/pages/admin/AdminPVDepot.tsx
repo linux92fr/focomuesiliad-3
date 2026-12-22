@@ -873,11 +873,14 @@ function AdminPVDepotContent() {
         } finally {
           if (acquired && !outcomeUnknown) {
             try {
-              await fetch(EDGE_FUNCTION_URL, {
+              const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
                 method: "POST",
                 headers: { ...authHeader, "Content-Type": "application/json" },
                 body: JSON.stringify({ action: "lock-release", filename, token }),
               });
+              if (!releaseResponse.ok) {
+                console.warn(`[PV] Échec de libération du verrou pour ${filename} : HTTP ${releaseResponse.status}`);
+              }
             } catch {
               // Le verrou expirera automatiquement si sa libération échoue.
             }
