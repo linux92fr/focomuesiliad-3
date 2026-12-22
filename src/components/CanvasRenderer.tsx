@@ -1,12 +1,12 @@
-import React, { useRef, useEffect } from "react";
+import React, { useCallback, useRef, useEffect } from "react";
 import { drawCampaignFO } from "./animations/campaignFO";
 
 export function CanvasRenderer({ stickers, bgRef, mode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number>(0);
-  const t0 = useRef(Date.now());
+  const t0 = useRef<number | null>(null);
 
-  const draw = (t: number) => {
+  const draw = useCallback((t: number) => {
     const canvas = canvasRef.current!;
     const ctx = canvas.getContext("2d")!;
     const W = canvas.width;
@@ -33,18 +33,22 @@ export function CanvasRenderer({ stickers, bgRef, mode }) {
       img.src = s.src;
       ctx.drawImage(img, s.x, s.y, s.width, s.height);
     });
-  };
+  }, [bgRef, mode, stickers]);
 
   useEffect(() => {
+    if (t0.current === null) {
+      t0.current = Date.now();
+    }
+
     const loop = () => {
-      const t = (Date.now() - t0.current) / 1000;
+      const t = (Date.now() - t0.current!) / 1000;
       draw(t);
       rafRef.current = requestAnimationFrame(loop);
     };
 
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [mode, stickers]);
+  }, [draw]);
 
   return (
     <canvas
