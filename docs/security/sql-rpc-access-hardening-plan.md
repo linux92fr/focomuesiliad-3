@@ -904,3 +904,78 @@ La reconstruction doit aussi vérifier les dépendances hors migration : `pg_cro
 8. Seulement après cela, intégrer le catalogue privé et les fonctions d'accès serveur.
 
 **Aucune table, migration, fonction ou policy n'a été créée sur Supabase Test ou Production dans cette étape.** Le contrôle a été strictement en lecture seule.
+
+
+### Inventaire détaillé des migrations Avent et dépendances — 22 décembre 2026
+
+Inspection du contenu exact des neuf migrations Avent et de la migration `has_any_role`.
+
+#### Ordre fonctionnel et objets créés
+
+1. `20261126180000_avent_reminders.sql`
+   - `public.avent_reminders` (email, token de désinscription, consentement, statut, dates d'envoi).
+   - `public.avent_cron` (secret d'appel du job).
+   - RLS activée, mais aucun accès client requis.
+   - Cette migration seule ne crée pas le job pg_cron : il faut identifier séparément le mécanisme de programmation/envoi et ses secrets.
+
+2. `20261126210000_avent_progress.sql`
+   - `public.avent_progress`, clé primaire `(player_id, day)`, day 1–24.
+   - `public.avent_current_day()`, basé sur `Europe/Paris`.
+   - `public.avent_state(uuid)`, `public.avent_play(uuid,int,boolean)`, `public.avent_reset(uuid)`.
+   - Les trois RPC sont accordées à anon/authenticated ; `avent_play` fait confiance au booléen `p_correct`.
+
+3. `20261126230000_avent_pseudo.sql`
+   - `public.avent_players` avec UUID, pseudo, pseudo_lower généré, banned, timestamps.
+   - `avent_set_pseudo(uuid,text)`, remplace `avent_state` et `avent_play`.
+   - `search_path = public` dans les fonctions SECURITY DEFINER ; grants anon/authenticated sur `avent_set_pseudo`.
+
+4. `20261126235000_avent_contact.sql`
+   - Ajoute `contact_email` à `avent_players`.
+   - Crée `avent_set_contact(uuid,text)`.
+   - Remplace `avent_state` pour inclure `contact` dans le JSON ; grant anon/authenticated à `avent_set_contact`.
+
+5. `20261127160000_avent_classement.sql`
+   - `avent_leaderboard(int)` et `avent_my_rank(uuid)`.
+   - Les fonctions sont SECURITY DEFINER, `search_path = public`, accessibles à anon/authenticated.
+   - Le classement public ne retourne que pseudo, score, jours ; la fonction individuelle prend un UUID client.
+
+6. `20261127180000_avent_pseudo_obligatoire.sql`
+   - Remplace `avent_play` pour exiger un pseudo et bloquer les joueurs bannis.
+
+7. `20261127190000_avent_code_reprise.sql`
+   - Ajoute `recovery_code_hash`.
+   - Remplace `avent_set_pseudo` : code de 8 caractères généré par `random()`, hash SHA-256, régénéré lors de la modification du pseudo.
+   - Crée `avent_login(text,text)`, qui retourne `player_id`.
+   - Grant anon/authenticated à `avent_login`.
+
+8. `20261130100000_avent_admin_stats.sql`
+   - Policies SELECT sur `avent_players` et `avent_progress` pour les rôles `admin` et `secretaire`, en s'appuyant sur `public.user_roles`.
+
+#### Dépendances transverses
+
+- `public.user_roles` et la structure exacte de son enum/type `role`, créée par des migrations antérieures non Avent.
+- `auth.uid()` et les rôles Supabase standards.
+- `pgcrypto` ou fonctions PostgreSQL natives disponibles pour UUID/hash (à confirmer dans une reconstruction vierge).
+- `pg_cron` / `pg_net` / configuration de job et secrets uniquement si le job de rappels est inclus dans le périmètre.
+- Tables et fonctions de gestion des rôles et policies globales issues des migrations antérieures.
+- Frontend `Avent.tsx`, fonction d'envoi de rappels et fonctions Edge associées, à inventorier avant un replay complet.
+
+#### Risques identifiés pour une reconstruction
+
+- Les migrations Avent utilisent `CREATE TABLE IF NOT EXISTS`, mais ne sont pas un script de bootstrap autonome : elles supposent des rôles, extensions et objets antérieurs.
+- La migration admin suppose que `public.user_roles` existe et que `role` accepte les valeurs `admin` et `secretaire`.
+- La migration rappels crée un emplacement de secret mais ne renseigne aucune valeur ; il ne faut jamais recopier un secret de production.
+- Un replay sur le projet Test partagé est déconseillé, car des objets de fixtures XLSX existent déjà et la migration globale de 58 fichiers contient des opérations qui ne sont pas nécessairement idempotentes.
+- Le calendrier est millésimé 2026 dans `avent_current_day()`. Pour les tests après la période, le comportement doit être déterministe et ne pas être contourné par le navigateur ; utiliser une horloge injectée dans les tests unitaires ou des fixtures, pas une modification de la fonction de production.
+
+#### Plan de reconstruction isolée
+
+1. Choisir un Supabase local/éphémère, non lié au projet principal ou au projet Test partagé.
+2. Vérifier la version CLI et démarrer un stack vierge ; ne pas supposer que le CLI est installé.
+3. Rejouer les migrations depuis le début dans l'ordre exact, en contrôlant chaque échec ; si une migration pré-Avent échoue, résoudre sa dépendance dans le stack de test sans changer le contenu de production à l'aveugle.
+4. Si l'objectif est seulement de tester le catalogue privé, créer d'abord une base minimale explicitement déclarée comme fixture et ne pas la présenter comme reconstruction complète.
+5. Pour une reconstruction complète, inspecter et documenter toutes les dépendances des migrations antérieures, notamment `user_roles`, extensions, triggers, policies et secrets.
+6. Ajouter les tests du schéma privé et vérifier les ACL depuis des rôles anon/authenticated réels.
+7. Utiliser uniquement des joueurs, emails et secrets synthétiques.
+
+**Étape effectuée : inventaire statique uniquement.** Aucun outil CLI local n'a été exécuté, aucun stack n'a été démarré, aucune migration appliquée et aucun objet Supabase modifié.
