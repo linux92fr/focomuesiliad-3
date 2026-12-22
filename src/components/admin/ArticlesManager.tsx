@@ -320,7 +320,7 @@ const ArticlesManager = () => {
   const safeCoverImage = safeImageUrl(coverImage);
 
   // Preview component for form
-  const FormPreview = () => (
+  const formPreview = (
     <div className="prose prose-sm max-w-none dark:prose-invert">
       {safeCoverImage && (
         <div className="mb-4 rounded-lg overflow-hidden">
@@ -573,7 +573,7 @@ const ArticlesManager = () => {
 
                     <TabsContent value="preview" className="mt-4 pr-4">
                       <div className="rounded-lg border bg-card p-6">
-                        <FormPreview />
+                        {formPreview}
                       </div>
                     </TabsContent>
                   </ScrollArea>
