@@ -23,7 +23,12 @@ export function parseTemporaryArtifactName(
   ) return null;
 
   const filename = prefix ? `${prefix}/${basename}` : basename;
-  if (filename.length > 500) return null;
+  const filenameSegments = filename.split("/");
+  if (
+    filename.length > 500 ||
+    filenameSegments.some((segment) => !segment || segment === "." || segment === "..") ||
+    !/^[A-Za-z0-9._/-]+$/.test(filename)
+  ) return null;
 
   return {
     filename,
