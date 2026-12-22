@@ -767,11 +767,14 @@ function AdminPVDepotContent() {
         } finally {
           if (acquired && !outcomeUnknown) {
             try {
-              await fetch(EDGE_FUNCTION_URL, {
+              const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
                 method: "POST",
                 headers: { ...authHeader, "Content-Type": "application/json" },
                 body: JSON.stringify({ action: "lock-release", filename, token }),
               });
+              if (!releaseResponse.ok) {
+                console.warn(`[PV] Échec de libération du verrou pour ${filename} : HTTP ${releaseResponse.status}`);
+              }
             } catch {
               // Le verrou expirera automatiquement si sa libération échoue.
             }
@@ -799,9 +802,9 @@ function AdminPVDepotContent() {
     }
     setPurgingDuplicates(true);
     try {
-      const paths = rootDuplicates.map((d) => d.path);
+      const candidates = rootDuplicates.map((duplicate) => ({ filename: duplicate.path, twin: duplicate.twin }));
       const authHeader = await getAuthHeader();
-      const results = await Promise.all(paths.map(async (filename) => {
+      const results = await Promise.all(candidates.map(async ({ filename, twin }) => {
         const token = crypto.randomUUID();
         let acquired = false;
         let outcomeUnknown = false;
@@ -813,6 +816,22 @@ function AdminPVDepotContent() {
           });
           if (!response.ok) return { ok: false, skipped: response.status === 409 };
           acquired = true;
+
+          // Revalidate both copies while holding the root-file lock. The initial
+          // duplicate list may be stale if either file changed during confirmation.
+          const twinSlash = twin.lastIndexOf("/");
+          const twinParent = twinSlash >= 0 ? twin.slice(0, twinSlash) : "";
+          const twinName = twinSlash >= 0 ? twin.slice(twinSlash + 1) : twin;
+          const { data: rootNow, error: rootCheckError } = await supabase.storage
+            .from("pv-documents").list("", { search: filename, limit: 100 });
+          if (rootCheckError) throw rootCheckError;
+          const { data: twinNow, error: twinCheckError } = await supabase.storage
+            .from("pv-documents").list(twinParent, { search: twinName, limit: 100 });
+          if (twinCheckError) throw twinCheckError;
+          const rootStillExists = (rootNow ?? []).some((item) => item.name === filename && !!item.metadata);
+          const twinStillExists = (twinNow ?? []).some((item) => item.name === twinName && !!item.metadata);
+          if (!rootStillExists || !twinStillExists) return { ok: false, skipped: true };
+
           outcomeUnknown = true;
           const { error: storageError } = await supabase.storage.from("pv-documents").remove([filename]);
           if (storageError) throw storageError;
