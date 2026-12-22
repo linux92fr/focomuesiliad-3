@@ -103,7 +103,7 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
     }
   };
 
-  const sendMessage = async (text?: string) => {
+  async function sendMessage(text?: string) {
     const content = (text ?? input).trim();
     if (!content || loading) return;
 
@@ -143,7 +143,7 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleFeedback = async (msgIndex: number, rating: "up" | "down") => {
     const current = feedback[msgIndex];
