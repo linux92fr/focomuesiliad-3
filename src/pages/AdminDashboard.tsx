@@ -144,8 +144,12 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchNotifs();
-    fetchUnreadMessages();
+    const timeoutId = window.setTimeout(() => {
+      void fetchNotifs();
+      void fetchUnreadMessages();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, [fetchNotifs, fetchUnreadMessages]);
 
   const markAllRead = async () => {
