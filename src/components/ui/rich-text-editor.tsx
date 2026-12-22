@@ -49,7 +49,6 @@ interface RichTextEditorProps {
 }
 
 interface ToolbarButtonProps {
-  editor: Editor;
   isActive?: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -166,7 +165,6 @@ const RichTextEditor = ({
         {/* Undo/Redo */}
         <div className="flex items-center gap-0.5 pr-2 border-r mr-2">
           <ToolbarButton
-            editor={editor}
             onClick={() => editor.chain().focus().undo().run()}
             title="Annuler"
             disabled={!editor.can().undo()}
