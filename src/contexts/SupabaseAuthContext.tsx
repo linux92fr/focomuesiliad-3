@@ -109,6 +109,8 @@ export function SupabaseAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Hook intentionally shares the private context with its provider.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useSupabaseAuth() {
   const ctx = useContext(SupabaseAuthContext);
   if (!ctx) throw new Error("useSupabaseAuth must be used within SupabaseAuthProvider");
