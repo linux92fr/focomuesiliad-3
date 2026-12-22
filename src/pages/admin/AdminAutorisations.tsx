@@ -64,14 +64,13 @@ function PermissionsContent() {
   const [userDraft, setUserDraft] = useState<Record<string, Access> | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const db = supabase as any;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-permissions-settings"],
     enabled: isSupabaseConfigured,
     queryFn: async () => {
       const [rolesRes, usersRes, userRolesRes] = await Promise.all([
-        db.from("admin_role_permissions").select("*"),
+        supabase.from("admin_role_permissions").select("*"),
         db.from("admin_user_permissions").select("*"),
         db.from("user_roles").select("user_id,role"),
       ]);
