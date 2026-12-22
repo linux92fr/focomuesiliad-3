@@ -102,10 +102,9 @@ Deno.serve(async (req) => {
       if (!file.name.trim()) return json({ error: "Nom de fichier invalide" }, 400);
 
       const admin = serviceClient();
-      let previous: DocumentRow | null = null;
       if (documentId) {
-        previous = await loadDocument(documentId);
-        if (!previous) return json({ error: "Document introuvable" }, 404);
+        const existing = await loadDocument(documentId);
+        if (!existing) return json({ error: "Document introuvable" }, 404);
       }
 
       const uploadUrl = `${KDRIVE_API_BASE}/3/drive/${KDRIVE_DRIVE_ID}/upload`
