@@ -979,3 +979,40 @@ Inspection du contenu exact des neuf migrations Avent et de la migration `has_an
 7. Utiliser uniquement des joueurs, emails et secrets synthétiques.
 
 **Étape effectuée : inventaire statique uniquement.** Aucun outil CLI local n'a été exécuté, aucun stack n'a été démarré, aucune migration appliquée et aucun objet Supabase modifié.
+
+
+### Faisabilité de la validation locale et CI — vérification du dépôt
+
+Inspection de `package.json`, `supabase/config.toml` et des workflows GitHub Actions le 22 décembre 2026.
+
+#### Outils et configuration observés
+
+- Le projet déclare Node.js `>=22 <23`.
+- Les scripts npm disponibles sont `build`, `lint`, `preview` et `dev`. Aucun script de test Supabase local ou de reconstruction DB n'est déclaré.
+- Aucun `supabase/seed.sql` ni `supabase/tests/` n'a été repéré dans l'arbre du dépôt inspecté.
+- `supabase/config.toml` ne contient que le `project_id` et une surcharge de configuration pour `smart-users-admin`. Il ne définit pas encore les ports, la base locale, les migrations de seed ou les fonctions Avent.
+- Le dépôt contient un workflow Deno qui installe Deno 2.x et exécute `deno lint supabase/functions` puis `deno test -A supabase/functions`. Il se déclenche sur push vers `main` et sur pull request ciblant `main`.
+- Le workflow frontend exécute `npm ci`, un test ExcelJS, `npm audit` et `npm run build`. Il ne lance pas de test SQL, de test RLS ni de test d'intégration Avent.
+- Le workflow frontend ne déclenche pas de push sur `security/**`, mais un pull request vers `main` le déclencherait. Aucun pull request n'est créé dans le cadre de ce travail.
+
+#### Limites
+
+L'inspection GitHub ne prouve pas que Docker, Supabase CLI ou PostgreSQL local sont installés sur un poste de développement. Aucun terminal local ni exécution de CLI n'a été disponible/utilisé dans cette étape. Il serait incorrect d'affirmer que la reconstruction locale est opérationnelle ou que les migrations ont été rejouées.
+
+#### Plan CI recommandé
+
+Créer un workflow de test DB dédié, exécuté sur pull request vers `main` et manuellement :
+1. Installer une version Supabase CLI explicitement épinglée et compatible avec la configuration du dépôt.
+2. Démarrer une stack Supabase locale vierge avec PostgreSQL/Auth/REST nécessaires.
+3. Exécuter `supabase db reset` et vérifier que toutes les migrations du dépôt passent.
+4. Exécuter des tests SQL de catalogue, ACL, RLS et fonctions internes avec rôles anon/authenticated/service_role.
+5. Exécuter les tests Deno d'Edge Functions et les tests frontend.
+6. Injecter uniquement des secrets factices CI, jamais de secrets Supabase réels.
+7. Publier des rapports de test sans dumps, emails, jetons ou réponses secrètes.
+8. Ajouter ensuite le jeu de tests Avent et les données de test synthétiques, sans incorporer les réponses privées dans le dépôt public.
+
+Avant d'ajouter `supabase start` au workflow, valider la version CLI et la disponibilité des images Docker dans le runner. Le workflow ne doit pas se connecter au projet Supabase principal ni au projet Test partagé.
+
+#### État
+
+La faisabilité CI est documentée, mais aucun workflow n'a été créé ou modifié et aucune commande de reconstruction n'a été exécutée. Aucun changement Supabase distant.
