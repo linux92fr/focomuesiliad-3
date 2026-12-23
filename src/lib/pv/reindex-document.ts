@@ -84,7 +84,7 @@ export async function reindexDocument<T>(
     }
 
     const count = indexed.body?.chunks_indexed;
-    if (!Number.isInteger(count) || Number(count) <= 0) {
+    if (typeof count !== "number" || !Number.isInteger(count) || count <= 0) {
       throw new ReindexDocumentError(
         "Réponse d'indexation invalide : résultat à vérifier avant toute nouvelle tentative.",
         true,
@@ -92,7 +92,7 @@ export async function reindexDocument<T>(
     }
 
     indexOutcomeUnknown = false;
-    return { chunksIndexed: Number(count), usedOcr: extracted.usedOcr };
+    return { chunksIndexed: count, usedOcr: extracted.usedOcr };
   } catch (error) {
     if (error instanceof ReindexDocumentError) throw error;
     throw new ReindexDocumentError(
