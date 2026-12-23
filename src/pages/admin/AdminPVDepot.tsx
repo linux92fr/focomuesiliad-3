@@ -566,7 +566,12 @@ function AdminPVDepotContent() {
         body: JSON.stringify({ action: "lock-acquire", filename: storagePath, token: lockToken }),
       });
       const lockResult = await lockResponse.json().catch(() => ({}));
-      if (!lockResponse.ok) throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
+      if (!lockResponse.ok) {
+        // A definitive HTTP rejection means this request did not acquire the lock.
+        // Keep the flag set only for transport failures where acquisition is uncertain.
+        lockAttempted = false;
+        throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
+      }
       lockAcquired = true;
 
       const { data: siblings, error: listError } = await supabase.storage
