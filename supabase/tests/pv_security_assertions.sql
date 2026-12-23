@@ -46,15 +46,21 @@ begin
   end if;
 
   if not exists (
-    select 1 from pg_policies
-    where schemaname = 'storage'
-      and tablename = 'objects'
-      and policyname = 'pv_documents_storage_read'
-      and cmd = 'SELECT'
+    select 1 from pg_policies p
+    where p.schemaname = 'storage'
+      and p.tablename = 'objects'
+      and p.policyname = 'pv_documents_storage_read'
+      and p.cmd = 'SELECT'
+      and p.roles @> array['authenticated']::name[]
+      and lower(coalesce(p.qual, '')) like '%bucket_id%'
+      and lower(coalesce(p.qual, '')) like '%pv-documents%'
+      and lower(coalesce(p.qual, '')) like '%has_any_role%'
   ) then
-    raise exception 'Missing authenticated PV Storage read policy';
+    raise exception 'Missing correctly scoped authenticated PV Storage read policy';
   end if;
 
+  -- An unscoped write policy (no bucket_id predicate) can affect every
+  -- Storage bucket, including pv-documents, so it must fail this assertion.
   if exists (
     select 1
       from pg_policies p
