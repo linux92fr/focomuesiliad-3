@@ -537,6 +537,7 @@ function AdminPVDepotContent() {
     let oldFileBackedUp = false;
     let indexCommitted = false;
     let indexOutcomeUnknown = false;
+    let lockAttempted = false;
     let lockAcquired = false;
     const lockToken = crypto.randomUUID();
 
@@ -555,6 +556,10 @@ function AdminPVDepotContent() {
 
       // Acquire the distributed lock only after extraction/OCR, which can take
       // a long time. Re-check the target while holding the lock before any move.
+      // Mark the attempt before sending: the server may acquire the lock
+      // even if the response is lost. Releasing with our token is safe/no-op
+      // if acquisition never committed or another token owns the lock.
+      lockAttempted = true;
       const lockResponse = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
@@ -782,7 +787,7 @@ function AdminPVDepotContent() {
           (indexOutcomeUnknown ? " Réponse d'indexation incertaine : le verrou est conservé jusqu'à son expiration." : ""),
       });
     } finally {
-      if (lockAcquired && !indexOutcomeUnknown) {
+      if (lockAttempted && !indexOutcomeUnknown) {
         try {
           const authHeader = await getAuthHeader();
           const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
