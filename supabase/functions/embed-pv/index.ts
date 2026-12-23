@@ -1,3 +1,4 @@
+import { chunkText, hasWordAssociation, normalizeSearchQuery } from "./helpers.ts";
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 
@@ -82,60 +83,10 @@ function extractTextFromPdfBytes(bytes: Uint8Array): string {
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
-// Découpe le texte en tranches alignées sur les paragraphes :
-// plus de coupures au milieu d'un mot, avec un léger recouvrement
-// pour préserver le contexte entre deux tranches.
-function chunkText(text: string): string[] {
-  const MAX_LEN = 1000;
-  const OVERLAP = 120;
-  const chunks: string[] = [];
-  const pushChunk = (chunk: string) => {
-    const trimmed = chunk.trim();
-    if (trimmed.length > 50 && chunks.length < 200) chunks.push(trimmed);
-  };
-
-  const blocks = text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  let current = "";
-  for (const block of blocks) {
-    const pieces: string[] = [];
-    if (block.length <= MAX_LEN) {
-      pieces.push(block);
-    } else {
-      let rest = block;
-      while (rest.length > MAX_LEN) {
-        const cut = rest.lastIndexOf(" ", MAX_LEN);
-        const at = cut > 200 ? cut : MAX_LEN;
-        pieces.push(rest.slice(0, at).trim());
-        rest = rest.slice(at).trim();
-      }
-      if (rest) pieces.push(rest);
-    }
-    for (const piece of pieces) {
-      if (!current) {
-        current = piece;
-      } else if (current.length + piece.length + 1 <= MAX_LEN) {
-        current += "\n" + piece;
-      } else {
-        pushChunk(current);
-        current = current.slice(-OVERLAP) + "\n" + piece;
-      }
-    }
-  }
-  pushChunk(current);
-  return chunks;
-}
-
-function normalizeSearchQuery(query: string): string {
-  return query.replace(/\s+/g, " ").trim().slice(0, 200);
-}
-
-function hasWordAssociation(query: string): boolean {
-  return normalizeSearchQuery(query).split(/\s+/).length > 1;
+function isSafeStoragePath(path: string): boolean {
+  if (!path || path.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(path)) return false;
+  const segments = path.split("/");
+  return segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
 function toSearchResult(row: { filename: string | null; original_filename: string | null; content: string | null; chunk_index: number | null }, similarity: number) {
@@ -233,7 +184,7 @@ Deno.serve(async (req) => {
       }
       const dlBody = await req.json();
       const filename = typeof dlBody?.filename === "string" ? dlBody.filename : "";
-      if (!filename || filename.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(filename)) {
+      if (!isSafeStoragePath(filename)) {
         return json({ error: "Chemin de fichier invalide" }, 400);
       }
       const { data: urlData, error: urlError } = await supabase.storage
@@ -247,15 +198,71 @@ Deno.serve(async (req) => {
     if (!authUser || !(await isElevated(authUser.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
 
     const body = await req.json();
+
+    // Verrouillage distribué par document : seul le détenteur du token peut libérer.
+    if (body?.action === "lock-acquire" || body?.action === "lock-release") {
+      const lockFilename = typeof body.filename === "string" ? body.filename : "";
+      const lockToken = typeof body.token === "string" ? body.token : "";
+      if (!isSafeStoragePath(lockFilename)) {
+        return json({ error: "Chemin de fichier invalide" }, 400);
+      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) return json({ error: "Jeton de verrou invalide" }, 400);
+      const { data: acquired, error: lockError } = await supabase.rpc("pv_document_lock", {
+        p_filename: lockFilename,
+        p_token: lockToken,
+        p_action: body.action === "lock-acquire" ? "acquire" : "release",
+      });
+      if (lockError) throw lockError;
+      if (body.action === "lock-acquire" && acquired !== true) {
+        return json({ error: "Ce PDF est déjà en cours de modification par une autre opération. Réessayez plus tard." }, 409);
+      }
+      if (body.action === "lock-release" && acquired !== true) {
+        return json({ error: "Le verrou n’a pas été libéré : jeton absent ou non correspondant." }, 409);
+      }
+      return json({ success: true });
+    }
+
+    if (body?.action === "delete-index") {
+      const deleteFilename = typeof body.filename === "string" ? body.filename : "";
+      const deleteToken = typeof body.token === "string" ? body.token : "";
+      if (!isSafeStoragePath(deleteFilename)) return json({ error: "Chemin de fichier invalide" }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deleteToken)) {
+        return json({ error: "Jeton de verrou requis pour supprimer l'index" }, 400);
+      }
+      const { data: lockOwned, error: lockError } = await supabase.rpc("pv_document_lock", {
+        p_filename: deleteFilename,
+        p_token: deleteToken,
+        p_action: "acquire",
+      });
+      if (lockError) throw lockError;
+      if (lockOwned !== true) return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+      const { error: deleteError } = await supabase.from("pv_documents").delete().eq("filename", deleteFilename);
+      if (deleteError) throw deleteError;
+      return json({ success: true, filename: deleteFilename });
+    }
+
     const { filename, original_filename } = body;
-    if (typeof filename !== "string" || !filename || filename.length > 500) return json({ error: "Paramètre 'filename' invalide" }, 400);
-    if (!/^[A-Za-z0-9._/-]+$/.test(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
+    if (typeof filename !== "string" || !isSafeStoragePath(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
+
+    // Every indexing write must prove ownership of the distributed document lock.
+    // Re-acquiring with the same token is idempotent and refreshes the lease.
+    const lockToken = typeof body.lockToken === "string" ? body.lockToken : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) {
+      return json({ error: "Jeton de verrou requis pour indexer ce PDF" }, 400);
+    }
+    const { data: lockOwned, error: lockCheckError } = await supabase.rpc("pv_document_lock", {
+      p_filename: filename,
+      p_token: lockToken,
+      p_action: "acquire",
+    });
+    if (lockCheckError) throw lockCheckError;
+    if (lockOwned !== true) return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
 
     let text: string = typeof body.text === "string" ? body.text : "";
     if (text.length > MAX_INDEX_TEXT) return json({ error: "Texte trop volumineux" }, 413);
 
     if ((!text || text.trim().length === 0) && typeof body.storagePath === "string") {
-      if (body.storagePath.length > 500 || !/^[A-Za-z0-9._/-]+$/.test(body.storagePath)) return json({ error: "Chemin de stockage invalide" }, 400);
+      if (!isSafeStoragePath(body.storagePath)) return json({ error: "Chemin de stockage invalide" }, 400);
       const { data, error: dlError } = await supabase.storage.from("pv-documents").download(body.storagePath);
       if (dlError || !data) throw new Error("Impossible de télécharger le PDF");
       const bytes = new Uint8Array(await data.arrayBuffer());
@@ -265,18 +272,26 @@ Deno.serve(async (req) => {
 
     if (!text.trim()) return json({ error: "Paramètre 'text' manquant ou vide" }, 400);
 
-    await supabase.from("pv_documents").delete().eq("filename", filename);
-    const chunks = chunkText(text);
-    for (let i = 0; i < chunks.length; i += 50) {
-      const docs = chunks.slice(i, i + 50).map((chunk, j) => ({
-        filename,
-        original_filename: typeof original_filename === "string" ? original_filename.slice(0, 255) : filename.split("/").pop() ?? filename,
-        chunk_index: i + j,
-        content: chunk,
-        metadata: { chunk_count: chunks.length, extracted_at: new Date().toISOString() },
-      }));
-      const { error } = await supabase.from("pv_documents").insert(docs);
-      if (error) throw error;
+    let chunks: string[];
+    try {
+      chunks = chunkText(text);
+    } catch (chunkError) {
+      return json({ error: chunkError instanceof Error ? chunkError.message : "Document trop volumineux pour l’indexation" }, 413);
+    }
+    if (chunks.length === 0) return json({ error: "Aucun texte exploitable à indexer" }, 400);
+
+    const chunkPayload = chunks.map((content, chunk_index) => ({ chunk_index, content }));
+    const { data: indexedCount, error: indexError } = await supabase.rpc("pv_replace_document_chunks", {
+      p_filename: filename,
+      p_original_filename: typeof original_filename === "string"
+        ? original_filename.slice(0, 255)
+        : filename.split("/").pop() ?? filename,
+      p_chunks: chunkPayload,
+      p_metadata: { chunk_count: chunks.length, extracted_at: new Date().toISOString() },
+    });
+    if (indexError) throw indexError;
+    if (Number(indexedCount) !== chunks.length) {
+      throw new Error("Indexation incomplète : le nombre de sections enregistrées est inattendu");
     }
     return json({ success: true, filename, chunks_indexed: chunks.length });
   } catch (err) {
