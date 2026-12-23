@@ -17,13 +17,8 @@ interface Props {
 export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId }: Props) {
   const themeKey = themeId ?? "general";
 
-  const [sessionId] = useState<string>(() => {
-    const stored = localStorage.getItem(`chatSession_${themeKey}`);
-    if (stored) return stored;
-    const newId = crypto.randomUUID();
-    localStorage.setItem(`chatSession_${themeKey}`, newId);
-    return newId;
-  });
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -33,57 +28,79 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   const [feedback, setFeedback] = useState<Record<number, "up" | "down">>({});
   const bottomRef = useRef<HTMLDivElement>(null);
   const sentInitial = useRef(false);
-  const sessionIdRef = useRef(sessionId);
+  const sessionIdRef = useRef<string | null>(null);
+  const sessionTokenRef = useRef<string | null>(null);
+
+  const createSession = async () => {
+    const { data, error: fnError } = await supabase.functions.invoke("chat-session", {
+      body: { action: "create", themeId: themeId ?? null },
+    });
+    if (fnError) throw new Error(await getInvokeErrorMessage(fnError));
+    if (!data?.sessionId || !data?.sessionToken) throw new Error("Création de session impossible.");
+    return { sessionId: data.sessionId as string, sessionToken: data.sessionToken as string };
+  };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data: session } = await supabase
-        .from("chat_sessions")
-        .select("messages")
-        .eq("id", sessionId)
-        .maybeSingle();
+      try {
+        const idKey = `chatSessionId_${themeKey}`;
+        const tokenKey = `chatSessionToken_${themeKey}`;
+        let id = localStorage.getItem(idKey);
+        let token = localStorage.getItem(tokenKey);
+        let sessionData: any = null;
 
-      if (cancelled) return;
-
-      if (session?.messages && Array.isArray(session.messages) && session.messages.length > 0) {
-        setMessages(session.messages as Message[]);
-
-        const { data: fb } = await supabase
-          .from("chat_feedback")
-          .select("message_index, rating")
-          .eq("session_id", sessionId);
-
-        if (!cancelled && fb) {
-          const map: Record<number, "up" | "down"> = {};
-          fb.forEach((f) => { map[f.message_index] = f.rating as "up" | "down"; });
-          setFeedback(map);
+        if (id && token) {
+          const { data, error: readError } = await supabase.functions.invoke("chat-session", {
+            body: { action: "read", sessionId: id },
+            headers: { "x-chat-session-token": token },
+          });
+          if (!readError && data?.session) sessionData = data;
         }
-      }
 
-      if (!cancelled) setHistoryLoading(false);
+        if (!sessionData) {
+          const created = await createSession();
+          id = created.sessionId;
+          token = created.sessionToken;
+          localStorage.setItem(idKey, id);
+          localStorage.setItem(tokenKey, token);
+          sessionData = { session: { messages: [] }, feedback: [] };
+        }
+
+        if (cancelled) return;
+        sessionIdRef.current = id;
+        sessionTokenRef.current = token;
+        setSessionId(id);
+        setSessionToken(token);
+        const storedMessages = sessionData.session?.messages;
+        if (Array.isArray(storedMessages)) setMessages(storedMessages as Message[]);
+        const map: Record<number, "up" | "down"> = {};
+        (sessionData.feedback ?? []).forEach((item: { message_index: number; rating: "up" | "down" }) => {
+          map[item.message_index] = item.rating;
+        });
+        setFeedback(map);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Initialisation du chat impossible.");
+      } finally {
+        if (!cancelled) setHistoryLoading(false);
+      }
     })();
     return () => { cancelled = true; };
-  }, [sessionId]);
+  // themeKey identifies a separate persisted conversation.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themeKey]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
   useEffect(() => {
-    if (!historyLoading && initialQuestion?.trim() && !sentInitial.current) {
+    if (!historyLoading && sessionId && sessionToken && initialQuestion?.trim() && !sentInitial.current) {
       sentInitial.current = true;
       sendMessage(initialQuestion);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuestion, historyLoading]);
-
-  const saveSession = async (msgs: Message[]) => {
-    await supabase.from("chat_sessions").upsert(
-      { id: sessionIdRef.current, theme_id: themeId ?? null, messages: msgs, updated_at: new Date().toISOString() },
-      { onConflict: "id" },
-    );
-  };
+  }, [initialQuestion, historyLoading, sessionId, sessionToken]);
 
   const getInvokeErrorMessage = async (fnError: unknown) => {
     const fallback = fnError instanceof Error ? fnError.message : "Erreur Edge Function";
@@ -114,11 +131,16 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
     setError(null);
 
     try {
+      if (!sessionIdRef.current || !sessionTokenRef.current) {
+        throw new Error("La session sécurisée n'est pas prête. Rechargez la page.");
+      }
       const { data, error: fnError } = await supabase.functions.invoke("chat-juridique", {
         body: {
-          messages: next.map((m) => ({ role: m.role, content: m.content })),
+          sessionId: sessionIdRef.current,
+          question: content,
           ccntContext: ccntContext ?? null,
         },
+        headers: { "x-chat-session-token": sessionTokenRef.current },
       });
 
       if (fnError) {
@@ -129,23 +151,22 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
         throw new Error(data.error);
       }
 
-      const reply = data?.reply ?? "Je n'ai pas pu générer de réponse. Veuillez réessayer.";
-      const final: Message[] = [...next, { role: "assistant", content: reply }];
-      setMessages(final);
-      await saveSession(final);
+      if (!Array.isArray(data?.messages)) {
+        throw new Error("Réponse de session invalide.");
+      }
+      setMessages(data.messages as Message[]);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Une erreur s'est produite.";
       setError(message);
-      setMessages([...next, {
-        role: "assistant",
-        content: `Erreur assistant juridique : ${message}`,
-      }]);
+      // Keep the unsent question visible; the server remains the source of truth.
+      setMessages((current) => current.length > messages.length ? current : [...messages, { role: "user", content }]);
     } finally {
       setLoading(false);
     }
   };
 
   const handleFeedback = async (msgIndex: number, rating: "up" | "down") => {
+    if (!sessionIdRef.current || !sessionTokenRef.current) return;
     const current = feedback[msgIndex];
     const next = current === rating ? null : rating;
 
@@ -156,27 +177,39 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
       return updated;
     });
 
-    if (next === null) {
-      await supabase.from("chat_feedback")
-        .delete()
-        .eq("session_id", sessionIdRef.current)
-        .eq("message_index", msgIndex);
-    } else {
-      await supabase.from("chat_feedback").upsert(
-        { session_id: sessionIdRef.current, message_index: msgIndex, rating: next },
-        { onConflict: "session_id,message_index" },
-      );
+    const { error: feedbackError } = await supabase.functions.invoke("chat-session", {
+      body: {
+        action: "feedback",
+        sessionId: sessionIdRef.current,
+        messageIndex: msgIndex,
+        rating: next,
+      },
+      headers: { "x-chat-session-token": sessionTokenRef.current },
+    });
+    if (feedbackError) {
+      setError(await getInvokeErrorMessage(feedbackError));
     }
   };
 
-  const handleReset = () => {
-    const newId = crypto.randomUUID();
-    localStorage.setItem(`chatSession_${themeKey}`, newId);
-    sessionIdRef.current = newId;
-    setMessages([]);
-    setFeedback({});
+  const handleReset = async () => {
+    setLoading(true);
     setError(null);
-    sentInitial.current = false;
+    try {
+      const created = await createSession();
+      localStorage.setItem(`chatSessionId_${themeKey}`, created.sessionId);
+      localStorage.setItem(`chatSessionToken_${themeKey}`, created.sessionToken);
+      sessionIdRef.current = created.sessionId;
+      sessionTokenRef.current = created.sessionToken;
+      setSessionId(created.sessionId);
+      setSessionToken(created.sessionToken);
+      setMessages([]);
+      setFeedback({});
+      sentInitial.current = false;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de créer une nouvelle conversation.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -239,7 +272,7 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
               {suggestions.map((s) => (
                 <button
                   key={s}
-                  onClick={() => sendMessage(s)}
+                  onClick={() => sendMessage(s)} disabled={loading || historyLoading || !sessionId || !sessionToken}
                   className="text-xs px-3 py-1.5 bg-background border border-border rounded-full text-muted-foreground hover:border-primary hover:text-primary transition-colors"
                 >
                   {s}
@@ -346,7 +379,7 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
         />
         <button
           onClick={() => sendMessage()}
-          disabled={!input.trim() || loading}
+          disabled={!input.trim() || loading || historyLoading || !sessionId || !sessionToken}
           className="w-8 h-8 flex items-center justify-center rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-primary-foreground transition-colors flex-shrink-0"
         >
           <Send className="w-3.5 h-3.5" />
