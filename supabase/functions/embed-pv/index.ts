@@ -1,26 +1,8 @@
 import { chunkText, hasWordAssociation, normalizeSearchQuery } from "./helpers.ts";
 import { parseTemporaryArtifactName } from "./storage-artifacts.ts";
+import { ALLOWED_ORIGINS, corsHeaders, isElevatedRole } from "./access-policy.ts";
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
-
-const ALLOWED_ORIGINS = new Set([
-  "https://focomues-iliad.fr",
-  "https://focomuesiliad-3-a9bf9.kinsta.page",
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-]);
-
-function corsHeaders(origin: string | null): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-access-code",
-    "Vary": "Origin",
-  };
-  if (origin && ALLOWED_ORIGINS.has(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
-  }
-  return headers;
-}
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -28,7 +10,7 @@ const supabase = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } }
 );
 
-const ELEVATED_ROLES = ["admin", "representant", "gestionnaire_documents"];
+
 const MAX_INDEX_TEXT = 1_000_000;
 
 function json(body: unknown, status = 200, origin: string | null = null) {
@@ -48,7 +30,7 @@ async function getCaller(authHeader: string) {
 async function isElevated(userId: string | null) {
   if (!userId) return false;
   const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
-  return (data ?? []).some((r) => ELEVATED_ROLES.includes(r.role as string));
+  return (data ?? []).some((r) => isElevatedRole(r.role));
 }
 
 async function sha256Hex(value: string): Promise<string> {
