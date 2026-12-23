@@ -1,5 +1,5 @@
 -- PV index mutations are performed only by the trusted embed-pv Edge Function.
--- Keep authenticated reads for search/fallback display, but remove direct table writes.
+-- Preserve the existing SELECT policy unchanged; remove direct table writes.
 -- Fail closed if the live elevated write policies are not all present.
 do $guard$
 declare
