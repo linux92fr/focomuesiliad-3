@@ -26,6 +26,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { toast } from "sonner";
+import { reindexDocument } from "@/lib/pv/reindex-document.ts";
 
 const EDGE_FUNCTION_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/embed-pv`;
 
@@ -737,83 +738,86 @@ function AdminPVDepotContent() {
 
   const reindex = async (filePath: string) => {
     const lockToken = crypto.randomUUID();
-    let lockAttempted = false;
-    let lockAcquired = false;
-    let indexOutcomeUnknown = false;
-    setStatus(filePath, { path: filePath, status: "indexing", message: "Téléchargement..." });
+    setStatus(filePath, { path: filePath, status: "indexing", message: "Verrouillage du document..." });
     try {
-      const { data, error } = await supabase.storage.from("pv-documents").download(filePath);
-      if (error || !data) throw new Error("Impossible de télécharger le fichier");
-
-      const arrayBuffer = await data.arrayBuffer();
-      const { text, usedOcr } = await extractText(arrayBuffer, (msg) =>
-        setStatus(filePath, { path: filePath, status: "indexing", message: msg })
-      );
-
-      console.log(`[REINDEX] path=${filePath} text.length=${text?.length} usedOcr=${usedOcr}`);
-      setStatus(filePath, { path: filePath, status: "indexing", message: "Verrouillage du document..." });
       const authHeader = await getAuthHeader();
-      lockAttempted = true;
-      const lockResponse = await fetch(EDGE_FUNCTION_URL, {
-        method: "POST",
-        headers: { ...authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "lock-acquire", filename: filePath, token: lockToken }),
+      const result = await reindexDocument({
+        filename: filePath,
+        token: lockToken,
+        acquireLock: async (filename, token) => {
+          const response = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-acquire", filename, token }),
+          });
+          return { ok: response.ok, status: response.status, body: await response.json().catch(() => ({})) };
+        },
+        download: async (filename) => {
+          setStatus(filename, { path: filename, status: "indexing", message: "Téléchargement..." });
+          const { data, error } = await supabase.storage.from("pv-documents").download(filename);
+          if (error || !data) throw new Error("Impossible de télécharger le fichier");
+          return data;
+        },
+        extractText: async (file) => {
+          const arrayBuffer = await file.arrayBuffer();
+          setStatus(filePath, { path: filePath, status: "indexing", message: "Extraction du texte..." });
+          const extracted = await extractText(arrayBuffer, (msg) =>
+            setStatus(filePath, { path: filePath, status: "indexing", message: msg })
+          );
+          console.log(`[REINDEX] path=${filePath} text.length=${extracted.text?.length} usedOcr=${extracted.usedOcr}`);
+          return extracted;
+        },
+        renewLock: async (filename, token) => {
+          setStatus(filename, { path: filename, status: "indexing", message: "Renouvellement du verrou..." });
+          const response = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-acquire", filename, token }),
+          });
+          return { ok: response.ok, status: response.status, body: await response.json().catch(() => ({})) };
+        },
+        index: async ({ filename, token, text }) => {
+          setStatus(filename, { path: filename, status: "indexing", message: "Indexation..." });
+          const response = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text,
+              filename,
+              original_filename: filename.split("/").pop(),
+              lockToken: token,
+            }),
+          });
+          return { ok: response.ok, status: response.status, body: await response.json().catch(() => ({})) };
+        },
+        releaseLock: async (filename, token) => {
+          const response = await fetch(EDGE_FUNCTION_URL, {
+            method: "POST",
+            headers: { ...authHeader, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "lock-release", filename, token }),
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        },
+        onReleaseError: () => {
+          toast.error("La libération du verrou est incertaine ; il expirera automatiquement.");
+        },
       });
-      const lockResult = await lockResponse.json().catch(() => ({}));
-      if (!lockResponse.ok) {
-        // A definitive HTTP rejection means this request did not acquire the lock.
-        // Keep the flag set only for transport failures where acquisition is uncertain.
-        lockAttempted = false;
-        throw new Error(lockResult.error ?? "Impossible de verrouiller ce PDF.");
-      }
-      lockAcquired = true;
 
-      setStatus(filePath, { path: filePath, status: "indexing", message: "Indexation..." });
-      indexOutcomeUnknown = true;
-      const resp = await fetch(EDGE_FUNCTION_URL, {
-        method: "POST",
-        headers: { ...authHeader, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, filename: filePath, original_filename: filePath.split("/").pop(), lockToken }),
-      });
-      const result = await resp.json().catch(() => ({}));
-      console.log(`[REINDEX RESP] status=${resp.status}`, result);
-      if (!resp.ok) {
-        if (resp.status >= 400 && resp.status < 500) indexOutcomeUnknown = false;
-        throw new Error(result.error ?? "Erreur serveur");
-      }
-      if (!Number.isInteger(result.chunks_indexed) || result.chunks_indexed <= 0) {
-        throw new Error("Réponse d'indexation invalide : résultat à vérifier avant toute nouvelle tentative.");
-      }
-      indexOutcomeUnknown = false;
       setStatus(filePath, {
         path: filePath,
         status: "done",
-        message: `${result.chunks_indexed} sections indexées${usedOcr ? " (via OCR)" : ""}`,
+        message: `${result.chunksIndexed} sections indexées${result.usedOcr ? " (via OCR)" : ""}`,
       });
       await loadFiles();
     } catch (err) {
+      const outcomeUnknown = err instanceof Error &&
+        "outcomeUnknown" in err && err.outcomeUnknown === true;
       setStatus(filePath, {
         path: filePath,
         status: "error",
         message: (err instanceof Error ? err.message : "Erreur") +
-          (indexOutcomeUnknown ? " Réponse d'indexation incertaine : le verrou est conservé jusqu'à son expiration." : ""),
+          (outcomeUnknown ? " Réponse d'indexation incertaine : le verrou est conservé jusqu'à son expiration." : ""),
       });
-    } finally {
-      if (lockAttempted && !indexOutcomeUnknown) {
-        try {
-          const authHeader = await getAuthHeader();
-          const releaseResponse = await fetch(EDGE_FUNCTION_URL, {
-            method: "POST",
-            headers: { ...authHeader, "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "lock-release", filename: filePath, token: lockToken }),
-          });
-          if (!releaseResponse.ok) {
-            toast.error("Le verrou du PDF n'a pas pu être libéré immédiatement ; il expirera automatiquement.");
-          }
-        } catch {
-          toast.error("La libération du verrou est incertaine ; il expirera automatiquement.");
-        }
-      }
     }
   };
 
