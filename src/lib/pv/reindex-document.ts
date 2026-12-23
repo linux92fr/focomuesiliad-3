@@ -58,7 +58,8 @@ export async function reindexDocument<T>(
     // before the potentially mutating index request.
     const renewed = await deps.renewLock(deps.filename, deps.token);
     if (!renewed.ok) {
-      lockAttempted = false;
+      // Release is scoped to filename + token on the server. If another
+      // holder owns the lease, this release is a safe no-op (HTTP 409).
       throw new ReindexDocumentError(
         responseError(renewed, "Le verrou du PDF a expiré ou a été perdu."),
       );
