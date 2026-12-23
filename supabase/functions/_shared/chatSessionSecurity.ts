@@ -66,6 +66,34 @@ export function validateChatMessages(value: unknown): ChatMessage[] | null {
   return messages;
 }
 
+
+export function validateStoredChatHistory(value: unknown): ChatMessage[] | null {
+  if (!Array.isArray(value) || value.length > CHAT_MAX_MESSAGES - 2 || value.length % 2 !== 0) {
+    return null;
+  }
+
+  const messages: ChatMessage[] = [];
+  for (const item of value) {
+    if (
+      item === null ||
+      typeof item !== "object" ||
+      (item.role !== "user" && item.role !== "assistant") ||
+      typeof item.content !== "string"
+    ) {
+      return null;
+    }
+    const content = item.content.trim();
+    if (!content || content.length > CHAT_MAX_MESSAGE_LENGTH) return null;
+    messages.push({ role: item.role, content });
+  }
+
+  if (messages.some((message, index) =>
+    message.role !== (index % 2 === 0 ? "user" : "assistant")
+  )) return null;
+
+  return messages;
+}
+
 export function isValidThemeId(value: unknown): value is string | null {
   return value === null ||
     (typeof value === "string" && value.length > 0 && value.length <= 120);
