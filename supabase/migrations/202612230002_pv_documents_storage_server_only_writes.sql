@@ -2,6 +2,8 @@
 -- Keep the existing authenticated read policy unchanged. service_role bypasses
 -- Storage RLS and remains able to perform the server-side mutations.
 -- Fail closed unless the three expected policies are present and bucket-scoped.
+-- Any other write policy without an explicit bucket_id predicate can affect
+-- pv-documents too, even if its expression does not name this bucket.
 
 do $guard$
 declare
@@ -13,16 +15,22 @@ begin
    where p.schemaname = 'storage' and p.tablename = 'objects'
      and (
        (p.policyname = 'pv_documents_storage_insert' and p.cmd = 'INSERT'
+         and p.roles @> array['authenticated']
          and lower(coalesce(p.with_check, '')) like '%bucket_id%'
-         and lower(coalesce(p.with_check, '')) like '%pv-documents%')
+         and lower(coalesce(p.with_check, '')) like '%pv-documents%'
+         and lower(coalesce(p.with_check, '')) like '%has_any_role%')
        or
        (p.policyname = 'pv_documents_storage_update' and p.cmd = 'UPDATE'
+         and p.roles @> array['authenticated']
          and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%bucket_id%'
-         and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%pv-documents%')
+         and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%pv-documents%'
+         and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%has_any_role%')
        or
        (p.policyname = 'pv_documents_storage_delete' and p.cmd = 'DELETE'
+         and p.roles @> array['authenticated']
          and lower(coalesce(p.qual, '')) like '%bucket_id%'
-         and lower(coalesce(p.qual, '')) like '%pv-documents%')
+         and lower(coalesce(p.qual, '')) like '%pv-documents%'
+         and lower(coalesce(p.qual, '')) like '%has_any_role%')
      );
   if expected_policy_count <> 3 then
     raise exception 'Expected the three correctly scoped pv-documents write policies; found %', expected_policy_count;
