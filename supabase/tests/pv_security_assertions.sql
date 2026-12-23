@@ -56,16 +56,17 @@ begin
   end if;
 
   if exists (
-    select 1 from pg_policies
-    where schemaname = 'storage'
-      and tablename = 'objects'
-      and policyname in (
-        'pv_documents_storage_insert',
-        'pv_documents_storage_update',
-        'pv_documents_storage_delete'
-      )
+    select 1
+      from pg_policies p
+     where p.schemaname = 'storage'
+       and p.tablename = 'objects'
+       and p.cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+       and (
+         lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%pv-documents%'
+         or lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) not like '%bucket_id%'
+       )
   ) then
-    raise exception 'PV Storage write policies remain enabled';
+    raise exception 'A Storage write policy may still affect pv-documents or is not provably scoped to another bucket';
   end if;
 
   select public into bucket_public
