@@ -3,11 +3,24 @@ import { parseTemporaryArtifactName } from "./storage-artifacts.ts";
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "@supabase/supabase-js";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, x-access-code",
-};
+const ALLOWED_ORIGINS = new Set([
+  "https://focomues-iliad.fr",
+  "https://focomuesiliad-3-a9bf9.kinsta.page",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+]);
+
+function corsHeaders(origin: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-access-code",
+    "Vary": "Origin",
+  };
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -18,10 +31,10 @@ const supabase = createClient(
 const ELEVATED_ROLES = ["admin", "representant", "gestionnaire_documents"];
 const MAX_INDEX_TEXT = 1_000_000;
 
-function json(body: unknown, status = 200) {
+function json(body: unknown, status = 200, origin: string | null = null) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
   });
 }
 
@@ -120,7 +133,14 @@ function toSearchResult(row: { filename: string | null; original_filename: strin
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const origin = req.headers.get("Origin");
+  const respond = (body: unknown, status = 200) => json(body, status, origin);
+  if (req.method === "OPTIONS") {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+      return new Response("Forbidden", { status: 403, headers: corsHeaders(null) });
+    }
+    return new Response("ok", { headers: corsHeaders(origin) });
+  }
   const url = new URL(req.url);
 
   try {
@@ -128,28 +148,28 @@ Deno.serve(async (req) => {
     // sans jamais exposer le hash ni les documents).
     if (url.pathname.endsWith("/check-code")) {
       const valid = await isValidAccessCode(req.headers.get("x-access-code"));
-      return json({ valid });
+      return respond({ valid });
     }
 
     // Mise à jour du code d'accès partagé (réservée aux gestionnaires).
     if (url.pathname.endsWith("/set-code")) {
       const setUser = await getCaller(req.headers.get("Authorization") ?? "");
-      if (!setUser || !(await isElevated(setUser.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
+      if (!setUser || !(await isElevated(setUser.id))) return respond({ error: "Accès réservé aux gestionnaires" }, 403);
       const setBody = await req.json();
       const code = typeof setBody?.code === "string" ? setBody.code.trim() : "";
-      if (code.length < 4 || code.length > 200) return json({ error: "Le code doit contenir entre 4 et 200 caractères" }, 400);
+      if (code.length < 4 || code.length > 200) return respond({ error: "Le code doit contenir entre 4 et 200 caractères" }, 400);
       const codeHash = await sha256Hex(code);
       const { error: upsertError } = await supabase
         .from("pv_access")
         .upsert({ id: 1, code_hash: codeHash, updated_at: new Date().toISOString() });
       if (upsertError) throw upsertError;
-      return json({ success: true });
+      return respond({ success: true });
     }
 
     if (url.pathname.endsWith("/search")) {
       const searchUser = await getCaller(req.headers.get("Authorization") ?? "");
       if (!searchUser && !(await isValidAccessCode(req.headers.get("x-access-code")))) {
-        return json({ error: "Connexion ou code d'accès requis pour rechercher dans les PV" }, 401);
+        return respond({ error: "Connexion ou code d'accès requis pour rechercher dans les PV" }, 401);
       }
 
       const body = await req.json();
@@ -157,7 +177,7 @@ Deno.serve(async (req) => {
       const rawCount = Number(body?.match_count);
       const matchCount = Number.isFinite(rawCount) ? Math.min(20, Math.max(1, Math.floor(rawCount))) : 10;
       const docType = typeof body?.type === "string" && /^[A-Za-z]+$/.test(body.type) ? body.type : null;
-      if (!normalizedQuery) return json({ error: "Paramètre 'query' manquant" }, 400);
+      if (!normalizedQuery) return respond({ error: "Paramètre 'query' manquant" }, 400);
 
       // Nouveau moteur : RPC pv_search (classement par pertinence, accents
       // ignorés, tolérance aux fautes de frappe, filtre par type de document).
@@ -166,7 +186,7 @@ Deno.serve(async (req) => {
         p_match_count: matchCount,
         p_type: docType,
       });
-      if (!rpcError) return json({ results: rpcData ?? [] });
+      if (!rpcError) return respond({ results: rpcData ?? [] });
 
       console.warn("pv_search indisponible, bascule sur l'ancien moteur :", rpcError.message);
 
@@ -200,18 +220,18 @@ Deno.serve(async (req) => {
         if (!resultsByChunk.has(key)) resultsByChunk.set(key, toSearchResult(row, 1));
       }
 
-      return json({ results: Array.from(resultsByChunk.values()).slice(0, matchCount) });
+      return respond({ results: Array.from(resultsByChunk.values()).slice(0, matchCount) });
     }
 
     if (url.pathname.endsWith("/download")) {
       const dlUser = await getCaller(req.headers.get("Authorization") ?? "");
       if (!dlUser && !(await isValidAccessCode(req.headers.get("x-access-code")))) {
-        return json({ error: "Connexion ou code d'accès requis" }, 401);
+        return respond({ error: "Connexion ou code d'accès requis" }, 401);
       }
       const dlBody = await req.json();
       const filename = typeof dlBody?.filename === "string" ? dlBody.filename : "";
       if (!isSafeStoragePath(filename)) {
-        return json({ error: "Chemin de fichier invalide" }, 400);
+        return respond({ error: "Chemin de fichier invalide" }, 400);
       }
       // Ne pas signer un chemin arbitraire du bucket : le fichier doit
       // correspondre à un document actuellement indexé dans pv_documents.
@@ -222,17 +242,17 @@ Deno.serve(async (req) => {
         .limit(1)
         .maybeSingle();
       if (lookupError) throw lookupError;
-      if (!indexedDocument) return json({ error: "Document introuvable" }, 404);
+      if (!indexedDocument) return respond({ error: "Document introuvable" }, 404);
 
       const { data: urlData, error: urlError } = await supabase.storage
         .from("pv-documents")
         .createSignedUrl(filename, 120);
-      if (urlError || !urlData?.signedUrl) return json({ error: "Lien de téléchargement indisponible" }, 404);
-      return json({ url: urlData.signedUrl });
+      if (urlError || !urlData?.signedUrl) return respond({ error: "Lien de téléchargement indisponible" }, 404);
+      return respond({ url: urlData.signedUrl });
     }
 
     const authUser = await getCaller(req.headers.get("Authorization") ?? "");
-    if (!authUser || !(await isElevated(authUser.id))) return json({ error: "Accès réservé aux gestionnaires" }, 403);
+    if (!authUser || !(await isElevated(authUser.id))) return respond({ error: "Accès réservé aux gestionnaires" }, 403);
 
     // Upload du PDF dans un chemin de staging unique. Le chemin final est
     // fourni uniquement pour lier strictement le staging à son document cible.
@@ -243,19 +263,19 @@ Deno.serve(async (req) => {
       const file = form.get("file");
       if (typeof filename !== "string" || !isSafeStoragePath(filename) ||
           typeof stagingPath !== "string" || !isOperationPath(stagingPath, filename, "upload")) {
-        return json({ error: "Chemin de staging invalide" }, 400);
+        return respond({ error: "Chemin de staging invalide" }, 400);
       }
-      if (!(file instanceof File)) return json({ error: "Fichier PDF manquant" }, 400);
+      if (!(file instanceof File)) return respond({ error: "Fichier PDF manquant" }, 400);
       const MAX_PDF_BYTES = 25 * 1024 * 1024;
       if (file.size <= 0 || file.size > MAX_PDF_BYTES) {
-        return json({ error: "Le PDF doit peser entre 1 octet et 25 Mo" }, 413);
+        return respond({ error: "Le PDF doit peser entre 1 octet et 25 Mo" }, 413);
       }
       if (file.type && file.type !== "application/pdf") {
-        return json({ error: "Seuls les fichiers PDF sont acceptés" }, 415);
+        return respond({ error: "Seuls les fichiers PDF sont acceptés" }, 415);
       }
       const header = new Uint8Array(await file.slice(0, 5).arrayBuffer());
       if (new TextDecoder().decode(header) !== "%PDF-") {
-        return json({ error: "Le contenu du fichier n'est pas un PDF valide" }, 415);
+        return respond({ error: "Le contenu du fichier n'est pas un PDF valide" }, 415);
       }
       const { data: uploaded, error: uploadError } = await supabase.storage
         .from("pv-documents")
@@ -264,7 +284,7 @@ Deno.serve(async (req) => {
           contentType: "application/pdf",
         });
       if (uploadError) throw uploadError;
-      return json({ success: true, action: "storage-upload-staging", path: uploaded.path });
+      return respond({ success: true, action: "storage-upload-staging", path: uploaded.path });
     }
 
     const body = await req.json();
@@ -331,7 +351,7 @@ Deno.serve(async (req) => {
       };
       await scanFolder("", 0);
       artifacts.sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? ""));
-      return json({ artifacts, read_only: true });
+      return respond({ artifacts, read_only: true });
     }
 
     // Verrouillage distribué par document : seul le détenteur du token peut libérer.
@@ -339,9 +359,9 @@ Deno.serve(async (req) => {
       const lockFilename = typeof body.filename === "string" ? body.filename : "";
       const lockToken = typeof body.token === "string" ? body.token : "";
       if (!isSafeStoragePath(lockFilename)) {
-        return json({ error: "Chemin de fichier invalide" }, 400);
+        return respond({ error: "Chemin de fichier invalide" }, 400);
       }
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) return json({ error: "Jeton de verrou invalide" }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) return respond({ error: "Jeton de verrou invalide" }, 400);
       const { data: acquired, error: lockError } = await supabase.rpc("pv_document_lock", {
         p_filename: lockFilename,
         p_token: lockToken,
@@ -349,12 +369,12 @@ Deno.serve(async (req) => {
       });
       if (lockError) throw lockError;
       if (body.action === "lock-acquire" && acquired !== true) {
-        return json({ error: "Ce PDF est déjà en cours de modification par une autre opération. Réessayez plus tard." }, 409);
+        return respond({ error: "Ce PDF est déjà en cours de modification par une autre opération. Réessayez plus tard." }, 409);
       }
       if (body.action === "lock-release" && acquired !== true) {
-        return json({ error: "Le verrou n’a pas été libéré : jeton absent ou non correspondant." }, 409);
+        return respond({ error: "Le verrou n’a pas été libéré : jeton absent ou non correspondant." }, 409);
       }
-      return json({ success: true });
+      return respond({ success: true });
     }
 
     if (body?.action === "storage-move") {
@@ -363,22 +383,22 @@ Deno.serve(async (req) => {
       const destinationPath = typeof body.destinationPath === "string" ? body.destinationPath : "";
       const token = typeof body.token === "string" ? body.token : "";
       if (!isSafeStoragePath(filename) || !isSafeStoragePath(sourcePath) || !isSafeStoragePath(destinationPath)) {
-        return json({ error: "Chemin de fichier invalide" }, 400);
+        return respond({ error: "Chemin de fichier invalide" }, 400);
       }
-      if (!isUuidV4(token)) return json({ error: "Jeton de verrou invalide" }, 400);
+      if (!isUuidV4(token)) return respond({ error: "Jeton de verrou invalide" }, 400);
 
       const allowedMove =
         (sourcePath === filename && isOperationPath(destinationPath, filename, "backup")) ||
         (isOperationPath(sourcePath, filename, "upload") && destinationPath === filename) ||
         (isOperationPath(sourcePath, filename, "backup") && destinationPath === filename);
-      if (!allowedMove) return json({ error: "Déplacement non autorisé pour ce document" }, 400);
+      if (!allowedMove) return respond({ error: "Déplacement non autorisé pour ce document" }, 400);
       if (!(await assertDocumentLock(filename, token))) {
-        return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+        return respond({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
       }
 
       const { error: moveError } = await supabase.storage.from("pv-documents").move(sourcePath, destinationPath);
       if (moveError) throw moveError;
-      return json({ success: true, action: "storage-move", filename, sourcePath, destinationPath });
+      return respond({ success: true, action: "storage-move", filename, sourcePath, destinationPath });
     }
 
     if (body?.action === "storage-remove") {
@@ -386,28 +406,28 @@ Deno.serve(async (req) => {
       const path = typeof body.path === "string" ? body.path : "";
       const token = typeof body.token === "string" ? body.token : "";
       if (!isSafeStoragePath(filename) || !isSafeStoragePath(path)) {
-        return json({ error: "Chemin de fichier invalide" }, 400);
+        return respond({ error: "Chemin de fichier invalide" }, 400);
       }
-      if (!isUuidV4(token)) return json({ error: "Jeton de verrou invalide" }, 400);
+      if (!isUuidV4(token)) return respond({ error: "Jeton de verrou invalide" }, 400);
       const allowedPath = path === filename ||
         isOperationPath(path, filename, "upload") ||
         isOperationPath(path, filename, "backup");
-      if (!allowedPath) return json({ error: "Suppression non autorisée pour ce document" }, 400);
+      if (!allowedPath) return respond({ error: "Suppression non autorisée pour ce document" }, 400);
       if (!(await assertDocumentLock(filename, token))) {
-        return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+        return respond({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
       }
 
       const { error: removeError } = await supabase.storage.from("pv-documents").remove([path]);
       if (removeError) throw removeError;
-      return json({ success: true, action: "storage-remove", filename, path });
+      return respond({ success: true, action: "storage-remove", filename, path });
     }
 
     if (body?.action === "delete-index") {
       const deleteFilename = typeof body.filename === "string" ? body.filename : "";
       const deleteToken = typeof body.token === "string" ? body.token : "";
-      if (!isSafeStoragePath(deleteFilename)) return json({ error: "Chemin de fichier invalide" }, 400);
+      if (!isSafeStoragePath(deleteFilename)) return respond({ error: "Chemin de fichier invalide" }, 400);
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deleteToken)) {
-        return json({ error: "Jeton de verrou requis pour supprimer l'index" }, 400);
+        return respond({ error: "Jeton de verrou requis pour supprimer l'index" }, 400);
       }
       const { data: lockOwned, error: lockError } = await supabase.rpc("pv_document_lock", {
         p_filename: deleteFilename,
@@ -415,20 +435,20 @@ Deno.serve(async (req) => {
         p_action: "acquire",
       });
       if (lockError) throw lockError;
-      if (lockOwned !== true) return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+      if (lockOwned !== true) return respond({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
       const { error: deleteError } = await supabase.from("pv_documents").delete().eq("filename", deleteFilename);
       if (deleteError) throw deleteError;
-      return json({ success: true, filename: deleteFilename });
+      return respond({ success: true, filename: deleteFilename });
     }
 
     const { filename, original_filename } = body;
-    if (typeof filename !== "string" || !isSafeStoragePath(filename)) return json({ error: "Chemin de fichier invalide" }, 400);
+    if (typeof filename !== "string" || !isSafeStoragePath(filename)) return respond({ error: "Chemin de fichier invalide" }, 400);
 
     // Every indexing write must prove ownership of the distributed document lock.
     // Re-acquiring with the same token is idempotent and refreshes the lease.
     const lockToken = typeof body.lockToken === "string" ? body.lockToken : "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(lockToken)) {
-      return json({ error: "Jeton de verrou requis pour indexer ce PDF" }, 400);
+      return respond({ error: "Jeton de verrou requis pour indexer ce PDF" }, 400);
     }
     const { data: lockOwned, error: lockCheckError } = await supabase.rpc("pv_document_lock", {
       p_filename: filename,
@@ -436,29 +456,29 @@ Deno.serve(async (req) => {
       p_action: "acquire",
     });
     if (lockCheckError) throw lockCheckError;
-    if (lockOwned !== true) return json({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
+    if (lockOwned !== true) return respond({ error: "Verrou du PDF absent ou détenu par une autre opération" }, 409);
 
     let text: string = typeof body.text === "string" ? body.text : "";
-    if (text.length > MAX_INDEX_TEXT) return json({ error: "Texte trop volumineux" }, 413);
+    if (text.length > MAX_INDEX_TEXT) return respond({ error: "Texte trop volumineux" }, 413);
 
     if ((!text || text.trim().length === 0) && typeof body.storagePath === "string") {
-      if (!isSafeStoragePath(body.storagePath)) return json({ error: "Chemin de stockage invalide" }, 400);
+      if (!isSafeStoragePath(body.storagePath)) return respond({ error: "Chemin de stockage invalide" }, 400);
       const { data, error: dlError } = await supabase.storage.from("pv-documents").download(body.storagePath);
       if (dlError || !data) throw new Error("Impossible de télécharger le PDF");
       const bytes = new Uint8Array(await data.arrayBuffer());
       text = extractTextFromPdfBytes(bytes);
-      if (text.trim().length < 100) return json({ error: "PDF vide ou scanné — extraction impossible côté serveur" }, 400);
+      if (text.trim().length < 100) return respond({ error: "PDF vide ou scanné — extraction impossible côté serveur" }, 400);
     }
 
-    if (!text.trim()) return json({ error: "Paramètre 'text' manquant ou vide" }, 400);
+    if (!text.trim()) return respond({ error: "Paramètre 'text' manquant ou vide" }, 400);
 
     let chunks: string[];
     try {
       chunks = chunkText(text);
     } catch (chunkError) {
-      return json({ error: chunkError instanceof Error ? chunkError.message : "Document trop volumineux pour l’indexation" }, 413);
+      return respond({ error: chunkError instanceof Error ? chunkError.message : "Document trop volumineux pour l’indexation" }, 413);
     }
-    if (chunks.length === 0) return json({ error: "Aucun texte exploitable à indexer" }, 400);
+    if (chunks.length === 0) return respond({ error: "Aucun texte exploitable à indexer" }, 400);
 
     const chunkPayload = chunks.map((content, chunk_index) => ({ chunk_index, content }));
     const { data: indexedCount, error: indexError } = await supabase.rpc("pv_replace_document_chunks", {
@@ -473,9 +493,9 @@ Deno.serve(async (req) => {
     if (Number(indexedCount) !== chunks.length) {
       throw new Error("Indexation incomplète : le nombre de sections enregistrées est inattendu");
     }
-    return json({ success: true, filename, chunks_indexed: chunks.length });
+    return respond({ success: true, filename, chunks_indexed: chunks.length });
   } catch (err) {
     console.error(err);
-    return json({ error: err instanceof Error ? err.message : "Erreur inconnue" }, 500);
+    return respond({ error: err instanceof Error ? err.message : "Erreur inconnue" }, 500);
   }
 });
