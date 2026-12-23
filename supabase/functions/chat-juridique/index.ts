@@ -7,7 +7,7 @@ import {
   getAllowedCorsHeaders,
   isValidSessionToken,
   sha256Hex,
-  type ChatMessage,
+  validateStoredChatHistory,
 } from "../_shared/chatSessionSecurity.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -138,24 +138,6 @@ Je fonctionne actuellement en mode interne, sans appel à une API IA externe. Je
 Reformulez votre question avec quelques mots-clés, ou contactez directement FO COM via la page Contact ou Mes réclamations pour une analyse personnalisée.`;
 }
 
-function validStoredHistory(value: unknown): ChatMessage[] | null {
-  if (!Array.isArray(value) || value.length > CHAT_MAX_MESSAGES - 2) return null;
-  const messages: ChatMessage[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object" ||
-        (item.role !== "user" && item.role !== "assistant") ||
-        typeof item.content !== "string") return null;
-    const content = item.content.trim();
-    if (!content || content.length > CHAT_MAX_MESSAGE_LENGTH) return null;
-    messages.push({ role: item.role, content });
-  }
-  // Conversations are persisted only as complete user/assistant pairs.
-  if (messages.length % 2 !== 0 ||
-      messages.some((message, index) => message.role !== (index % 2 === 0 ? "user" : "assistant"))) {
-    return null;
-  }
-  return messages;
-}
 
 async function readLimitedJson(req: Request): Promise<unknown> {
   const declaredLength = Number(req.headers.get("content-length") ?? "0");
@@ -237,7 +219,7 @@ serve(async (req) => {
     if (readError) throw readError;
     if (!session) return json({ error: "Session introuvable" }, 404, corsHeaders);
 
-    const history = validStoredHistory(session.messages);
+    const history = validateStoredChatHistory(session.messages);
     if (!history) return json({ error: "Historique de session invalide" }, 409, corsHeaders);
     if (history.length + 2 > CHAT_MAX_MESSAGES) {
       return json({ error: "Cette conversation a atteint sa limite. Démarrez une nouvelle conversation." }, 409, corsHeaders);
