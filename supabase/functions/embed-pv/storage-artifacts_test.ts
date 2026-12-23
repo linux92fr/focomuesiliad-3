@@ -1,4 +1,8 @@
-import { assertEquals } from "jsr:@std/assert";
+function assertEquals(actual: unknown, expected: unknown) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`);
+  }
+}
 import { parseTemporaryArtifactName } from "./storage-artifacts.ts";
 
 const uuid = "123e4567-e89b-42d3-a456-426614174000";
