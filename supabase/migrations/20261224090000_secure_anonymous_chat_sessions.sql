@@ -94,32 +94,66 @@ grant execute on function public.consume_chat_rate_limit(text, integer, integer)
   to service_role;
 
 -- Bounded maintenance for server-side security metadata.
--- Expired credentials are retained for seven days for operational diagnosis;
--- rate-limit counters inactive for two days are discarded.
--- This function must be invoked by a trusted scheduler using service_role.
+-- Delete expired sessions (and their feedback/credentials via FK cascade) after
+-- a seven-day grace period. Delete inactive rate-limit counters after two days.
+-- Each loop iteration removes at most 500 parent rows and 500 counter rows.
+-- Invoke periodically from a trusted scheduler using service_role.
 create or replace function public.cleanup_anonymous_chat_security_data()
 returns table (
-  credentials_deleted bigint,
+  sessions_deleted bigint,
   rate_limit_rows_deleted bigint
 )
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
+declare
+  v_deleted integer;
 begin
-  delete from public.chat_session_credentials
-  where expires_at < clock_timestamp() - interval '7 days';
-  get diagnostics credentials_deleted = row_count;
+  sessions_deleted := 0;
+  rate_limit_rows_deleted := 0;
 
-  delete from public.chat_rate_limits
-  where updated_at < clock_timestamp() - interval '2 days';
-  get diagnostics rate_limit_rows_deleted = row_count;
+  loop
+    with expired_sessions as (
+      select s.id
+      from public.chat_sessions s
+      join public.chat_session_credentials c on c.session_id = s.id
+      where c.expires_at < clock_timestamp() - interval '7 days'
+      order by c.expires_at
+      limit 500
+    )
+    delete from public.chat_sessions s
+    using expired_sessions e
+    where s.id = e.id;
+
+    get diagnostics v_deleted = row_count;
+    sessions_deleted := sessions_deleted + v_deleted;
+    exit when v_deleted = 0;
+  end loop;
+
+  loop
+    with stale_limits as (
+      select key_hash
+      from public.chat_rate_limits
+      where updated_at < clock_timestamp() - interval '2 days'
+      order by updated_at
+      limit 500
+    )
+    delete from public.chat_rate_limits r
+    using stale_limits s
+    where r.key_hash = s.key_hash;
+
+    get diagnostics v_deleted = row_count;
+    rate_limit_rows_deleted := rate_limit_rows_deleted + v_deleted;
+    exit when v_deleted = 0;
+  end loop;
+
   return next;
 end;
-$;
+$$;
 
 comment on function public.cleanup_anonymous_chat_security_data() is
-  'Deletes expired anonymous-chat credentials after a seven-day grace period and inactive rate-limit counters after two days. Invoke from a trusted service_role scheduler.';
+  'Deletes expired anonymous-chat sessions and cascading feedback/credentials after a seven-day grace period, plus rate-limit counters inactive for two days. Invoke periodically from a trusted service_role scheduler.';
 
 revoke all on function public.cleanup_anonymous_chat_security_data()
   from public, anon, authenticated;
