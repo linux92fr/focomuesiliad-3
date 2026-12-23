@@ -10,9 +10,32 @@
 -- Scope every change to the three policies observed on storage.objects for
 -- bucket_id = 'pv-documents'. Do not alter policies for other buckets.
 
-drop policy if exists pv_documents_storage_insert on storage.objects;
-drop policy if exists pv_documents_storage_update on storage.objects;
-drop policy if exists pv_documents_storage_delete on storage.objects;
+do $
+declare
+  expected_policy_count integer;
+begin
+  select count(*)
+    into expected_policy_count
+    from pg_policies
+   where schemaname = 'storage'
+     and tablename = 'objects'
+     and policyname in (
+       'pv_documents_storage_insert',
+       'pv_documents_storage_update',
+       'pv_documents_storage_delete'
+     );
+
+  if expected_policy_count <> 3 then
+    raise exception
+      'Expected all 3 pv-documents write policies before hardening; found %',
+      expected_policy_count;
+  end if;
+end
+$;
+
+drop policy pv_documents_storage_insert on storage.objects;
+drop policy pv_documents_storage_update on storage.objects;
+drop policy pv_documents_storage_delete on storage.objects;
 
 -- Intentionally do not create authenticated INSERT, UPDATE or DELETE policies.
 -- Direct client mutations must fail after this migration. Authenticated reads
