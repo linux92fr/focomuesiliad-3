@@ -1,0 +1,61 @@
+import {
+  createSessionToken,
+  getAllowedCorsHeaders,
+  isSha256Hex,
+  isValidSessionToken,
+  sha256Hex,
+  validateChatMessages,
+} from "./chatSessionSecurity.ts";
+
+Deno.test("chat session token is random-format and URL-safe", () => {
+  const token = createSessionToken();
+  if (!isValidSessionToken(token)) throw new Error("generated token is invalid");
+  if (token.includes("+") || token.includes("/") || token.includes("=")) {
+    throw new Error("token is not base64url");
+  }
+});
+
+Deno.test("chat session token validator rejects weak or malformed values", () => {
+  for (const token of ["", "abc", "a".repeat(42), "a".repeat(44), "x".repeat(42) + "+"]) {
+    if (isValidSessionToken(token)) throw new Error("accepted malformed token");
+  }
+});
+
+Deno.test("SHA-256 hash is lowercase hex", async () => {
+  const digest = await sha256Hex("focom3-test");
+  if (!isSha256Hex(digest) || digest.length !== 64) {
+    throw new Error("invalid SHA-256 digest");
+  }
+});
+
+Deno.test("chat message validation enforces role, size, and final user message", () => {
+  const valid = validateChatMessages([{ role: "user", content: "Bonjour" }]);
+  if (!valid || valid[0].content !== "Bonjour") throw new Error("valid message rejected");
+
+  const invalidCases: unknown[] = [
+    null,
+    [],
+    [{ role: "system", content: "no" }],
+    [{ role: "user", content: "   " }],
+    [{ role: "user", content: "x".repeat(4001) }],
+    [{ role: "assistant", content: "answer" }],
+    Array.from({ length: 41 }, () => ({ role: "user", content: "x" })),
+  ];
+  for (const value of invalidCases) {
+    if (validateChatMessages(value) !== null) {
+      throw new Error("invalid message payload accepted");
+    }
+  }
+});
+
+Deno.test("CORS rejects empty allowlists and unlisted origins", () => {
+  if (getAllowedCorsHeaders("https://evil.example", []) !== null) {
+    throw new Error("empty allowlist must reject browser origins");
+  }
+  if (getAllowedCorsHeaders("https://evil.example", ["https://focomues-iliad.fr"]) !== null) {
+    throw new Error("unlisted origin accepted");
+  }
+  if (!getAllowedCorsHeaders("https://focomues-iliad.fr", ["https://focomues-iliad.fr"])) {
+    throw new Error("configured origin rejected");
+  }
+});
