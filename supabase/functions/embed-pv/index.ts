@@ -304,7 +304,10 @@ Deno.serve(async (req) => {
             const basename = filename.slice(prefix ? prefix.length + 1 : 0);
             const { data: finalObject, error: finalError } = await bucket.list(prefix, { search: basename, limit: 100 });
             if (finalError) throw finalError;
-            const finalExists = (finalObject ?? []).some((candidate) => candidate.name === basename && !!candidate.metadata);
+            const finalPage = finalObject ?? [];
+            const exactFinalMatch = finalPage.some((candidate) => candidate.name === basename && !!candidate.metadata);
+            // A full search page may be truncated; absence is then unknown, not false.
+            const finalExists = exactFinalMatch ? true : finalPage.length < 100 ? false : null;
             const { count, error: indexError } = await supabase
               .from("pv_documents")
               .select("filename", { count: "exact", head: true })
