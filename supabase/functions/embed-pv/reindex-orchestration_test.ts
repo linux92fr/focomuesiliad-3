@@ -1,5 +1,6 @@
 import {
   reindexDocument,
+  type ReindexDocumentDependencies,
   type ReindexHttpResult,
 } from "../../../src/lib/pv/reindex-document.ts";
 
@@ -11,7 +12,7 @@ function response(status: number, body: Record<string, unknown> = {}): ReindexHt
   return { ok: status >= 200 && status < 300, status, body };
 }
 
-function dependencies(overrides: Record<string, unknown> = {}) {
+function dependencies(overrides: Partial<ReindexDocumentDependencies<Uint8Array>> = {}) {
   const events: string[] = [];
   const deps = {
     filename: "2026/pv-test.pdf",
