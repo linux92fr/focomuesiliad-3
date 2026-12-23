@@ -5,11 +5,13 @@ on:
     branches:
       - main
       - "audit/**"
+      - "fix/**"
       - "security/**"
       - "maintenance/security-assets-optimization"
   pull_request:
     branches:
       - main
+      - "security/**"
 
 permissions:
   contents: read
