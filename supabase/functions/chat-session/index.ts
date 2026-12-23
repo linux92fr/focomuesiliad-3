@@ -90,9 +90,11 @@ async function handleCreate(payload: Record<string, unknown>, req: Request) {
   const tokenHash = await sha256Hex(token);
   const expiresAt = new Date(Date.now() + CHAT_SESSION_TOKEN_TTL_DAYS * 86400_000).toISOString();
 
+  const sessionId = crypto.randomUUID();
   const { data: session, error: sessionError } = await supabase
     .from("chat_sessions")
     .insert({
+      id: sessionId,
       theme_id: payload.themeId ?? null,
       messages: [],
       updated_at: new Date().toISOString(),
