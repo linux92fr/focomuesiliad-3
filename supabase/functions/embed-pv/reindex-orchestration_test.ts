@@ -118,11 +118,15 @@ Deno.test("releases the acquired lock after download or extraction failure", asy
   }
 });
 
-Deno.test("does not index when lease renewal is refused", async () => {
+Deno.test("attempts token-scoped release when lease renewal is refused", async () => {
   const { deps, events } = dependencies({
     renewLock: () => {
       events.push("renew");
       return Promise.resolve(response(409, { error: "Verrou perdu" }));
+    },
+    releaseLock: (_filename: string, token: string) => {
+      events.push(`release:${token}`);
+      return Promise.resolve();
     },
   });
   try {
@@ -131,7 +135,27 @@ Deno.test("does not index when lease renewal is refused", async () => {
     // Expected.
   }
   assert(!events.includes("index"), "Index must not run without a renewed lock");
-  assert(events.at(-1) !== "release", "A refused renewal must not release another holder's lock");
+  assert(events.at(-1) === `release:${deps.token}`, "Release must use the original token");
+});
+
+Deno.test("attempts token-scoped release after a renewal server error", async () => {
+  const { deps, events } = dependencies({
+    renewLock: () => {
+      events.push("renew");
+      return Promise.resolve(response(500, { error: "Temporary database error" }));
+    },
+    releaseLock: (_filename: string, token: string) => {
+      events.push(`release:${token}`);
+      return Promise.resolve();
+    },
+  });
+  try {
+    await reindexDocument(deps);
+  } catch {
+    // Expected.
+  }
+  assert(!events.includes("index"), "Index must not run after renewal failure");
+  assert(events.at(-1) === `release:${deps.token}`, "Release must use the original token");
 });
 
 Deno.test("keeps the lock after a server error during indexing", async () => {
