@@ -110,43 +110,34 @@ as $$
 declare
   v_deleted integer;
 begin
-  sessions_deleted := 0;
-  rate_limit_rows_deleted := 0;
+  -- One bounded batch per invocation; revoked credentials are eligible too.
+  with expired_sessions as (
+    select s.id
+    from public.chat_sessions s
+    join public.chat_session_credentials c on c.session_id = s.id
+    where c.expires_at < clock_timestamp() - interval '7 days'
+       or c.revoked_at < clock_timestamp() - interval '7 days'
+    order by least(c.expires_at, coalesce(c.revoked_at, c.expires_at))
+    limit 500
+  )
+  delete from public.chat_sessions s
+  using expired_sessions e
+  where s.id = e.id;
+  get diagnostics v_deleted = row_count;
+  sessions_deleted := v_deleted;
 
-  loop
-    with expired_sessions as (
-      select s.id
-      from public.chat_sessions s
-      join public.chat_session_credentials c on c.session_id = s.id
-      where c.expires_at < clock_timestamp() - interval '7 days'
-      order by c.expires_at
-      limit 500
-    )
-    delete from public.chat_sessions s
-    using expired_sessions e
-    where s.id = e.id;
-
-    get diagnostics v_deleted = row_count;
-    sessions_deleted := sessions_deleted + v_deleted;
-    exit when v_deleted = 0;
-  end loop;
-
-  loop
-    with stale_limits as (
-      select key_hash
-      from public.chat_rate_limits
-      where updated_at < clock_timestamp() - interval '2 days'
-      order by updated_at
-      limit 500
-    )
-    delete from public.chat_rate_limits r
-    using stale_limits s
-    where r.key_hash = s.key_hash;
-
-    get diagnostics v_deleted = row_count;
-    rate_limit_rows_deleted := rate_limit_rows_deleted + v_deleted;
-    exit when v_deleted = 0;
-  end loop;
+  with stale_limits as (
+    select key_hash
+    from public.chat_rate_limits
+    where updated_at < clock_timestamp() - interval '2 days'
+    order by updated_at
+    limit 500
+  )
+  delete from public.chat_rate_limits r
+  using stale_limits s
+  where r.key_hash = s.key_hash;
+  get diagnostics v_deleted = row_count;
+  rate_limit_rows_deleted := v_deleted;
 
   return next;
 end;
