@@ -7,7 +7,7 @@ export const ALLOWED_ORIGINS = new Set([
 
 export const ELEVATED_ROLES = ["admin", "representant", "gestionnaire_documents"] as const;
 
-export function isAllowedOrigin(origin: string | null): boolean {
+export function isAllowedOrigin(origin: string | null): origin is string {
   return origin !== null && ALLOWED_ORIGINS.has(origin);
 }
 
