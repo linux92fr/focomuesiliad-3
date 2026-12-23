@@ -5,6 +5,7 @@ import {
   CHAT_MAX_MESSAGE_LENGTH,
   CHAT_MAX_MESSAGES,
   getAllowedCorsHeaders,
+  hmacSha256Hex,
   isValidSessionToken,
   sha256Hex,
   validateStoredChatHistory,
@@ -37,7 +38,7 @@ function isUuid(value: unknown): value is string {
 
 async function consumeRateLimit(key: string, windowSeconds: number, maxRequests: number) {
   if (!supabase) throw new Error("Supabase server configuration missing");
-  const keyHash = await sha256Hex(key);
+  const keyHash = await hmacSha256Hex(SERVICE_ROLE_KEY, key);
   const { data, error } = await supabase.rpc("consume_chat_rate_limit", {
     p_key_hash: keyHash,
     p_window_seconds: windowSeconds,
