@@ -5,6 +5,7 @@ import {
   isValidSessionToken,
   sha256Hex,
   validateChatMessages,
+  validateStoredChatHistory,
 } from "./chatSessionSecurity.ts";
 
 Deno.test("chat session token is random-format and URL-safe", () => {
@@ -57,5 +58,30 @@ Deno.test("CORS rejects empty allowlists and unlisted origins", () => {
   }
   if (!getAllowedCorsHeaders("https://focomues-iliad.fr", ["https://focomues-iliad.fr"])) {
     throw new Error("configured origin rejected");
+  }
+});
+
+Deno.test("stored chat history accepts only complete user/assistant pairs", () => {
+  const valid = validateStoredChatHistory([
+    { role: "user", content: "Question" },
+    { role: "assistant", content: "Réponse" },
+  ]);
+  if (!valid || valid.length !== 2) throw new Error("valid stored history rejected");
+
+  const invalidCases: unknown[] = [
+    null,
+    [{ role: "user", content: "Question" }],
+    [{ role: "assistant", content: "Réponse" }, { role: "user", content: "Question" }],
+    [{ role: "user", content: " " }, { role: "assistant", content: "Réponse" }],
+    [{ role: "user", content: "Question" }, { role: "assistant", content: "x".repeat(4001) }],
+    Array.from({ length: 40 }, (_, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: "message",
+    })),
+  ];
+  for (const value of invalidCases) {
+    if (validateStoredChatHistory(value) !== null) {
+      throw new Error("invalid stored history accepted");
+    }
   }
 });
