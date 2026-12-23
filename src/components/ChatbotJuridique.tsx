@@ -158,8 +158,10 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
     } catch (err) {
       const message = err instanceof Error ? err.message : "Une erreur s'est produite.";
       setError(message);
-      // Keep the unsent question visible; the server remains the source of truth.
-      setMessages((current) => current.length > messages.length ? current : [...messages, { role: "user", content }]);
+      // Restore the last confirmed server history and keep the failed question
+      // in the input so retrying cannot silently duplicate or skip a turn.
+      setMessages(messages);
+      setInput(content);
     } finally {
       setLoading(false);
     }
