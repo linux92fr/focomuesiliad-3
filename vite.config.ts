@@ -8,7 +8,12 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "0.0.0.0",
     port: 3000,
-    allowedHosts: true,
+    allowedHosts: [
+      "focomues-iliad.fr",
+      "focomuesiliad-3-a9bf9.kinsta.page",
+      "localhost",
+      "127.0.0.1",
+    ],
   },
   plugins: [
     react(),
