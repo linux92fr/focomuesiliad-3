@@ -15,19 +15,19 @@ begin
    where p.schemaname = 'storage' and p.tablename = 'objects'
      and (
        (p.policyname = 'pv_documents_storage_insert' and p.cmd = 'INSERT'
-         and p.roles @> array['authenticated']
+         and p.roles @> array['authenticated']::name[]
          and lower(coalesce(p.with_check, '')) like '%bucket_id%'
          and lower(coalesce(p.with_check, '')) like '%pv-documents%'
          and lower(coalesce(p.with_check, '')) like '%has_any_role%')
        or
        (p.policyname = 'pv_documents_storage_update' and p.cmd = 'UPDATE'
-         and p.roles @> array['authenticated']
+         and p.roles @> array['authenticated']::name[]
          and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%bucket_id%'
          and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%pv-documents%'
          and lower(coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) like '%has_any_role%')
        or
        (p.policyname = 'pv_documents_storage_delete' and p.cmd = 'DELETE'
-         and p.roles @> array['authenticated']
+         and p.roles @> array['authenticated']::name[]
          and lower(coalesce(p.qual, '')) like '%bucket_id%'
          and lower(coalesce(p.qual, '')) like '%pv-documents%'
          and lower(coalesce(p.qual, '')) like '%has_any_role%')
