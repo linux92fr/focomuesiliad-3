@@ -732,6 +732,7 @@ function AdminPVDepotContent() {
 
   const reindex = async (filePath: string) => {
     const lockToken = crypto.randomUUID();
+    let lockAttempted = false;
     let lockAcquired = false;
     let indexOutcomeUnknown = false;
     setStatus(filePath, { path: filePath, status: "indexing", message: "Téléchargement..." });
@@ -747,6 +748,7 @@ function AdminPVDepotContent() {
       console.log(`[REINDEX] path=${filePath} text.length=${text?.length} usedOcr=${usedOcr}`);
       setStatus(filePath, { path: filePath, status: "indexing", message: "Verrouillage du document..." });
       const authHeader = await getAuthHeader();
+      lockAttempted = true;
       const lockResponse = await fetch(EDGE_FUNCTION_URL, {
         method: "POST",
         headers: { ...authHeader, "Content-Type": "application/json" },
