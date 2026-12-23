@@ -10,7 +10,7 @@
 -- Scope every change to the three policies observed on storage.objects for
 -- bucket_id = 'pv-documents'. Do not alter policies for other buckets.
 
-do $
+do $guard$
 declare
   expected_policy_count integer;
 begin
@@ -31,8 +31,7 @@ begin
       expected_policy_count;
   end if;
 end
-$;
-
+$guard$;
 drop policy pv_documents_storage_insert on storage.objects;
 drop policy pv_documents_storage_update on storage.objects;
 drop policy pv_documents_storage_delete on storage.objects;
