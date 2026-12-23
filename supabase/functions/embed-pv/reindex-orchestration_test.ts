@@ -17,28 +17,29 @@ function dependencies(overrides: Partial<ReindexDocumentDependencies<Uint8Array>
   const deps = {
     filename: "2026/pv-test.pdf",
     token: "123e4567-e89b-42d3-a456-426614174000",
-    acquireLock: async () => {
+    acquireLock: () => {
       events.push("acquire");
-      return response(200);
+      return Promise.resolve(response(200));
     },
-    download: async () => {
+    download: () => {
       events.push("download");
-      return new Uint8Array([1, 2, 3]);
+      return Promise.resolve(new Uint8Array([1, 2, 3]));
     },
-    extractText: async () => {
+    extractText: () => {
       events.push("extract");
-      return { text: "Texte de test suffisamment long.", usedOcr: false };
+      return Promise.resolve({ text: "Texte de test suffisamment long.", usedOcr: false });
     },
-    renewLock: async () => {
+    renewLock: () => {
       events.push("renew");
-      return response(200);
+      return Promise.resolve(response(200));
     },
-    index: async () => {
+    index: () => {
       events.push("index");
-      return response(200, { chunks_indexed: 2 });
+      return Promise.resolve(response(200, { chunks_indexed: 2 }));
     },
-    releaseLock: async () => {
+    releaseLock: () => {
       events.push("release");
+      return Promise.resolve();
     },
     ...overrides,
   };
@@ -57,9 +58,9 @@ Deno.test("acquires the lock before download and renews it before indexing", asy
 
 Deno.test("does not download or release when acquisition is definitively refused", async () => {
   const { deps, events } = dependencies({
-    acquireLock: async () => {
+    acquireLock: () => {
       events.push("acquire");
-      return response(409, { error: "Verrou déjà détenu" });
+      return Promise.resolve(response(409, { error: "Verrou déjà détenu" }));
     },
   });
   let rejected = false;
@@ -74,12 +75,13 @@ Deno.test("does not download or release when acquisition is definitively refused
 
 Deno.test("attempts release with the same token after an uncertain acquisition transport failure", async () => {
   const { deps, events } = dependencies({
-    acquireLock: async () => {
+    acquireLock: () => {
       events.push("acquire");
-      throw new Error("network lost");
+      return Promise.reject(new Error("network lost"));
     },
-    releaseLock: async (_filename: string, token: string) => {
+    releaseLock: (_filename: string, token: string) => {
       events.push(`release:${token}`);
+      return Promise.resolve();
     },
   });
   let rejected = false;
@@ -96,14 +98,14 @@ Deno.test("attempts release with the same token after an uncertain acquisition t
 Deno.test("releases the acquired lock after download or extraction failure", async () => {
   for (const stage of ["download", "extract"]) {
     const { deps, events } = dependencies({
-      download: async () => {
+      download: () => {
         events.push("download");
-        if (stage === "download") throw new Error("download failed");
-        return new Uint8Array([1]);
+        if (stage === "download") return Promise.reject(new Error("download failed"));
+        return Promise.resolve(new Uint8Array([1]));
       },
-      extractText: async () => {
+      extractText: () => {
         events.push("extract");
-        throw new Error("OCR failed");
+        return Promise.reject(new Error("OCR failed"));
       },
     });
     try {
@@ -118,9 +120,9 @@ Deno.test("releases the acquired lock after download or extraction failure", asy
 
 Deno.test("does not index when lease renewal is refused", async () => {
   const { deps, events } = dependencies({
-    renewLock: async () => {
+    renewLock: () => {
       events.push("renew");
-      return response(409, { error: "Verrou perdu" });
+      return Promise.resolve(response(409, { error: "Verrou perdu" }));
     },
   });
   try {
@@ -134,9 +136,9 @@ Deno.test("does not index when lease renewal is refused", async () => {
 
 Deno.test("keeps the lock after a server error during indexing", async () => {
   const { deps, events } = dependencies({
-    index: async () => {
+    index: () => {
       events.push("index");
-      return response(500, { error: "RPC outcome unknown" });
+      return Promise.resolve(response(500, { error: "RPC outcome unknown" }));
     },
   });
   let unknown = false;
@@ -152,9 +154,9 @@ Deno.test("keeps the lock after a server error during indexing", async () => {
 
 Deno.test("releases after a definitive validation 4xx from the index endpoint", async () => {
   const { deps, events } = dependencies({
-    index: async () => {
+    index: () => {
       events.push("index");
-      return response(413, { error: "Document too large" });
+      return Promise.resolve(response(413, { error: "Document too large" }));
     },
   });
   try {
@@ -167,9 +169,9 @@ Deno.test("releases after a definitive validation 4xx from the index endpoint", 
 
 Deno.test("keeps the lock when a successful response has an invalid body", async () => {
   const { deps, events } = dependencies({
-    index: async () => {
+    index: () => {
       events.push("index");
-      return response(200, { success: true });
+      return Promise.resolve(response(200, { success: true }));
     },
   });
   let unknown = false;
