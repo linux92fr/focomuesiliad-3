@@ -7,7 +7,6 @@ import {
   isValidSessionToken,
   isValidThemeId,
   sha256Hex,
-  validateChatMessages,
 } from "../_shared/chatSessionSecurity.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
