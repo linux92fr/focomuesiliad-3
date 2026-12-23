@@ -93,6 +93,39 @@ revoke all on function public.consume_chat_rate_limit(text, integer, integer)
 grant execute on function public.consume_chat_rate_limit(text, integer, integer)
   to service_role;
 
+-- Bounded maintenance for server-side security metadata.
+-- Expired credentials are retained for seven days for operational diagnosis;
+-- rate-limit counters inactive for two days are discarded.
+-- This function must be invoked by a trusted scheduler using service_role.
+create or replace function public.cleanup_anonymous_chat_security_data()
+returns table (
+  credentials_deleted bigint,
+  rate_limit_rows_deleted bigint
+)
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+begin
+  delete from public.chat_session_credentials
+  where expires_at < clock_timestamp() - interval '7 days';
+  get diagnostics credentials_deleted = row_count;
+
+  delete from public.chat_rate_limits
+  where updated_at < clock_timestamp() - interval '2 days';
+  get diagnostics rate_limit_rows_deleted = row_count;
+  return next;
+end;
+$;
+
+comment on function public.cleanup_anonymous_chat_security_data() is
+  'Deletes expired anonymous-chat credentials after a seven-day grace period and inactive rate-limit counters after two days. Invoke from a trusted service_role scheduler.';
+
+revoke all on function public.cleanup_anonymous_chat_security_data()
+  from public, anon, authenticated;
+grant execute on function public.cleanup_anonymous_chat_security_data()
+  to service_role;
+
 -- Remove the previously identified public policies. This does not delete data.
 drop policy if exists chat_sessions_public on public.chat_sessions;
 drop policy if exists chat_feedback_anon_read on public.chat_feedback;
