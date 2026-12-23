@@ -4,9 +4,11 @@ import {
   CHAT_SESSION_TOKEN_TTL_DAYS,
   createSessionToken,
   getAllowedCorsHeaders,
+  hmacSha256Hex,
   isValidSessionToken,
   isValidThemeId,
   sha256Hex,
+  validateStoredChatHistory,
 } from "../_shared/chatSessionSecurity.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -38,7 +40,7 @@ function getClientIp(req: Request): string | null {
 
 async function consumeRateLimit(key: string, windowSeconds: number, maxRequests: number) {
   if (!supabase) throw new Error("Supabase server configuration missing");
-  const keyHash = await sha256Hex(key);
+  const keyHash = await hmacSha256Hex(SERVICE_ROLE_KEY, key);
   const { data, error } = await supabase.rpc("consume_chat_rate_limit", {
     p_key_hash: keyHash,
     p_window_seconds: windowSeconds,
@@ -143,6 +145,10 @@ async function handleRead(payload: Record<string, unknown>, token: string) {
     .maybeSingle();
   if (error) throw error;
   if (!data) return { status: 404, body: { error: "Session introuvable" } };
+  const messages = validateStoredChatHistory(data.messages);
+  if (!messages) {
+    return { status: 409, body: { error: "Historique de session invalide" } };
+  }
 
   const { data: feedback, error: feedbackError } = await supabase
     .from("chat_feedback")
@@ -150,7 +156,7 @@ async function handleRead(payload: Record<string, unknown>, token: string) {
     .eq("session_id", payload.sessionId);
   if (feedbackError) throw feedbackError;
 
-  return { status: 200, body: { session: data, feedback: feedback ?? [] } };
+  return { status: 200, body: { session: { ...data, messages }, feedback: feedback ?? [] } };
 }
 
 async function handleFeedback(payload: Record<string, unknown>, token: string) {
