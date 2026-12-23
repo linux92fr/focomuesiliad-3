@@ -32,6 +32,25 @@ export async function sha256Hex(value: string): Promise<string> {
     .join("");
 }
 
+export async function hmacSha256Hex(secret: string, value: string): Promise<string> {
+  if (!secret) throw new Error("HMAC secret is not configured");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(signature))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export function isSha256Hex(value: unknown): value is string {
   return typeof value === "string" && HEX_SHA256_PATTERN.test(value);
 }
