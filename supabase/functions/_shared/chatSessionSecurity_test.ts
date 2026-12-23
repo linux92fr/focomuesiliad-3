@@ -1,6 +1,7 @@
 import {
   createSessionToken,
   getAllowedCorsHeaders,
+  hmacSha256Hex,
   isSha256Hex,
   isValidSessionToken,
   sha256Hex,
@@ -83,5 +84,18 @@ Deno.test("stored chat history accepts only complete user/assistant pairs", () =
     if (validateStoredChatHistory(value) !== null) {
       throw new Error("invalid stored history accepted");
     }
+  }
+});
+
+Deno.test("HMAC rate-limit keys are deterministic and secret-bound", async () => {
+  const first = await hmacSha256Hex("test-secret-one", "create:ip:192.0.2.10");
+  const repeated = await hmacSha256Hex("test-secret-one", "create:ip:192.0.2.10");
+  const otherSecret = await hmacSha256Hex("test-secret-two", "create:ip:192.0.2.10");
+  const otherValue = await hmacSha256Hex("test-secret-one", "create:ip:192.0.2.11");
+  if (!isSha256Hex(first) || first !== repeated) {
+    throw new Error("HMAC output is invalid or non-deterministic");
+  }
+  if (first === otherSecret || first === otherValue) {
+    throw new Error("HMAC did not separate secret or input");
   }
 });
