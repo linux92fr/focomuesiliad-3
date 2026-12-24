@@ -78,6 +78,32 @@ async function authorizeSession(sessionId: string, token: string) {
   return true;
 }
 
+async function readLimitedJson(req: Request): Promise<unknown> {
+  const declaredLength = Number(req.headers.get("content-length") ?? "0");
+  if (declaredLength > 16_384) throw new Error("PAYLOAD_TOO_LARGE");
+  if (!req.body) throw new Error("INVALID_BODY");
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > 16_384) {
+      await reader.cancel();
+      throw new Error("PAYLOAD_TOO_LARGE");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
 async function handleCreate(payload: Record<string, unknown>, req: Request) {
   if (!supabase) return { status: 503, body: { error: "Service temporairement indisponible" } };
   if (!isValidThemeId(payload.themeId ?? null)) {
@@ -229,11 +255,15 @@ serve(async (req) => {
   }
 
   try {
-    const contentLength = Number(req.headers.get("content-length") ?? "0");
-    if (contentLength > 16_384) {
-      return json({ error: "Requête trop volumineuse" }, 413, corsHeaders);
+    let payload: unknown;
+    try {
+      payload = await readLimitedJson(req);
+    } catch (error) {
+      if (error instanceof Error && error.message === "PAYLOAD_TOO_LARGE") {
+        return json({ error: "Requête trop volumineuse" }, 413, corsHeaders);
+      }
+      return json({ error: "Corps de requête invalide" }, 400, corsHeaders);
     }
-    const payload = await req.json();
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
       return json({ error: "Requête invalide" }, 400, corsHeaders);
     }
