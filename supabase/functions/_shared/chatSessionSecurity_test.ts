@@ -3,6 +3,7 @@ import {
   getAllowedCorsHeaders,
   hmacSha256Hex,
   isActiveSessionCredential,
+  isSessionCredentialUpdateSuccessful,
   isSha256Hex,
   isValidSessionToken,
   sha256Hex,
@@ -39,6 +40,28 @@ Deno.test("session credential rejects expired, revoked, and malformed credential
     if (isActiveSessionCredential(invalidExpiry, null, now)) {
       throw new Error("malformed expiry accepted");
     }
+  }
+});
+
+Deno.test("credential update authorizes only when an active row was updated", () => {
+  if (!isSessionCredentialUpdateSuccessful({ session_id: "session-1" }, null)) {
+    throw new Error("updated active credential was rejected");
+  }
+  if (isSessionCredentialUpdateSuccessful(null, null)) {
+    throw new Error("missing update row was authorized");
+  }
+  if (isSessionCredentialUpdateSuccessful(undefined, null)) {
+    throw new Error("undefined update row was authorized");
+  }
+});
+
+Deno.test("credential update propagates database errors", () => {
+  const databaseError = new Error("simulated database failure");
+  try {
+    isSessionCredentialUpdateSuccessful(null, databaseError);
+    throw new Error("database error was swallowed");
+  } catch (error) {
+    if (error !== databaseError) throw error;
   }
 });
 
