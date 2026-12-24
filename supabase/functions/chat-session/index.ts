@@ -4,6 +4,7 @@ import {
   CHAT_SESSION_TOKEN_TTL_DAYS,
   createSessionToken,
   getAllowedCorsHeaders,
+  isActiveSessionCredential,
   hmacSha256Hex,
   isValidSessionToken,
   isValidThemeId,
@@ -59,19 +60,20 @@ async function authorizeSession(sessionId: string, token: string) {
     .select("session_id, expires_at, revoked_at")
     .eq("session_id", sessionId)
     .eq("token_hash", tokenHash)
-    .is("revoked_at", null)
-    .gt("expires_at", now)
     .maybeSingle();
 
   if (error) throw error;
-  if (!data) return false;
+  if (!data || !isActiveSessionCredential(data.expires_at, data.revoked_at, new Date(now))) {
+    return false;
+  }
 
   const { error: updateError } = await supabase
     .from("chat_session_credentials")
     .update({ last_used_at: now })
     .eq("session_id", sessionId)
     .eq("token_hash", tokenHash)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .gt("expires_at", now);
   if (updateError) throw updateError;
   return true;
 }
