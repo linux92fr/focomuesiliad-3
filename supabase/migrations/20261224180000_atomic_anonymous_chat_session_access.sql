@@ -173,7 +173,7 @@ returns text
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 declare
   v_credential public.chat_session_credentials%rowtype;
   v_messages jsonb;
@@ -184,21 +184,7 @@ declare
 begin
   if p_session_id is null
      or p_token_hash is null
-     or p_token_hash !~ '^[0-9a-f]{64}
-  from public, anon, authenticated;
-revoke all on function public.write_anonymous_chat_feedback(uuid, text, integer, text)
-  from public, anon, authenticated;
-grant execute on function public.read_anonymous_chat_session(uuid, text)
-  to service_role;
-grant execute on function public.write_anonymous_chat_feedback(uuid, text, integer, text)
-  to service_role;
-revoke all on function public.append_anonymous_chat_turn(uuid, text, text, text)
-  from public, anon, authenticated;
-grant execute on function public.append_anonymous_chat_turn(uuid, text, text, text)
-  to service_role;
-
-commit;
-
+     or p_token_hash !~ '^[0-9a-f]{64}$'
      or p_question is null
      or length(btrim(p_question)) = 0
      or length(btrim(p_question)) > 4000
@@ -266,7 +252,7 @@ commit;
 
   return 'ok';
 end;
-$;
+$$;
 
 revoke all on function public.read_anonymous_chat_session(uuid, text)
   from public, anon, authenticated;
@@ -275,6 +261,10 @@ revoke all on function public.write_anonymous_chat_feedback(uuid, text, integer,
 grant execute on function public.read_anonymous_chat_session(uuid, text)
   to service_role;
 grant execute on function public.write_anonymous_chat_feedback(uuid, text, integer, text)
+  to service_role;
+revoke all on function public.append_anonymous_chat_turn(uuid, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.append_anonymous_chat_turn(uuid, text, text, text)
   to service_role;
 
 commit;
