@@ -63,14 +63,17 @@ async function authorizeSession(sessionId: string, token: string) {
   if (error) throw error;
   if (!data) return false;
 
-  const { error: updateError } = await supabase
+  const { data: updated, error: updateError } = await supabase
     .from("chat_session_credentials")
     .update({ last_used_at: now })
     .eq("session_id", sessionId)
     .eq("token_hash", tokenHash)
-    .is("revoked_at", null);
+    .is("revoked_at", null)
+    .gt("expires_at", now)
+    .select("session_id")
+    .maybeSingle();
   if (updateError) throw updateError;
-  return true;
+  return Boolean(updated);
 }
 
 function normalize(value: string) {
