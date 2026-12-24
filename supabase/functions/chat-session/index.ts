@@ -6,6 +6,7 @@ import {
   getAllowedCorsHeaders,
   isActiveSessionCredential,
   hmacSha256Hex,
+  isSessionCredentialUpdateSuccessful,
   isValidSessionToken,
   isValidThemeId,
   sha256Hex,
@@ -76,8 +77,7 @@ async function authorizeSession(sessionId: string, token: string) {
     .gt("expires_at", now)
     .select("session_id")
     .maybeSingle();
-  if (updateError) throw updateError;
-  return Boolean(updated);
+  return isSessionCredentialUpdateSuccessful(updated, updateError);
 }
 
 async function readLimitedJson(req: Request): Promise<unknown> {
