@@ -4,9 +4,7 @@ import {
   CHAT_SESSION_TOKEN_TTL_DAYS,
   createSessionToken,
   getAllowedCorsHeaders,
-  isActiveSessionCredential,
   hmacSha256Hex,
-  isSessionCredentialUpdateSuccessful,
   isValidSessionToken,
   isValidThemeId,
   sha256Hex,
@@ -50,34 +48,6 @@ async function consumeRateLimit(key: string, windowSeconds: number, maxRequests:
   });
   if (error) throw error;
   return data === true;
-}
-
-async function authorizeSession(sessionId: string, token: string) {
-  if (!supabase) throw new Error("Supabase server configuration missing");
-  const tokenHash = await sha256Hex(token);
-  const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from("chat_session_credentials")
-    .select("session_id, expires_at, revoked_at")
-    .eq("session_id", sessionId)
-    .eq("token_hash", tokenHash)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data || !isActiveSessionCredential(data.expires_at, data.revoked_at, new Date(now))) {
-    return false;
-  }
-
-  const { data: updated, error: updateError } = await supabase
-    .from("chat_session_credentials")
-    .update({ last_used_at: now })
-    .eq("session_id", sessionId)
-    .eq("token_hash", tokenHash)
-    .is("revoked_at", null)
-    .gt("expires_at", now)
-    .select("session_id")
-    .maybeSingle();
-  return isSessionCredentialUpdateSuccessful(updated, updateError);
 }
 
 async function readLimitedJson(req: Request): Promise<unknown> {
