@@ -72,6 +72,34 @@ begin
     raise exception 'expired append expected unauthorized, got %', v_result;
   end if;
 
+  -- Restore a valid credential to test malformed history independently.
+  update public.chat_session_credentials
+  set revoked_at = null,
+      created_at = clock_timestamp() - interval '2 hours',
+      expires_at = clock_timestamp() + interval '1 hour'
+  where session_id = v_session_id;
+
+  update public.chat_sessions
+  set messages = '[{"role":"assistant","content":"unexpected first message"}]'::jsonb
+  where id = v_session_id;
+
+  v_result := public.append_anonymous_chat_turn(
+    v_session_id, v_token_hash, 'Question sur historique invalide', 'Réponse'
+  );
+  if v_result is distinct from 'invalid_history' then
+    raise exception 'malformed history expected invalid_history, got %', v_result;
+  end if;
+
+  -- RPCs must be executable only by service_role, not browser-facing roles.
+  if has_function_privilege('anon',
+       'public.append_anonymous_chat_turn(uuid,text,text,text)', 'EXECUTE')
+     or has_function_privilege('authenticated',
+       'public.append_anonymous_chat_turn(uuid,text,text,text)', 'EXECUTE')
+     or not has_function_privilege('service_role',
+       'public.append_anonymous_chat_turn(uuid,text,text,text)', 'EXECUTE') then
+    raise exception 'append RPC execute privileges are not restricted to service_role';
+  end if;
+
   -- Invalid question/reply payloads must be rejected before any write.
   v_result := public.append_anonymous_chat_turn(
     v_session_id, v_token_hash, ' ', 'Réponse'
