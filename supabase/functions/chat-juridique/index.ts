@@ -8,7 +8,7 @@ import {
   hmacSha256Hex,
   isValidSessionToken,
   sha256Hex,
-  validateStoredChatHistory,
+  type ChatMessage,
 } from "../_shared/chatSessionSecurity.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -196,35 +196,44 @@ serve(async (req) => {
       },
     );
     if (appendError) throw appendError;
-    if (!appendResult || typeof appendResult !== "object" || Array.isArray(appendResult)) {
-      throw new Error("Unexpected atomic chat append response");
-    }
-    const result = appendResult as { status?: unknown; messages?: unknown };
-    if (result.status === "unauthorized") {
+    if (appendResult === "unauthorized") {
       return json({ error: "Accès à cette session refusé" }, 403, corsHeaders);
     }
-    if (result.status === "missing") {
+    if (appendResult === "missing") {
       return json({ error: "Session introuvable" }, 404, corsHeaders);
     }
-    if (result.status === "invalid_history") {
+    if (appendResult === "invalid_history") {
       return json({ error: "Historique de session invalide" }, 409, corsHeaders);
     }
-    if (result.status === "invalid") {
+    if (appendResult === "invalid") {
       return json({ error: "Question ou réponse invalide" }, 400, corsHeaders);
     }
-    if (result.status !== "ok" || !Array.isArray(result.messages) ||
-        result.messages.length < 2 || result.messages.length > CHAT_MAX_MESSAGES ||
-        result.messages.length % 2 !== 0 ||
-        result.messages.some((item, index) =>
-          !item || typeof item !== "object" ||
-          (item as Record<string, unknown>).role !== (index % 2 === 0 ? "user" : "assistant") ||
-          typeof (item as Record<string, unknown>).content !== "string" ||
-          !((item as Record<string, unknown>).content as string).trim() ||
-          ((item as Record<string, unknown>).content as string).length > CHAT_MAX_MESSAGE_LENGTH
-        )) {
-      throw new Error("Invalid atomic chat append response");
+    if (appendResult !== "ok") {
+      throw new Error("Unexpected atomic chat append result");
     }
-    const finalMessages = result.messages as ChatMessage[];
+
+    const { data: storedSession, error: readError } = await supabase
+      .from("chat_sessions")
+      .select("messages")
+      .eq("id", sessionId)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!storedSession || !Array.isArray(storedSession.messages) ||
+        storedSession.messages.length < 2 ||
+        storedSession.messages.length > CHAT_MAX_MESSAGES ||
+        storedSession.messages.length % 2 !== 0) {
+      throw new Error("Invalid stored chat history after atomic append");
+    }
+    const finalMessages = storedSession.messages as ChatMessage[];
+    if (finalMessages.some((item, index) =>
+      !item || typeof item !== "object" ||
+      item.role !== (index % 2 === 0 ? "user" : "assistant") ||
+      typeof item.content !== "string" ||
+      !item.content.trim() ||
+      item.content.length > CHAT_MAX_MESSAGE_LENGTH
+    )) {
+      throw new Error("Invalid stored chat message after atomic append");
+    }
 
     return json({ reply, messages: finalMessages, provider: "internal" }, 200, corsHeaders);
   } catch (error) {
