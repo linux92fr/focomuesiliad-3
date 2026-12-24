@@ -2,6 +2,7 @@ import {
   createSessionToken,
   getAllowedCorsHeaders,
   hmacSha256Hex,
+  isActiveSessionCredential,
   isSha256Hex,
   isValidSessionToken,
   sha256Hex,
@@ -20,6 +21,24 @@ Deno.test("chat session token is random-format and URL-safe", () => {
 Deno.test("chat session token validator rejects weak or malformed values", () => {
   for (const token of ["", "abc", "a".repeat(42), "a".repeat(44), "x".repeat(42) + "+"]) {
     if (isValidSessionToken(token)) throw new Error("accepted malformed token");
+  }
+});
+
+Deno.test("session credential rejects expired, revoked, and malformed credentials", () => {
+  const now = new Date("2026-12-24T12:00:00.000Z");
+  if (!isActiveSessionCredential("2026-12-25T12:00:00.000Z", null, now)) {
+    throw new Error("active credential rejected");
+  }
+  if (isActiveSessionCredential("2026-12-24T11:59:59.000Z", null, now)) {
+    throw new Error("expired credential accepted");
+  }
+  if (isActiveSessionCredential("2026-12-25T12:00:00.000Z", "2026-12-24T11:00:00.000Z", now)) {
+    throw new Error("revoked credential accepted");
+  }
+  for (const invalidExpiry of [null, "", "not-a-date", 123]) {
+    if (isActiveSessionCredential(invalidExpiry, null, now)) {
+      throw new Error("malformed expiry accepted");
+    }
   }
 });
 
