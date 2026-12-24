@@ -51,6 +51,16 @@ export async function hmacSha256Hex(secret: string, value: string): Promise<stri
     .join("");
 }
 
+export function isActiveSessionCredential(
+  expiresAt: unknown,
+  revokedAt: unknown,
+  now: Date = new Date(),
+): boolean {
+  if (revokedAt !== null || typeof expiresAt !== "string") return false;
+  const expiry = Date.parse(expiresAt);
+  return Number.isFinite(expiry) && expiry > now.getTime();
+}
+
 export function isSha256Hex(value: unknown): value is string {
   return typeof value === "string" && HEX_SHA256_PATTERN.test(value);
 }
