@@ -60,7 +60,9 @@ begin
 
   -- Expired credentials must also be rejected.
   update public.chat_session_credentials
-  set revoked_at = null, expires_at = clock_timestamp() - interval '1 second'
+  set revoked_at = null,
+      created_at = clock_timestamp() - interval '2 hours',
+      expires_at = clock_timestamp() - interval '1 hour'
   where session_id = v_session_id;
 
   v_result := public.append_anonymous_chat_turn(
