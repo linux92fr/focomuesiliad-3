@@ -131,6 +131,15 @@ export function validateStoredChatHistory(value: unknown): ChatMessage[] | null 
   return messages;
 }
 
+export function isValidFeedbackTarget(value: unknown, messageIndex: unknown): boolean {
+  const messages = validateStoredChatHistory(value);
+  return messages !== null &&
+    Number.isInteger(messageIndex) &&
+    (messageIndex as number) >= 0 &&
+    (messageIndex as number) < messages.length &&
+    messages[messageIndex as number]?.role === "assistant";
+}
+
 export function isValidThemeId(value: unknown): value is string | null {
   return value === null ||
     (typeof value === "string" && value.length > 0 && value.length <= 120);
