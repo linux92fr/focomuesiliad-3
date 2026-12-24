@@ -169,7 +169,7 @@ create or replace function public.append_anonymous_chat_turn(
   p_question text,
   p_reply text
 )
-returns text
+returns jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, public
@@ -205,7 +205,7 @@ commit;
      or p_reply is null
      or length(btrim(p_reply)) = 0
      or length(btrim(p_reply)) > 4000 then
-    return 'invalid';
+    return jsonb_build_object('status', 'invalid');
   end if;
 
   select * into v_credential
@@ -217,7 +217,7 @@ commit;
   if not found
      or v_credential.revoked_at is not null
      or v_credential.expires_at <= clock_timestamp() then
-    return 'unauthorized';
+    return jsonb_build_object('status', 'unauthorized');
   end if;
 
   update public.chat_session_credentials
@@ -231,16 +231,16 @@ commit;
   for update;
 
   if not found then
-    return 'missing';
+    return jsonb_build_object('status', 'missing');
   end if;
 
   if v_messages is null or jsonb_typeof(v_messages) is distinct from 'array' then
-    return 'invalid_history';
+    return jsonb_build_object('status', 'invalid_history');
   end if;
 
   v_count := jsonb_array_length(v_messages);
   if v_count > 38 or v_count % 2 <> 0 then
-    return 'invalid_history';
+    return jsonb_build_object('status', 'invalid_history');
   end if;
 
   for v_item in select value from jsonb_array_elements(v_messages)
@@ -251,7 +251,7 @@ commit;
        or jsonb_typeof(v_item->'content') is distinct from 'string'
        or length(btrim(v_item->>'content')) = 0
        or length(btrim(v_item->>'content')) > 4000 then
-      return 'invalid_history';
+      return jsonb_build_object('status', 'invalid_history');
     end if;
     v_index := v_index + 1;
   end loop;
@@ -264,7 +264,11 @@ commit;
       updated_at = clock_timestamp()
   where id = p_session_id;
 
-  return 'ok';
+  select jsonb_build_object('status', 'ok', 'messages', messages)
+  into v_item
+  from public.chat_sessions
+  where id = p_session_id;
+  return v_item;
 end;
 $;
 
