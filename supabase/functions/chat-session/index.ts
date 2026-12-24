@@ -7,6 +7,7 @@ import {
   isActiveSessionCredential,
   hmacSha256Hex,
   isSessionCredentialUpdateSuccessful,
+  isValidFeedbackTarget,
   isValidSessionToken,
   isValidThemeId,
   sha256Hex,
@@ -213,12 +214,10 @@ async function handleFeedback(payload: Record<string, unknown>, token: string) {
   if (sessionError) throw sessionError;
   if (!session) return { status: 404, body: { error: "Session introuvable" } };
 
-  const messages = Array.isArray(session.messages) ? session.messages : [];
-  const index = payload.messageIndex as number;
-  if (index < 0 || index >= messages.length ||
-      messages[index]?.role !== "assistant") {
+  if (!isValidFeedbackTarget(session.messages, payload.messageIndex)) {
     return { status: 400, body: { error: "Message évalué invalide" } };
   }
+  const index = payload.messageIndex as number;
 
   if (payload.rating === null) {
     const { error } = await supabase
