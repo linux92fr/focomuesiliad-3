@@ -7,7 +7,6 @@ import {
   isActiveSessionCredential,
   hmacSha256Hex,
   isSessionCredentialUpdateSuccessful,
-  isValidFeedbackTarget,
   isValidSessionToken,
   isValidThemeId,
   sha256Hex,
@@ -162,32 +161,28 @@ async function handleRead(payload: Record<string, unknown>, token: string) {
       !isValidSessionToken(token)) {
     return { status: 400, body: { error: "Session invalide" } };
   }
-  if (!await authorizeSession(payload.sessionId, token)) {
-    return { status: 403, body: { error: "Accès à cette session refusé" } };
-  }
   if (!await consumeRateLimit(`read:session:${payload.sessionId}`, 60, 30)) {
     return { status: 429, body: { error: "Trop de consultations. Réessayez dans une minute." } };
   }
 
-  const { data, error } = await supabase
-    .from("chat_sessions")
-    .select("id, theme_id, messages, updated_at, created_at")
-    .eq("id", payload.sessionId)
-    .maybeSingle();
+  const tokenHash = await sha256Hex(token);
+  const { data, error } = await supabase.rpc("read_anonymous_chat_session", {
+    p_session_id: payload.sessionId,
+    p_token_hash: tokenHash,
+  });
   if (error) throw error;
-  if (!data) return { status: 404, body: { error: "Session introuvable" } };
-  const messages = validateStoredChatHistory(data.messages);
+  if (data === null) {
+    return { status: 403, body: { error: "Accès à cette session refusé" } };
+  }
+  if (data?.missing) return { status: 404, body: { error: "Session introuvable" } };
+  const messages = validateStoredChatHistory(data?.session?.messages);
   if (!messages) {
     return { status: 409, body: { error: "Historique de session invalide" } };
   }
-
-  const { data: feedback, error: feedbackError } = await supabase
-    .from("chat_feedback")
-    .select("message_index, rating")
-    .eq("session_id", payload.sessionId);
-  if (feedbackError) throw feedbackError;
-
-  return { status: 200, body: { session: { ...data, messages }, feedback: feedback ?? [] } };
+  return {
+    status: 200,
+    body: { session: { ...data.session, messages }, feedback: data.feedback ?? [] },
+  };
 }
 
 async function handleFeedback(payload: Record<string, unknown>, token: string) {
@@ -199,42 +194,24 @@ async function handleFeedback(payload: Record<string, unknown>, token: string) {
       (payload.rating !== null && payload.rating !== "up" && payload.rating !== "down")) {
     return { status: 400, body: { error: "Évaluation invalide" } };
   }
-  if (!await authorizeSession(payload.sessionId, token)) {
-    return { status: 403, body: { error: "Accès à cette session refusé" } };
-  }
   if (!await consumeRateLimit(`feedback:session:${payload.sessionId}`, 60, 30)) {
     return { status: 429, body: { error: "Trop de modifications d'évaluation. Réessayez plus tard." } };
   }
 
-  const { data: session, error: sessionError } = await supabase
-    .from("chat_sessions")
-    .select("messages")
-    .eq("id", payload.sessionId)
-    .maybeSingle();
-  if (sessionError) throw sessionError;
-  if (!session) return { status: 404, body: { error: "Session introuvable" } };
-
-  if (!isValidFeedbackTarget(session.messages, payload.messageIndex)) {
-    return { status: 400, body: { error: "Message évalué invalide" } };
+  const tokenHash = await sha256Hex(token);
+  const { data, error } = await supabase.rpc("write_anonymous_chat_feedback", {
+    p_session_id: payload.sessionId,
+    p_token_hash: tokenHash,
+    p_message_index: payload.messageIndex,
+    p_rating: payload.rating,
+  });
+  if (error) throw error;
+  if (data === "unauthorized") {
+    return { status: 403, body: { error: "Accès à cette session refusé" } };
   }
-  const index = payload.messageIndex as number;
-
-  if (payload.rating === null) {
-    const { error } = await supabase
-      .from("chat_feedback")
-      .delete()
-      .eq("session_id", payload.sessionId)
-      .eq("message_index", index);
-    if (error) throw error;
-  } else {
-    const { error } = await supabase
-      .from("chat_feedback")
-      .upsert({
-        session_id: payload.sessionId,
-        message_index: index,
-        rating: payload.rating,
-      }, { onConflict: "session_id,message_index" });
-    if (error) throw error;
+  if (data === "missing") return { status: 404, body: { error: "Session introuvable" } };
+  if (data !== "ok") {
+    return { status: 400, body: { error: "Message évalué invalide" } };
   }
   return { status: 200, body: { success: true } };
 }
