@@ -4,6 +4,7 @@ import {
   hmacSha256Hex,
   isActiveSessionCredential,
   isSessionCredentialUpdateSuccessful,
+  isValidFeedbackTarget,
   isSha256Hex,
   isValidSessionToken,
   sha256Hex,
@@ -139,5 +140,27 @@ Deno.test("HMAC rate-limit keys are deterministic and secret-bound", async () =>
   }
   if (first === otherSecret || first === otherValue) {
     throw new Error("HMAC did not separate secret or input");
+  }
+});
+
+Deno.test("feedback target requires a valid stored history and an assistant message", () => {
+  const validHistory = [
+    { role: "user", content: "Question" },
+    { role: "assistant", content: "Réponse" },
+  ];
+  if (!isValidFeedbackTarget(validHistory, 1)) {
+    throw new Error("valid assistant feedback target rejected");
+  }
+  for (const [history, index] of [
+    [validHistory, 0],
+    [validHistory, 2],
+    [[{ role: "user", content: "Question" }], 0],
+    [[{ role: "assistant", content: "Réponse" }, { role: "user", content: "Question" }], 0],
+    [[{ role: "user", content: "Question" }, { role: "assistant", content: " " }], 1],
+    [null, 1],
+  ] as Array<[unknown, unknown]>) {
+    if (isValidFeedbackTarget(history, index)) {
+      throw new Error("invalid feedback target accepted");
+    }
   }
 });
