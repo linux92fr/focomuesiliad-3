@@ -6,7 +6,6 @@ import {
   CHAT_MAX_MESSAGES,
   getAllowedCorsHeaders,
   hmacSha256Hex,
-  isSessionCredentialUpdateSuccessful,
   isValidSessionToken,
   sha256Hex,
   validateStoredChatHistory,
@@ -47,33 +46,6 @@ async function consumeRateLimit(key: string, windowSeconds: number, maxRequests:
   });
   if (error) throw error;
   return data === true;
-}
-
-async function authorizeSession(sessionId: string, token: string) {
-  if (!supabase) throw new Error("Supabase server configuration missing");
-  const tokenHash = await sha256Hex(token);
-  const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from("chat_session_credentials")
-    .select("session_id")
-    .eq("session_id", sessionId)
-    .eq("token_hash", tokenHash)
-    .is("revoked_at", null)
-    .gt("expires_at", now)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return false;
-
-  const { data: updated, error: updateError } = await supabase
-    .from("chat_session_credentials")
-    .update({ last_used_at: now })
-    .eq("session_id", sessionId)
-    .eq("token_hash", tokenHash)
-    .is("revoked_at", null)
-    .gt("expires_at", now)
-    .select("session_id")
-    .maybeSingle();
-  return isSessionCredentialUpdateSuccessful(updated, updateError);
 }
 
 function normalize(value: string) {
@@ -207,45 +179,48 @@ serve(async (req) => {
         (typeof context !== "string" || context.length > CHAT_MAX_CONTEXT_LENGTH)) {
       return json({ error: "Contexte invalide ou trop volumineux" }, 400, corsHeaders);
     }
-    if (!await authorizeSession(sessionId, token)) {
-      return json({ error: "Accès à cette session refusé" }, 403, corsHeaders);
-    }
+    const tokenHash = await sha256Hex(token);
     if (!await consumeRateLimit(`reply:session:${sessionId}`, 60, 10) ||
         !await consumeRateLimit(`reply-hour:session:${sessionId}`, 3600, 30)) {
       return json({ error: "Trop de questions. Réessayez plus tard." }, 429, corsHeaders);
     }
 
-    const { data: session, error: readError } = await supabase
+    const reply = internalReply(question);
+    const { data: appendResult, error: appendError } = await supabase.rpc(
+      "append_anonymous_chat_turn",
+      {
+        p_session_id: sessionId,
+        p_token_hash: tokenHash,
+        p_question: question,
+        p_reply: reply,
+      },
+    );
+    if (appendError) throw appendError;
+    if (appendResult === "unauthorized") {
+      return json({ error: "Accès à cette session refusé" }, 403, corsHeaders);
+    }
+    if (appendResult === "missing") {
+      return json({ error: "Session introuvable" }, 404, corsHeaders);
+    }
+    if (appendResult === "invalid_history") {
+      return json({ error: "Historique de session invalide" }, 409, corsHeaders);
+    }
+    if (appendResult === "invalid") {
+      return json({ error: "Question ou réponse invalide" }, 400, corsHeaders);
+    }
+    if (appendResult !== "ok") {
+      throw new Error("Unexpected atomic chat append result");
+    }
+
+    const { data: storedSession, error: readError } = await supabase
       .from("chat_sessions")
-      .select("messages, updated_at")
+      .select("messages")
       .eq("id", sessionId)
       .maybeSingle();
     if (readError) throw readError;
-    if (!session) return json({ error: "Session introuvable" }, 404, corsHeaders);
-
-    const history = validateStoredChatHistory(session.messages);
-    if (!history) return json({ error: "Historique de session invalide" }, 409, corsHeaders);
-    if (history.length + 2 > CHAT_MAX_MESSAGES) {
-      return json({ error: "Cette conversation a atteint sa limite. Démarrez une nouvelle conversation." }, 409, corsHeaders);
-    }
-
-    const reply = internalReply(question);
-    const finalMessages: ChatMessage[] = [
-      ...history,
-      { role: "user", content: question },
-      { role: "assistant", content: reply },
-    ];
-
-    // Optimistic concurrency: update only if the stored version has not changed
-    // since it was read, preventing parallel tabs from silently overwriting turns.
-    let updateQuery = supabase.from("chat_sessions").update({
-      messages: finalMessages,
-      updated_at: new Date().toISOString(),
-    }).eq("id", sessionId);
-    if (session.updated_at) updateQuery = updateQuery.eq("updated_at", session.updated_at);
-    const { data: updated, error: updateError } = await updateQuery.select("id").maybeSingle();
-    if (updateError) throw updateError;
-    if (!updated) return json({ error: "La conversation a changé. Rechargez-la puis réessayez." }, 409, corsHeaders);
+    if (!storedSession) return json({ error: "Session introuvable" }, 404, corsHeaders);
+    const finalMessages = validateStoredChatHistory(storedSession.messages);
+    if (!finalMessages) throw new Error("Stored history invalid after atomic append");
 
     return json({ reply, messages: finalMessages, provider: "internal" }, 200, corsHeaders);
   } catch (error) {
