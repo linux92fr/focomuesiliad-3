@@ -55,9 +55,12 @@ declare
   v_count integer;
   v_now timestamptz := clock_timestamp();
 begin
-  if p_key_hash !~ '^[0-9a-f]{64}$'
+  if p_key_hash is null
+     or p_key_hash !~ '^[0-9a-f]{64}$'
+     or p_window_seconds is null
      or p_window_seconds < 1
      or p_window_seconds > 86400
+     or p_max_requests is null
      or p_max_requests < 1
      or p_max_requests > 10000 then
     raise exception 'invalid rate-limit parameters'
@@ -96,7 +99,7 @@ grant execute on function public.consume_chat_rate_limit(text, integer, integer)
 -- Bounded maintenance for server-side security metadata.
 -- Delete expired sessions (and their feedback/credentials via FK cascade) after
 -- a seven-day grace period. Delete inactive rate-limit counters after two days.
--- Each loop iteration removes at most 500 parent rows and 500 counter rows.
+-- Each invocation removes at most 500 parent rows and 500 counter rows.
 -- Invoke periodically from a trusted scheduler using service_role.
 create or replace function public.cleanup_anonymous_chat_security_data()
 returns table (
