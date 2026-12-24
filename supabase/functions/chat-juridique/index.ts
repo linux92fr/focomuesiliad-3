@@ -196,31 +196,35 @@ serve(async (req) => {
       },
     );
     if (appendError) throw appendError;
-    if (appendResult === "unauthorized") {
+    if (!appendResult || typeof appendResult !== "object" || Array.isArray(appendResult)) {
+      throw new Error("Unexpected atomic chat append response");
+    }
+    const result = appendResult as { status?: unknown; messages?: unknown };
+    if (result.status === "unauthorized") {
       return json({ error: "Accès à cette session refusé" }, 403, corsHeaders);
     }
-    if (appendResult === "missing") {
+    if (result.status === "missing") {
       return json({ error: "Session introuvable" }, 404, corsHeaders);
     }
-    if (appendResult === "invalid_history") {
+    if (result.status === "invalid_history") {
       return json({ error: "Historique de session invalide" }, 409, corsHeaders);
     }
-    if (appendResult === "invalid") {
+    if (result.status === "invalid") {
       return json({ error: "Question ou réponse invalide" }, 400, corsHeaders);
     }
-    if (appendResult !== "ok") {
-      throw new Error("Unexpected atomic chat append result");
+    if (result.status !== "ok" || !Array.isArray(result.messages) ||
+        result.messages.length < 2 || result.messages.length > CHAT_MAX_MESSAGES ||
+        result.messages.length % 2 !== 0 ||
+        result.messages.some((item, index) =>
+          !item || typeof item !== "object" ||
+          (item as Record<string, unknown>).role !== (index % 2 === 0 ? "user" : "assistant") ||
+          typeof (item as Record<string, unknown>).content !== "string" ||
+          !((item as Record<string, unknown>).content as string).trim() ||
+          ((item as Record<string, unknown>).content as string).length > CHAT_MAX_MESSAGE_LENGTH
+        )) {
+      throw new Error("Invalid atomic chat append response");
     }
-
-    const { data: storedSession, error: readError } = await supabase
-      .from("chat_sessions")
-      .select("messages")
-      .eq("id", sessionId)
-      .maybeSingle();
-    if (readError) throw readError;
-    if (!storedSession) return json({ error: "Session introuvable" }, 404, corsHeaders);
-    const finalMessages = validateStoredChatHistory(storedSession.messages);
-    if (!finalMessages) throw new Error("Stored history invalid after atomic append");
+    const finalMessages = result.messages as ChatMessage[];
 
     return json({ reply, messages: finalMessages, provider: "internal" }, 200, corsHeaders);
   } catch (error) {
