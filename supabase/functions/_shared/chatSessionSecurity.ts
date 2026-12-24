@@ -61,6 +61,14 @@ export function isActiveSessionCredential(
   return Number.isFinite(expiry) && expiry > now.getTime();
 }
 
+export function isSessionCredentialUpdateSuccessful(
+  updated: unknown,
+  error: unknown,
+): boolean {
+  if (error) throw error;
+  return Boolean(updated);
+}
+
 export function isSha256Hex(value: unknown): value is string {
   return typeof value === "string" && HEX_SHA256_PATTERN.test(value);
 }
