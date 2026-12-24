@@ -6,6 +6,7 @@ import {
   CHAT_MAX_MESSAGES,
   getAllowedCorsHeaders,
   hmacSha256Hex,
+  isSessionCredentialUpdateSuccessful,
   isValidSessionToken,
   sha256Hex,
   validateStoredChatHistory,
@@ -72,8 +73,7 @@ async function authorizeSession(sessionId: string, token: string) {
     .gt("expires_at", now)
     .select("session_id")
     .maybeSingle();
-  if (updateError) throw updateError;
-  return Boolean(updated);
+  return isSessionCredentialUpdateSuccessful(updated, updateError);
 }
 
 function normalize(value: string) {
