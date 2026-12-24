@@ -18,6 +18,12 @@ declare
   v_session jsonb;
   v_feedback jsonb;
 begin
+  if p_session_id is null
+     or p_token_hash is null
+     or p_token_hash !~ '^[0-9a-f]{64}$' then
+    return null;
+  end if;
+
   select * into v_credential
   from public.chat_session_credentials
   where session_id = p_session_id
@@ -32,7 +38,8 @@ begin
 
   update public.chat_session_credentials
   set last_used_at = clock_timestamp()
-  where session_id = p_session_id;
+  where session_id = p_session_id
+    and token_hash = p_token_hash;
 
   select to_jsonb(s) into v_session
   from public.chat_sessions s
@@ -78,8 +85,7 @@ begin
      or p_token_hash is null
      or p_token_hash !~ '^[0-9a-f]{64}$'
      or p_message_index is null
-     or p_rating not in ('up', 'down')
-        and p_rating is not null then
+     or (p_rating is not null and p_rating not in ('up', 'down')) then
     return 'invalid';
   end if;
 
@@ -97,7 +103,8 @@ begin
 
   update public.chat_session_credentials
   set last_used_at = clock_timestamp()
-  where session_id = p_session_id;
+  where session_id = p_session_id
+    and token_hash = p_token_hash;
 
   select messages into v_messages
   from public.chat_sessions
@@ -107,7 +114,7 @@ begin
     return 'missing';
   end if;
 
-  if jsonb_typeof(v_messages) <> 'array' then
+  if v_messages is null or jsonb_typeof(v_messages) is distinct from 'array' then
     return 'invalid_history';
   end if;
 
@@ -121,9 +128,9 @@ begin
   for v_item in select value from jsonb_array_elements(v_messages)
   loop
     v_expected_role := case when v_index % 2 = 0 then 'user' else 'assistant' end;
-    if jsonb_typeof(v_item) <> 'object'
-       or v_item->>'role' <> v_expected_role
-       or jsonb_typeof(v_item->'content') <> 'string'
+    if jsonb_typeof(v_item) is distinct from 'object'
+       or v_item->>'role' is distinct from v_expected_role
+       or jsonb_typeof(v_item->'content') is distinct from 'string'
        or length(btrim(v_item->>'content')) = 0
        or length(btrim(v_item->>'content')) > 4000 then
       return 'invalid_history';
@@ -134,7 +141,7 @@ begin
     v_index := v_index + 1;
   end loop;
 
-  if v_target->>'role' <> 'assistant' then
+  if v_target->>'role' is distinct from 'assistant' then
     return 'invalid_history';
   end if;
 
