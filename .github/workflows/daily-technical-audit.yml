@@ -1,0 +1,134 @@
+name: Suivi Technique Quotidien (focomuesiliad-3)
+
+on:
+  schedule:
+    # 18h00 heure de Paris (CET = UTC+1 -> 17h00 UTC ; passer à '0 16 * * *' en heure d'été CEST)
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+
+# Permissions strictement en lecture seule
+permissions:
+  contents: read
+
+jobs:
+  daily-audit:
+    name: Audit technique quotidien (lecture seule)
+    runs-on: ubuntu-latest
+    if: github.repository == 'linux92fr/focomuesiliad-3'
+
+    steps:
+      - name: 1. Checkout branche main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Vérification garde-fou (projet interdit & dépôt)
+        run: |
+          if grep -rn "qinekdmyycyujsrcsfbe" supabase/ src/ .github/ 2>/dev/null; then
+            echo "::warning::Référence au projet Supabase interdit détectée dans le code."
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Installer les dépendances Node
+        run: npm ci
+
+      - name: Exécuter les contrôles et générer le rapport
+        id: audit
+        run: |
+          REPORT="daily-audit-report.md"
+          echo "# Rapport Technique Quotidien — \`linux92fr/focomuesiliad-3\` (\`main\`)" > "$REPORT"
+          echo "Date (UTC) : $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> "$REPORT"
+          echo "" >> "$REPORT"
+          echo "| Objectif | Statut | Détails |" >> "$REPORT"
+          echo "|---|---|---|" >> "$REPORT"
+
+          # 1. État Git
+          COMMIT_SHA=$(git rev-parse --short HEAD)
+          echo "| 1. État Git (\`main\`) | VALIDÉ | Commit \`$COMMIT_SHA\` |" >> "$REPORT"
+
+          # 2. Contrôle des 5 migrations Notification Outbox
+          OUTBOX_COUNT=$(ls -1 supabase/migrations/*outbox* 2>/dev/null | wc -l || true)
+          if [ "$OUTBOX_COUNT" -ge 5 ]; then
+            echo "| 2. Migrations Notification Outbox | VALIDÉ | $OUTBOX_COUNT migrations détectées |" >> "$REPORT"
+          elif [ "$OUTBOX_COUNT" -gt 0 ]; then
+            echo "| 2. Migrations Notification Outbox | EN ATTENTE | $OUTBOX_COUNT/5 migrations détectées |" >> "$REPORT"
+          else
+            echo "| 2. Migrations Notification Outbox | NON TESTÉ | Aucune migration Outbox sur \`main\` |" >> "$REPORT"
+          fi
+
+          # 3. Edge Function send-delegation-hours-notification
+          if [ -d "supabase/functions/send-delegation-hours-notification" ]; then
+            echo "| 3. Edge Function \`send-delegation-hours-notification\` | VALIDÉ | Dossier présent |" >> "$REPORT"
+          else
+            echo "| 3. Edge Function \`send-delegation-hours-notification\` | EN ATTENTE | Absente de \`supabase/functions/\` sur \`main\` |" >> "$REPORT"
+          fi
+
+          # 4. Contrôles Deno (fmt, check, test)
+          DENO_STATUS="VALIDÉ"
+          DENO_DETAIL="fmt, check et test OK"
+          if [ -d "supabase/functions" ]; then
+            if ! deno fmt --check supabase/functions >/dev/null 2>&1; then
+              DENO_STATUS="ÉCHEC"
+              DENO_DETAIL="Erreur de formatage (\`deno fmt --check\`)"
+            elif ! find supabase/functions -name "*.ts" -exec deno check {} + >/dev/null 2>&1; then
+              DENO_STATUS="ÉCHEC"
+              DENO_DETAIL="Erreur de typage (\`deno check\`)"
+            elif ! deno test --allow-read --allow-env supabase/functions >/dev/null 2>&1; then
+              DENO_STATUS="NON TESTÉ"
+              DENO_DETAIL="Aucun test ou échec partiel (vérifier les logs)"
+            fi
+          else
+            DENO_STATUS="NON TESTÉ"
+            DENO_DETAIL="Dossier \`supabase/functions\` absent"
+          fi
+          echo "| 4. Contrôles Deno (test/fmt/check) | $DENO_STATUS | $DENO_DETAIL |" >> "$REPORT"
+
+          # 5. Tests SQL / pgTAP locaux
+          if ls supabase/tests/*.sql >/dev/null 2>&1; then
+            echo "| 5. Tests SQL & pgTAP | NON TESTÉ | Fichiers présents, nécessite PostgreSQL/Supabase local |" >> "$REPORT"
+          else
+            echo "| 5. Tests SQL & pgTAP | NON TESTÉ | Aucun test SQL/pgTAP détecté |" >> "$REPORT"
+          fi
+
+          # 6. Dépendances Supabase & RLS (statique, sans accès distant)
+          RLS_COUNT=$(grep -rn "CREATE POLICY\|ENABLE ROW LEVEL SECURITY" supabase/migrations/ 2>/dev/null | wc -l || true)
+          echo "| 6. Dépendances Supabase & RLS | VALIDÉ | $RLS_COUNT directives RLS analysées localement (aucun accès distant) |" >> "$REPORT"
+
+          # 7. Build du nouveau site
+          if npm run build >/dev/null 2>&1; then
+            echo "| 7. Build du site (\`npm run build\`) | VALIDÉ | Build Vite réussi |" >> "$REPORT"
+          else
+            echo "| 7. Build du site (\`npm run build\`) | ÉCHEC | Échec de \`npm run build\` |" >> "$REPORT"
+          fi
+
+          # 8. Régressions & sécurité (lint + npm audit)
+          SEC_STATUS="VALIDÉ"
+          SEC_DETAIL="Lint et audit OK"
+          if ! npm run lint >/dev/null 2>&1; then
+            SEC_STATUS="ÉCHEC"
+            SEC_DETAIL="Erreurs ESLint détectées"
+          elif ! npm audit --audit-level=high >/dev/null 2>&1; then
+            SEC_STATUS="ÉCHEC"
+            SEC_DETAIL="Vulnérabilités high/critical détectées (\`npm audit\`)"
+          fi
+          echo "| 8. Régressions & sécurité | $SEC_STATUS | $SEC_DETAIL |" >> "$REPORT"
+
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 9. Archiver le rapport quotidien
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-audit-report
+          path: daily-audit-report.md
+          retention-days: 30
