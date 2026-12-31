@@ -8,7 +8,7 @@ type Proposal = { summary: string; files: ProposedFile[]; model: string };
 
 export default function StudioGitHubAssistant() {
   const [prompt, setPrompt] = useState("");
-  const [pathsText, setPathsText] = useState("src/pages/admin/AdminAI.tsx\nsupabase/functions/1min-ai/index.ts");
+  const [pathsText, setPathsText] = useState("src/pages/admin/AdminAI.tsx");
   const [model, setModel] = useState("gpt-5.3-codex");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [title, setTitle] = useState("");

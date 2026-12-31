@@ -1,21 +1,46 @@
-const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://focomues-iliad.fr",
+  "https://www.focomues-iliad.fr",
+  "https://focomuesiliad-3-a9bf9.kinsta.page",
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "http://localhost:8080",
+  "http://127.0.0.1:3000",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:8080",
+];
 
-function getCorsHeaders(origin: string | null): Record<string, string> {
-  const allowed =
-    ALLOWED_ORIGINS.length === 0 ||
-    (origin !== null &&
-      (ALLOWED_ORIGINS.includes(origin) ||
-        origin.startsWith("http://localhost") ||
-        origin.startsWith("http://127.0.0.1")));
+function getAllowedOrigins(): string[] {
+  const extra = Deno.env.get("ALLOWED_ORIGINS") ?? Deno.env.get("ALLOWED_ORIGIN") ?? "";
+  const set = new Set<string>(DEFAULT_ALLOWED_ORIGINS);
+  for (const part of extra.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed || trimmed === "*") continue;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === "https:" || u.protocol === "http:") set.add(u.origin);
+    } catch {
+      // ignore invalid origin
+    }
+  }
+  return Array.from(set);
+}
 
-  return {
-    "Access-Control-Allow-Origin": allowed && origin ? origin : "null",
+function getCorsHeaders(origin: string | null, allowed: string[]): Record<string, string> {
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    Vary: "Origin",
   };
+  if (origin) {
+    try {
+      const parsed = new URL(origin).origin;
+      if (allowed.includes(parsed)) headers["Access-Control-Allow-Origin"] = parsed;
+    } catch {
+      // ignore invalid origin
+    }
+  }
+  return headers;
 }
 
 function json(data: unknown, status: number, headers: Record<string, string>) {
@@ -75,28 +100,40 @@ function internalReply(question: string) {
 }
 
 Deno.serve(async (req) => {
+  const allowedOrigins = getAllowedOrigins();
   const origin = req.headers.get("origin");
-  const corsHeaders = getCorsHeaders(origin);
+  const corsHeaders = getCorsHeaders(origin, allowedOrigins);
+  const originAllowed = !origin || Boolean(corsHeaders["Access-Control-Allow-Origin"]);
 
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    if (!originAllowed) return new Response("Forbidden", { status: 403, headers: corsHeaders });
+    return new Response("ok", { status: 200, headers: corsHeaders });
+  }
   if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405, corsHeaders);
+  if (!originAllowed) return json({ error: "Origine non autorisée" }, 403, corsHeaders);
+
+  const cl = req.headers.get("content-length");
+  if (cl !== null && Number(cl) > 32 * 1024) {
+    return json({ error: "Requête trop volumineuse" }, 413, corsHeaders);
+  }
 
   try {
-    const { messages } = await req.json();
+    const body = await req.json();
+    const messages = body?.messages;
 
-    if (!Array.isArray(messages)) {
-      return json({ error: "Messages requis" }, 400, corsHeaders);
+    if (!Array.isArray(messages) || messages.length > 30) {
+      return json({ error: "Messages requis (30 maximum)" }, 400, corsHeaders);
     }
 
     const safeMessages: ChatMessage[] = messages
-      .filter((message: { role?: string; content?: string }) =>
-        (message.role === "user" || message.role === "assistant") &&
-        typeof message.content === "string" &&
+      .filter((message: { role?: unknown; content?: unknown }) =>
+        (message?.role === "user" || message?.role === "assistant") &&
+        typeof message?.content === "string" &&
         message.content.trim().length > 0,
       )
       .map((message: { role: "user" | "assistant"; content: string }) => ({
         role: message.role,
-        content: message.content.trim(),
+        content: message.content.trim().slice(0, 4000),
       }));
 
     const lastUserMessage = [...safeMessages].reverse().find((message) => message.role === "user");

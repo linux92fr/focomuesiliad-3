@@ -1,6 +1,80 @@
 project_id = "qinekdmyycyujsrcsfbe"
 
-# The function validates the caller JWT and administrator role itself.
-# Disable gateway JWT validation so OPTIONS preflight can reach its CORS handler.
+# =============================================================================
+# Configuration explicite verify_jwt des 22 Edge Functions FOCOM3 (SEC-E15)
+# =============================================================================
+# Règle :
+# - verify_jwt = true  : fonctions réservées aux utilisateurs authentifiés par JWT Supabase.
+# - verify_jwt = false : fonctions acceptant des flux publics, codes partagés/invités,
+#                        cron ou gestionnaires CORS personnalisés ; chacune applique ses
+#                        propres contrôles d'authentification, de rôles et de rate-limiting.
+
+# --- Fonctions strictement authentifiées par JWT Supabase ---
+[functions.admin-create-user]
+verify_jwt = true
+
+[functions.upload-user-document]
+verify_jwt = true
+
+[functions.send-newsletter]
+verify_jwt = true
+
+[functions.send-newsletter-selected]
+verify_jwt = true
+
+[functions.send-whatsapp]
+verify_jwt = true
+
+[functions.send-contact-reply]
+verify_jwt = true
+
+[functions.1min-ai]
+verify_jwt = true
+
+[functions.github-code-pr]
+verify_jwt = true
+
+# --- Fonctions validant le JWT + rôle admin en interne (CORS preflight / gestion personnalisée) ---
 [functions.smart-users-admin]
+verify_jwt = false
+
+# --- Fonctions mixtes (public non archivé / code partagé / invité + JWT contrôlé côté serveur) ---
+[functions.documents-kdrive]
+verify_jwt = false
+
+[functions.embed-pv]
+verify_jwt = false
+
+[functions.documents-xlsx-form]
+verify_jwt = false
+
+# --- Fonctions publiques / cron / formulaires externes (protégées par rate-limit / OTP / HMAC) ---
+[functions.send-welcome-email]
+verify_jwt = false
+
+[functions.generate-adhesion-pdf]
+verify_jwt = false
+
+[functions.avent-reminder]
+verify_jwt = false
+
+[functions.notify-formation-request]
+verify_jwt = false
+
+[functions.send-survey-code]
+verify_jwt = false
+
+[functions.submit-external-survey-vote]
+verify_jwt = false
+
+[functions.judilibre-proxy]
+verify_jwt = false
+
+[functions.legifrance-proxy]
+verify_jwt = false
+
+[functions.ctn-proxy]
+verify_jwt = false
+
+[functions.chat-juridique]
 verify_jwt = false

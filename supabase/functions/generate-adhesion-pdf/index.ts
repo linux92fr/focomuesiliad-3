@@ -7,36 +7,113 @@ import {
   rgb,
 } from "npm:pdf-lib@1.17.1";
 
-const DEFAULT_PDF_PATH = "/bulletin-adhesion.pdf";
-const CONTACT_EMAIL = "contact@focomues-iliad.fr";
-const ALLOWED_ORIGINS = new Set([
-  "https://focomues-iliad.fr",
-  "https://www.focomues-iliad.fr",
-  "http://localhost:8080",
-  "http://127.0.0.1:8080",
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-]);
+import {
+  buildCorsHeaders,
+  createSlidingWindowLimiter,
+  decodeAndValidatePngSignature,
+  extractClientIp,
+  isOriginAllowed,
+  MAX_OFFICIAL_PDF_BYTES,
+  normalizeAllowedOrigins,
+  readBoundedJsonObject,
+  resolveSafeOfficialPdfUrl,
+  sanitizeHeaderLine,
+} from "./security.ts";
 
-function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "Access-Control-Allow-Origin": origin && ALLOWED_ORIGINS.has(origin)
-      ? origin
-      : "https://focomues-iliad.fr",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+const CONTACT_EMAIL = "contact@focomues-iliad.fr";
+const ALLOWED_ORIGINS = normalizeAllowedOrigins(
+  Deno.env.get("ALLOWED_ORIGINS") ?? Deno.env.get("ALLOWED_ORIGIN"),
+);
+
+// Rate limiters en mémoire (doublés par rate_limits Supabase si configuré)
+const pdfIpLimiter = createSlidingWindowLimiter({ maxRequests: 15, windowMs: 15 * 60 * 1000 });
+const emailIpLimiter = createSlidingWindowLimiter({ maxRequests: 3, windowMs: 15 * 60 * 1000 });
+const emailTargetLimiter = createSlidingWindowLimiter({ maxRequests: 2, windowMs: 60 * 60 * 1000 });
+
+async function checkPersistentRateLimit(
+  key: string,
+  endpoint: string,
+  maxRequests: number,
+  windowMs: number,
+): Promise<{ ok: boolean; allowed: boolean; retryAfterSeconds: number }> {
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !serviceKey) {
+    return { ok: true, allowed: true, retryAfterSeconds: 0 };
+  }
+  const restHeaders = {
+    Authorization: `Bearer ${serviceKey}`,
+    apikey: serviceKey,
+    "Content-Type": "application/json",
   };
+  const now = new Date();
+  const readRes = await fetch(
+    `${supabaseUrl}/rest/v1/rate_limits?ip_address=eq.${encodeURIComponent(key)}&endpoint=eq.${encodeURIComponent(endpoint)}&select=id,request_count,window_start&limit=1`,
+    { headers: restHeaders, signal: AbortSignal.timeout(8_000) },
+  );
+  if (!readRes.ok) return { ok: false, allowed: false, retryAfterSeconds: 0 };
+  const rows = await readRes.json().catch(() => null);
+  if (!Array.isArray(rows)) return { ok: false, allowed: false, retryAfterSeconds: 0 };
+  const limit = rows[0] as { id: string; request_count: number; window_start: string } | undefined;
+
+  const expired = !limit || now.getTime() - new Date(limit.window_start).getTime() > windowMs;
+  if (expired) {
+    const upsertRes = await fetch(
+      `${supabaseUrl}/rest/v1/rate_limits?on_conflict=ip_address,endpoint`,
+      {
+        method: "POST",
+        headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          ip_address: key,
+          endpoint,
+          request_count: 1,
+          window_start: now.toISOString(),
+          updated_at: now.toISOString(),
+        }),
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    return { ok: upsertRes.ok, allowed: upsertRes.ok, retryAfterSeconds: 0 };
+  }
+
+  if (limit.request_count >= maxRequests) {
+    const elapsed = now.getTime() - new Date(limit.window_start).getTime();
+    return {
+      ok: true,
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((windowMs - elapsed) / 1000)),
+    };
+  }
+
+  const updRes = await fetch(
+    `${supabaseUrl}/rest/v1/rate_limits?id=eq.${encodeURIComponent(limit.id)}`,
+    {
+      method: "PATCH",
+      headers: { ...restHeaders, Prefer: "return=minimal" },
+      body: JSON.stringify({
+        request_count: limit.request_count + 1,
+        updated_at: now.toISOString(),
+      }),
+      signal: AbortSignal.timeout(8_000),
+    },
+  );
+  return { ok: updRes.ok, allowed: updRes.ok, retryAfterSeconds: 0 };
 }
 
-function json(data: unknown, status: number, headers: Record<string, string>) {
+function json(
+  data: unknown,
+  status: number,
+  headers: Record<string, string>,
+  extraHeaders?: Record<string, string>,
+) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json", ...extraHeaders },
   });
 }
 
-function clean(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
+function clean(value: unknown, maxLength = 200) {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
 
 function escapeHtml(value: string) {
@@ -49,15 +126,15 @@ function escapeHtml(value: string) {
 }
 
 function isValidEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  return value.length <= 254 && /^[a-z0-9._%+-]{1,64}@[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+$/i.test(value);
 }
 
 function postalCode(value: unknown) {
-  return clean(value).replace(/\s/g, "").slice(0, 5);
+  return clean(value, 16).replace(/\s/g, "").slice(0, 5);
 }
 
 function formatDateFr(value: unknown) {
-  const raw = clean(value);
+  const raw = clean(value, 40);
   if (!raw) return "";
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
@@ -65,11 +142,11 @@ function formatDateFr(value: unknown) {
 }
 
 function fullName(payload: Record<string, unknown>) {
-  return [clean(payload.prenom), clean(payload.nom)].filter(Boolean).join(" ");
+  return [clean(payload.prenom, 80), clean(payload.nom, 80)].filter(Boolean).join(" ");
 }
 
 function fileSafeName(payload: Record<string, unknown>) {
-  const name = [clean(payload.nom), clean(payload.prenom)]
+  const name = [clean(payload.nom, 60), clean(payload.prenom, 60)]
     .filter(Boolean)
     .join("-")
     .normalize("NFD")
@@ -90,25 +167,27 @@ function uint8ToBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-async function fetchOfficialPdf(req: Request) {
-  const configuredUrl = Deno.env.get("ADHESION_PDF_URL");
-  const origin = req.headers.get("origin");
-  const fallbackBaseUrl = Deno.env.get("SITE_URL") || origin;
-
-  if (!configuredUrl && !fallbackBaseUrl) {
-    throw new Error("Définissez ADHESION_PDF_URL ou SITE_URL pour charger le bulletin officiel.");
-  }
-
-  const pdfUrl = configuredUrl || `${fallbackBaseUrl}${DEFAULT_PDF_PATH}`;
+async function fetchOfficialPdf() {
+  const pdfUrl = resolveSafeOfficialPdfUrl(
+    Deno.env.get("ADHESION_PDF_URL"),
+    Deno.env.get("PUBLIC_SITE_URL") ?? Deno.env.get("SITE_URL"),
+  );
   const response = await fetch(pdfUrl, {
     headers: { "cache-control": "max-age=3600" },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {
-    throw new Error(`PDF officiel introuvable (${response.status}) : ${pdfUrl}`);
+    console.error("[generate-adhesion-pdf] official PDF fetch failed:", response.status);
+    throw new Error("Bulletin officiel temporairement indisponible.");
   }
 
-  return new Uint8Array(await response.arrayBuffer());
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_OFFICIAL_PDF_BYTES) {
+    throw new Error("Bulletin officiel invalide.");
+  }
+  return bytes;
 }
 
 function setFirstAvailableTextField(
@@ -355,7 +434,7 @@ async function drawFallback(pdfDoc: PDFDocument, payload: Record<string, unknown
 async function addSignature(pdfDoc: PDFDocument, signatureBase64: string | undefined) {
   if (!signatureBase64) return;
   const page = pdfDoc.getPages()[0];
-  const imageBytes = Uint8Array.from(atob(signatureBase64.split(",").pop() || ""), (char) => char.charCodeAt(0));
+  const imageBytes = decodeAndValidatePngSignature(signatureBase64);
   const png = await pdfDoc.embedPng(imageBytes);
   page.drawImage(png, {
     x: 95,
@@ -381,7 +460,7 @@ async function sendEmail({
   pdfBase64: string;
 }) {
   const resendKey = Deno.env.get("RESEND_API_KEY");
-  const fromEmail = Deno.env.get("ADHESION_FROM_EMAIL") || CONTACT_EMAIL;
+  const fromEmail = sanitizeHeaderLine(Deno.env.get("ADHESION_FROM_EMAIL") || CONTACT_EMAIL, 160);
   if (!resendKey) throw new Error("Configuration e-mail indisponible.");
 
   const response = await fetch("https://api.resend.com/emails", {
@@ -391,39 +470,61 @@ async function sendEmail({
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: `FO COM UES ILIAD <${fromEmail}>`,
+      from: fromEmail.includes("<") ? fromEmail : `FO COM UES ILIAD <${fromEmail}>`,
       to: [to],
-      reply_to: replyTo,
-      subject,
+      reply_to: sanitizeHeaderLine(replyTo, 254),
+      subject: sanitizeHeaderLine(subject, 160),
       html,
       attachments: [{
-        filename,
+        filename: sanitizeHeaderLine(filename, 120),
         content: pdfBase64,
       }],
     }),
+    signal: AbortSignal.timeout(20_000),
   });
 
   if (!response.ok) {
-    const details = await response.text();
-    console.error("Adhesion email delivery failed", response.status, details);
+    console.error("Adhesion email delivery failed", response.status);
     throw new Error("L'e-mail n'a pas pu être envoyé.");
   }
 }
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
-  const headers = corsHeaders(origin);
+  const headers = buildCorsHeaders(origin, ALLOWED_ORIGINS);
 
-  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  if (req.method === "OPTIONS") {
+    if (!isOriginAllowed(origin, ALLOWED_ORIGINS)) {
+      return new Response("Forbidden", { status: 403, headers });
+    }
+    return new Response("ok", { status: 200, headers });
+  }
   if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405, headers);
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+  if (!isOriginAllowed(origin, ALLOWED_ORIGINS)) {
     return json({ error: "Origine non autorisée" }, 403, headers);
   }
 
   try {
-    const payload = await req.json() as Record<string, unknown>;
-    const deliveryMode = clean(payload.delivery_mode) || "download";
-    const memberEmail = clean(payload.mail_pers).toLowerCase();
+    const clientIp = extractClientIp(req);
+    const ipPdfLimit = pdfIpLimiter.consume(clientIp);
+    if (!ipPdfLimit.allowed) {
+      return json(
+        { error: "Trop de requêtes. Réessayez plus tard." },
+        429,
+        headers,
+        { "Retry-After": String(ipPdfLimit.retryAfterSeconds) },
+      );
+    }
+
+    const parsed = await readBoundedJsonObject(req);
+    if (!parsed.ok) return json({ error: parsed.error }, parsed.status, headers);
+    const payload = parsed.data;
+
+    const deliveryMode = clean(payload.delivery_mode, 20) || "download";
+    if (deliveryMode !== "download" && deliveryMode !== "email") {
+      return json({ error: "Mode de livraison invalide" }, 400, headers);
+    }
+    const memberEmail = clean(payload.mail_pers, 254).toLowerCase();
     const sendMemberCopy = payload.send_copy_to_member === true;
 
     if (deliveryMode === "email") {
@@ -433,15 +534,51 @@ Deno.serve(async (req) => {
       if (!isValidEmail(memberEmail)) {
         return json({ error: "Adresse e-mail adhérent invalide" }, 400, headers);
       }
+
+      // SEC-C09 : Double rate-limit (mémoire + persistant) par IP et par email cible
+      const memIpEmail = emailIpLimiter.consume(clientIp);
+      if (!memIpEmail.allowed) {
+        return json(
+          { error: "Trop d'envois de bulletins depuis cette adresse. Réessayez plus tard." },
+          429,
+          headers,
+          { "Retry-After": String(memIpEmail.retryAfterSeconds) },
+        );
+      }
+      const memTarget = emailTargetLimiter.consume(memberEmail);
+      if (!memTarget.allowed) {
+        return json(
+          { error: "Un bulletin a déjà été envoyé récemment pour cette adresse e-mail." },
+          429,
+          headers,
+          { "Retry-After": String(memTarget.retryAfterSeconds) },
+        );
+      }
+      const [persistIp, persistTarget] = await Promise.all([
+        checkPersistentRateLimit(`ip:${clientIp}`, "generate-adhesion-email-ip", 3, 15 * 60 * 1000),
+        checkPersistentRateLimit(`email:${memberEmail}`, "generate-adhesion-email-target", 2, 60 * 60 * 1000),
+      ]);
+      if (!persistIp.ok || !persistTarget.ok) {
+        return json({ error: "Service d'envoi temporairement indisponible" }, 503, headers);
+      }
+      if (!persistIp.allowed || !persistTarget.allowed) {
+        const retryAfter = Math.max(persistIp.retryAfterSeconds, persistTarget.retryAfterSeconds, 60);
+        return json(
+          { error: "Trop d'envois de bulletins. Réessayez plus tard." },
+          429,
+          headers,
+          { "Retry-After": String(retryAfter) },
+        );
+      }
     }
 
     const pdfPayload = deliveryMode === "email"
       ? { ...payload, sepa: false }
       : payload;
-    const officialPdfBytes = await fetchOfficialPdf(req);
+    const officialPdfBytes = await fetchOfficialPdf();
     const pdfDoc = await PDFDocument.load(officialPdfBytes, { ignoreEncryption: true, updateMetadata: false });
 
-    const formResult = await tryFillPdfForm(pdfDoc, pdfPayload);
+    const formResult = tryFillPdfForm(pdfDoc, pdfPayload);
     const checkedBoxMarks = formResult.filled
       ? collectCheckBoxMarks(pdfDoc, pdfDoc.getForm(), formResult.checkedBoxes)
       : [];
@@ -455,7 +592,16 @@ Deno.serve(async (req) => {
       console.warn("Mise a jour des apparences PDF partielle", error);
     }
     drawCheckBoxMarks(pdfDoc, checkedBoxMarks);
-    await addSignature(pdfDoc, clean(pdfPayload.signature_base64) || undefined);
+    const rawSignature = typeof pdfPayload.signature_base64 === "string"
+      ? pdfPayload.signature_base64.trim()
+      : "";
+    if (rawSignature) {
+      try {
+        await addSignature(pdfDoc, rawSignature);
+      } catch {
+        return json({ error: "Signature PNG invalide ou trop volumineuse" }, 400, headers);
+      }
+    }
 
     if (formResult.filled) {
       // Flattening this QuarkXPress form corrupts cross-reference entries
@@ -470,20 +616,21 @@ Deno.serve(async (req) => {
     const filename = `bulletin-adhesion-focom-${fileSafeName(payload)}.pdf`;
 
     if (deliveryMode === "email") {
-      const memberName = escapeHtml(fullName(payload) || "Un adhérent");
+      const rawMemberName = sanitizeHeaderLine(fullName(payload) || "Un adhérent", 100);
+      const memberNameHtml = escapeHtml(rawMemberName);
       const memberEmailHtml = escapeHtml(memberEmail);
       const contactHtml = `
         <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
           <div style="text-align:center;margin-bottom:18px;"><img src="https://focomues-iliad.fr/logo-focom.png" width="84" height="84" alt="FO COM UES ILIAD" style="width:84px;height:84px;border-radius:12px;" /></div>
           <h2 style="color:#dc2626;margin:0 0 16px;">Nouveau bulletin d'adhésion</h2>
-          <p><strong>${memberName}</strong> vous a transmis son bulletin d'adhésion.</p>
+          <p><strong>${memberNameHtml}</strong> vous a transmis son bulletin d'adhésion.</p>
           <p><strong>Adresse de réponse :</strong> ${memberEmailHtml}</p>
           <p>Le bulletin joint ne contient pas les éventuelles coordonnées bancaires SEPA. Le mandat bancaire doit être transmis séparément par un canal sécurisé.</p>
         </div>
       `;
       await sendEmail({
         to: CONTACT_EMAIL,
-        subject: `Adhésion FO COM - ${memberName}`,
+        subject: `Adhésion FO COM - ${rawMemberName}`,
         html: contactHtml,
         replyTo: memberEmail,
         filename,
@@ -497,7 +644,7 @@ Deno.serve(async (req) => {
           <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:640px;margin:0 auto;padding:24px;">
             <div style="text-align:center;margin-bottom:18px;"><img src="https://focomues-iliad.fr/logo-focom.png" width="84" height="84" alt="FO COM UES ILIAD" style="width:84px;height:84px;border-radius:12px;" /></div>
             <h2 style="color:#dc2626;margin:0 0 16px;">Votre bulletin d'adhésion</h2>
-            <p>Bonjour ${memberName},</p>
+            <p>Bonjour ${memberNameHtml},</p>
             <p>Voici une copie de votre bulletin d'adhésion, transmis à FO COM UES ILIAD.</p>
             <p>Les éventuelles coordonnées bancaires SEPA ne sont pas incluses dans cet e-mail et doivent être transmises par un canal sécurisé.</p>
           </div>
@@ -535,8 +682,6 @@ Deno.serve(async (req) => {
     }, 200, headers);
   } catch (error) {
     console.error("generate-adhesion-pdf error", error);
-    return json({
-      error: error instanceof Error ? error.message : "Erreur inconnue lors de la génération du PDF",
-    }, 500, headers);
+    return json({ error: "Erreur lors de la génération ou de l'envoi du PDF" }, 500, headers);
   }
 });
