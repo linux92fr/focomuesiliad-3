@@ -93,19 +93,45 @@ export default function AdminDocuments() {
   const openView = (item: Doc) => setModal({ mode: "view", item });
   const setField = (key: keyof FormState, value: string | File | null) => setForm((old) => ({ ...old, [key]: value }));
 
+  const MAX_DOC_SIZE_BYTES = 50 * 1024 * 1024;
+  const ALLOWED_DOC_EXTENSIONS = new Set([
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+    "odt", "ods", "odp", "rtf", "txt", "csv",
+    "jpg", "jpeg", "png", "gif", "webp",
+  ]);
+
   const uploadFile = async (file: File) => {
+    if (file.size <= 0) throw new Error("Le fichier sélectionné est vide");
+    if (file.size > MAX_DOC_SIZE_BYTES) {
+      throw new Error("Le fichier dépasse la taille maximale autorisée (50 Mo)");
+    }
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (!ALLOWED_DOC_EXTENSIONS.has(ext)) {
+      throw new Error("Type de fichier non autorisé");
+    }
+
     const formData = new FormData();
     formData.append("file", file);
     const { data, error } = await supabase.functions.invoke("documents-kdrive?action=upload", { body: formData });
-    if (error || !data?.path) throw new Error(error?.message || "Échec de l'upload vers kDrive");
+    if (error || !data?.path) {
+      throw new Error(data?.error || error?.message || "Échec de l'upload vers kDrive");
+    }
     return { file_path: data.path as string, storage_provider: "kdrive", file_size: (data.size as number) ?? file.size };
   };
 
-  const removeFile = async (doc: Pick<Doc, "id" | "storage_provider">, path: string) => {
-    if (doc.storage_provider === "kdrive") {
-      await supabase.functions.invoke("documents-kdrive?action=delete", { body: { documentId: doc.id, path } });
-    } else {
-      await supabase.storage.from(BUCKET).remove([path]);
+  const removeKdriveDocumentFile = async (documentId: string) => {
+    const { data, error } = await supabase.functions.invoke("documents-kdrive?action=delete", {
+      body: { documentId },
+    });
+    if (error || !data?.success) {
+      throw new Error(data?.error || error?.message || "Échec de la suppression du fichier kDrive");
+    }
+  };
+
+  const removeSupabaseDocumentFile = async (path: string) => {
+    const { error } = await supabase.storage.from(BUCKET).remove([path]);
+    if (error) {
+      throw new Error(error.message || "Échec de la suppression dans Supabase Storage");
     }
   };
 
@@ -120,25 +146,43 @@ export default function AdminDocuments() {
         const uploaded = await uploadFile(form.file);
         fileData = { file_name: form.file.name, file_path: uploaded.file_path, file_size: uploaded.file_size, file_type: form.file.type || null, storage_provider: uploaded.storage_provider };
       }
-      const payload = {
+      const basePayload = {
         title: form.title.trim(),
         description: form.description.trim() || null,
         category_id: form.category_id === NO_CATEGORY ? null : form.category_id,
-        uploaded_by: user?.id || null,
         ...fileData,
       };
       if (modal?.mode === "add") {
-        const { error } = await supabase.from("documents").insert(payload as never);
+        const { error } = await supabase
+          .from("documents")
+          .insert({ ...basePayload, uploaded_by: user?.id || null } as never);
         if (error) throw error;
         toast.success("Document ajouté");
       }
       if (modal?.mode === "edit" && modal.item) {
         const oldPath = modal.item.file_path;
         const oldProvider = modal.item.storage_provider;
-        const { error } = await supabase.from("documents").update(payload as never).eq("id", modal.item.id);
+        // Conserve le propriétaire d'origine (`uploaded_by`) lors des mises à jour.
+        const { error } = await supabase.from("documents").update(basePayload as never).eq("id", modal.item.id);
         if (error) throw error;
-        if (form.file && oldPath) await removeFile({ id: modal.item.id, storage_provider: oldProvider }, oldPath);
-        toast.success("Document mis à jour");
+
+        if (form.file && oldPath) {
+          if (oldProvider === "kdrive") {
+            // Ne jamais appeler `documents-kdrive?action=delete` après mise à jour de `file_path` :
+            // l'action delete cible exclusivement le `file_path` courant en base (le nouveau fichier).
+            toast.success("Document mis à jour (l'ancien fichier kDrive a été conservé par sécurité)");
+          } else {
+            try {
+              await removeSupabaseDocumentFile(oldPath);
+              toast.success("Document mis à jour");
+            } catch (cleanupError) {
+              console.error("Old Supabase document cleanup failed:", cleanupError);
+              toast.warning("Document mis à jour, mais l'ancien fichier Supabase n'a pas pu être supprimé");
+            }
+          }
+        } else {
+          toast.success("Document mis à jour");
+        }
       }
       setModal(null);
       await loadData();
@@ -151,11 +195,27 @@ export default function AdminDocuments() {
   };
 
   const handleDelete = async (doc: Doc) => {
-    if (doc.file_path) await removeFile(doc, doc.file_path);
-    const { error } = await supabase.from("documents").delete().eq("id", doc.id);
-    if (error) return toast.error("Impossible de supprimer le document");
-    setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
-    toast.success("Document supprimé");
+    try {
+      if (doc.file_path) {
+        if (doc.storage_provider === "kdrive") {
+          await removeKdriveDocumentFile(doc.id);
+        } else {
+          await removeSupabaseDocumentFile(doc.file_path);
+        }
+      }
+      const { error } = await supabase.from("documents").delete().eq("id", doc.id);
+      if (error) {
+        toast.error("Impossible de supprimer la fiche du document");
+        return;
+      }
+      setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
+      toast.success("Document supprimé");
+    } catch (error) {
+      console.error(error);
+      toast.error(error instanceof Error ? error.message : "Impossible de supprimer le fichier distant");
+    } finally {
+      setDocToDelete(null);
+    }
   };
 
   const handleToggleArchive = async (doc: Doc) => {
