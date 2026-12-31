@@ -162,10 +162,12 @@ export default function MesDocuments() {
   }, [authLoading, user, fetchDocuments, fetchFolders]);
 
   const togglePublic = async (doc: UserDocument) => {
+    if (!user) return;
     const { error } = await supabase
       .from("user_documents")
       .update({ is_public: !doc.is_public })
-      .eq("id", doc.id);
+      .eq("id", doc.id)
+      .eq("user_id", user.id);
     if (error) return toast.error(`Impossible de mettre à jour : ${getSupabaseErrorMessage(error)}`);
     setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, is_public: !d.is_public } : d)));
     toast.success(doc.is_public ? "Document rendu privé" : "Document rendu public");
@@ -183,10 +185,18 @@ export default function MesDocuments() {
   };
 
   const confirmDeleteDoc = async () => {
-    if (!docToDelete) return;
+    if (!docToDelete || !user) return;
     setDeleting(true);
-    await supabase.storage.from(BUCKET).remove([docToDelete.file_path]);
-    const { error } = await supabase.from("user_documents").delete().eq("id", docToDelete.id);
+    const { error: storageError } = await supabase.storage.from(BUCKET).remove([docToDelete.file_path]);
+    if (storageError) {
+      setDeleting(false);
+      return toast.error(`Impossible de supprimer le fichier : ${getSupabaseErrorMessage(storageError)}`);
+    }
+    const { error } = await supabase
+      .from("user_documents")
+      .delete()
+      .eq("id", docToDelete.id)
+      .eq("user_id", user.id);
     setDeleting(false);
     if (error) return toast.error(`Impossible de supprimer : ${getSupabaseErrorMessage(error)}`);
     setDocuments((prev) => prev.filter((d) => d.id !== docToDelete.id));
@@ -195,9 +205,13 @@ export default function MesDocuments() {
   };
 
   const confirmDeleteFolder = async () => {
-    if (!folderToDelete) return;
+    if (!folderToDelete || !user) return;
     setDeleting(true);
-    const { error } = await supabase.from("document_folders").delete().eq("id", folderToDelete.id);
+    const { error } = await supabase
+      .from("document_folders")
+      .delete()
+      .eq("id", folderToDelete.id)
+      .eq("user_id", user.id);
     setDeleting(false);
     if (error) return toast.error(`Impossible de supprimer le dossier : ${getSupabaseErrorMessage(error)}`);
     setFolders((prev) => prev.filter((f) => f.id !== folderToDelete.id));
@@ -867,12 +881,19 @@ function AddDocumentDialog({
               <Upload className="w-4 h-4 flex-shrink-0" /> <span className="truncate">{file ? file.name : "Choisir un fichier, 20 Mo max"}</span>
             </button>
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-            <div>
-              <p className="text-sm font-medium text-slate-900">Rendre public</p>
-              <p className="text-xs text-slate-500">Visible par tous les adhérents connectés, sinon réservé à vous seul.</p>
+          <div className={`rounded-lg border p-3 transition-colors ${isPublic ? "border-amber-300 bg-amber-50/70" : "border-slate-200"}`}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-900">Partager avec les adhérents connectés</p>
+                <p className="text-xs text-slate-500">Privé par défaut (visible uniquement par vous). Activez uniquement pour un partage volontaire.</p>
+              </div>
+              <Switch checked={isPublic} onCheckedChange={setIsPublic} aria-label="Partager avec les adhérents connectés" />
             </div>
-            <Switch checked={isPublic} onCheckedChange={setIsPublic} aria-label="Rendre public" />
+            {isPublic && (
+              <p className="mt-2 text-xs font-medium text-amber-800">
+                Attention : ce fichier sera immédiatement consultable par tous les adhérents connectés.
+              </p>
+            )}
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => { reset(); onClose(); }}>Annuler</Button>
