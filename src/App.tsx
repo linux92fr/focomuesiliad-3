@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AdminAuthProvider } from "./contexts/AdminAuthContext";
-import { SupabaseAuthProvider } from "./contexts/SupabaseAuthContext";
 import { AuthProvider } from "./hooks/useAuth";
 import PublicLayout from "./components/PublicLayout";
 import AdminLayout, { AdminAuthGuard } from "./components/admin/AdminLayout";
@@ -113,8 +112,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ErrorBoundary>
         <ThemeProvider defaultTheme="light">
-          <SupabaseAuthProvider>
-            <AuthProvider>
+          <AuthProvider>
             <TooltipProvider>
               <Toaster />
               <BrowserRouter>
@@ -209,8 +207,7 @@ function App() {
                 </AdminAuthProvider>
               </BrowserRouter>
             </TooltipProvider>
-            </AuthProvider>
-          </SupabaseAuthProvider>
+          </AuthProvider>
         </ThemeProvider>
       </ErrorBoundary>
     </QueryClientProvider>

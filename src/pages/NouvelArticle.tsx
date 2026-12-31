@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { adminPath } from "@/lib/adminPath";
 import { safeImageUrl } from "@/lib/safe-url";
+import { validateRasterImageFile } from "@/lib/security/roles";
 import { toast } from "sonner";
 import {
   Save,
@@ -83,8 +84,9 @@ export default function NouvelArticle() {
       return safeUrl;
     }
 
-    if (!imageFile.type.startsWith("image/")) {
-      throw new Error("Le fichier choisi doit être une image");
+    const validation = validateRasterImageFile(imageFile, { maxBytes: 10 * 1024 * 1024 });
+    if (!validation.ok) {
+      throw new Error(validation.error ?? "Format d'image non autorisé");
     }
 
     const path = `${new Date().getFullYear()}/${Date.now()}-${safeFileName(imageFile.name)}`;

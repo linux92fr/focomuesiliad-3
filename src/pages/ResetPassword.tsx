@@ -20,7 +20,7 @@ export default function ResetPassword() {
   const [saving, setSaving] = useState(false);
   const [showNext, setShowNext] = useState(false);
   const [email, setEmail] = useState("");
-  const [timeoutUncertain, setTimeoutUncertain] = useState<string | null>(null);
+  const [timeoutUncertain, setTimeoutUncertain] = useState(false);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -55,7 +55,7 @@ export default function ResetPassword() {
     setConfirm(generated);
     setShowNext(true);
     setErrors({});
-    setTimeoutUncertain(null);
+    setTimeoutUncertain(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -67,21 +67,22 @@ export default function ResetPassword() {
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
 
     setErrors({});
-    setTimeoutUncertain(null);
+    setTimeoutUncertain(false);
     setSaving(true);
-    const submittedPassword = next;
     try {
       const timeout = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new DOMException("timeout", "TimeoutError")), 15000)
       );
-      const { error } = await Promise.race([supabase.auth.updateUser({ password: submittedPassword }), timeout]);
+      const { error } = await Promise.race([supabase.auth.updateUser({ password: next }), timeout]);
       if (error) throw error;
+      setNext("");
+      setConfirm("");
       setStatus("success");
       toast.success("Mot de passe défini avec succès");
     } catch (err) {
       console.error("Échec de la définition du mot de passe:", err);
       if (err instanceof DOMException && err.name === "TimeoutError") {
-        setTimeoutUncertain(submittedPassword);
+        setTimeoutUncertain(true);
       } else {
         toast.error(err instanceof Error ? err.message : "Impossible de définir le mot de passe");
       }
@@ -199,9 +200,7 @@ export default function ResetPassword() {
                   <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
                   <div className="text-sm space-y-1">
                     <p className="font-medium">La réponse a mis trop de temps à arriver, mais le mot de passe a peut-être quand même été enregistré.</p>
-                    <p>Essayez de vous connecter directement avec le mot de passe que vous venez de saisir :</p>
-                    <p className="font-mono font-semibold select-all break-all bg-white/70 rounded px-2 py-1">{timeoutUncertain}</p>
-                    <p>Si la connexion échoue, réessayez de définir votre mot de passe ci-dessus.</p>
+                    <p>Essayez de vous connecter directement avec le mot de passe que vous venez de choisir. Si la connexion échoue, réessayez de le définir ci-dessus.</p>
                   </div>
                 </div>
               )}

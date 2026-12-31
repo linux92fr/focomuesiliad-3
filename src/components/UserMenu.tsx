@@ -15,7 +15,7 @@ import { User, LogOut, Settings, Shield, Bell, Lock } from "lucide-react";
 const UserMenu = () => {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
-  const { isContentEditor } = useUserRole();
+  const { hasAdminAccess, defaultAdminSubPath } = useUserRole();
 
   if (!user) return null;
 
@@ -47,10 +47,10 @@ const UserMenu = () => {
 
         <DropdownMenuSeparator />
 
-        {isContentEditor && (
-          <DropdownMenuItem onClick={() => navigate(adminPath())}>
+        {hasAdminAccess && defaultAdminSubPath !== null && (
+          <DropdownMenuItem onClick={() => navigate(adminPath(defaultAdminSubPath))}>
             <Shield className="mr-2 h-4 w-4" />
-            <span>Tableau de bord admin</span>
+            <span>Administration</span>
           </DropdownMenuItem>
         )}
 

@@ -1,28 +1,46 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import type { Database } from "@/integrations/supabase/types";
+import {
+  ADMIN_ROLES,
+  EDITORIAL_ROLES,
+  getDefaultAdminSubPath,
+  hasAnyAllowedRole,
+  normalizeUserRoles,
+  resolveAdminRoles,
+  type AdminRole,
+} from "@/lib/security/roles";
 
-type AppRole = Database["public"]["Enums"]["app_role"];
+type UserRole = Database["public"]["Enums"]["user_role"];
 
 interface UserRoleState {
-  roles: AppRole[];
+  roles: UserRole[];
+  adminRoles: AdminRole[];
   isAdmin: boolean;
-  isModerator: boolean;
+  isRedacteur: boolean;
   isContentEditor: boolean;
+  hasAdminAccess: boolean;
+  defaultAdminSubPath: string | null;
+  hasRole: (role: UserRole) => boolean;
+  hasAnyRole: (allowed: readonly UserRole[]) => boolean;
   loading: boolean;
 }
 
 export const useUserRole = (): UserRoleState => {
   const { user } = useAuth();
-  const [roles, setRoles] = useState<AppRole[]>([]);
+  const [roles, setRoles] = useState<UserRole[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     const fetchRoles = async () => {
-      if (!user) {
-        setRoles([]);
-        setLoading(false);
+      if (!user || !isSupabaseConfigured) {
+        if (active) {
+          setRoles([]);
+          setLoading(false);
+        }
         return;
       }
 
@@ -34,22 +52,41 @@ export const useUserRole = (): UserRoleState => {
 
         if (error) throw error;
 
-        const userRoles = data?.map((r) => r.role) || [];
-        setRoles(userRoles);
+        if (active) {
+          const userRoles = normalizeUserRoles(data?.map((r) => r.role));
+          setRoles(userRoles);
+        }
       } catch (error) {
         console.error("Error fetching user roles:", error);
-        setRoles([]);
+        if (active) setRoles([]);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    fetchRoles();
+    void fetchRoles();
+    return () => {
+      active = false;
+    };
   }, [user]);
 
+  const adminRoles = resolveAdminRoles(roles);
   const isAdmin = roles.includes("admin");
-  const isModerator = roles.includes("moderator");
-  const isContentEditor = isAdmin || isModerator;
+  const isRedacteur = roles.includes("redacteur");
+  const isContentEditor = hasAnyAllowedRole(roles, EDITORIAL_ROLES);
+  const hasAdminAccess = hasAnyAllowedRole(roles, ADMIN_ROLES);
+  const defaultAdminSubPath = getDefaultAdminSubPath(adminRoles);
 
-  return { roles, isAdmin, isModerator, isContentEditor, loading };
+  return {
+    roles,
+    adminRoles,
+    isAdmin,
+    isRedacteur,
+    isContentEditor,
+    hasAdminAccess,
+    defaultAdminSubPath,
+    hasRole: (role: UserRole) => roles.includes(role),
+    hasAnyRole: (allowed: readonly UserRole[]) => hasAnyAllowedRole(roles, allowed),
+    loading,
+  };
 };

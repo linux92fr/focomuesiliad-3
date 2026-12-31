@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import CarteAdherent from "@/components/CarteAdherent";
 import { generateStrongPassword, getPasswordCriteria, getPasswordError } from "@/lib/password";
+import { AVATAR_IMAGE_MIME_EXTENSIONS, validateRasterImageFile } from "@/lib/security/roles";
 import { safeLinkUrl } from "@/lib/safe-url";
 import { startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 
@@ -132,7 +133,7 @@ const Profile = () => {
   const [pwData, setPwData] = useState({ next: "", confirm: "" });
   const [pwErrors, setPwErrors] = useState<Record<string, string>>({});
   const [pwSaving, setPwSaving] = useState(false);
-  const [pwTimeoutUncertain, setPwTimeoutUncertain] = useState<string | null>(null);
+  const [pwTimeoutUncertain, setPwTimeoutUncertain] = useState(false);
   const [showPw, setShowPw] = useState({ next: false, confirm: false });
 
   useEffect(() => {
@@ -295,8 +296,14 @@ const Profile = () => {
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !user) return;
-    if (file.size > 2 * 1024 * 1024) { toast.error("L'image ne doit pas dépasser 2 Mo"); return; }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) { toast.error("Format accepté : JPG, PNG ou WebP"); return; }
+    const validation = validateRasterImageFile(file, {
+      allowedMimeMap: AVATAR_IMAGE_MIME_EXTENSIONS,
+      maxBytes: 2 * 1024 * 1024,
+    });
+    if (!validation.ok || !validation.extension) {
+      toast.error(validation.error ?? "Format accepté : JPG, PNG ou WebP (2 Mo max)");
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (ev) => setAvatarPreview(ev.target?.result as string);
@@ -304,12 +311,18 @@ const Profile = () => {
 
     setUploadingAvatar(true);
     try {
-      const ext = file.name.split(".").pop();
-      const path = `${user.id}/avatar.${ext}`;
-      const { error: uploadError } = await supabase.storage.from("avatars").upload(path, file, { upsert: true });
+      const path = `${user.id}/avatar.${validation.extension}`;
+      const { error: uploadError } = await supabase.storage.from("avatars").upload(path, file, {
+        upsert: true,
+        contentType: file.type,
+      });
       if (uploadError) throw uploadError;
       const { data: { publicUrl } } = supabase.storage.from("avatars").getPublicUrl(path);
-      await supabase.from("profiles").update({ avatar_url: publicUrl }).eq("email", user.email!);
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: publicUrl })
+        .eq("id", user.id);
+      if (profileError) throw profileError;
       setAvatarPreview(publicUrl);
       toast.success("Photo de profil mise à jour");
     } catch {
@@ -322,7 +335,11 @@ const Profile = () => {
 
   const handleRemoveAvatar = async () => {
     if (!user) return;
-    await supabase.from("profiles").update({ avatar_url: null }).eq("email", user.email!);
+    const { error } = await supabase.from("profiles").update({ avatar_url: null }).eq("id", user.id);
+    if (error) {
+      toast.error("Impossible de supprimer la photo");
+      return;
+    }
     setAvatarPreview(null);
     toast.success("Photo supprimée");
   };
@@ -371,7 +388,7 @@ const Profile = () => {
     setPwData({ next: generated, confirm: generated });
     setShowPw({ next: true, confirm: true });
     setPwErrors({});
-    setPwTimeoutUncertain(null);
+    setPwTimeoutUncertain(false);
   };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -384,21 +401,20 @@ const Profile = () => {
     if (Object.keys(errors).length > 0) { setPwErrors(errors); return; }
 
     setPwErrors({});
-    setPwTimeoutUncertain(null);
+    setPwTimeoutUncertain(false);
     setPwSaving(true);
-    const submittedPassword = pwData.next;
     try {
       const timeout = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new DOMException("timeout", "TimeoutError")), 15000)
       );
-      const { error } = await Promise.race([supabase.auth.updateUser({ password: submittedPassword }), timeout]);
+      const { error } = await Promise.race([supabase.auth.updateUser({ password: pwData.next }), timeout]);
       if (error) throw error;
       toast.success("Mot de passe modifié avec succès");
       setPwData({ next: "", confirm: "" });
     } catch (err: unknown) {
       console.error("Échec de la modification du mot de passe:", err);
       if (err instanceof DOMException && err.name === "TimeoutError") {
-        setPwTimeoutUncertain(submittedPassword);
+        setPwTimeoutUncertain(true);
       } else {
         toast.error(err instanceof Error ? err.message : "Impossible de modifier le mot de passe");
       }
@@ -991,9 +1007,7 @@ const Profile = () => {
                             <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
                             <div className="text-sm space-y-1">
                               <p className="font-medium">La réponse a mis trop de temps à arriver, mais le mot de passe a peut-être quand même été modifié.</p>
-                              <p>Essayez de vous reconnecter avec le mot de passe que vous venez de saisir :</p>
-                              <p className="font-mono font-semibold select-all break-all bg-white/70 rounded px-2 py-1">{pwTimeoutUncertain}</p>
-                              <p>Si la connexion échoue, réessayez de le modifier ci-dessus.</p>
+                              <p>Essayez de vous reconnecter avec le mot de passe que vous venez de choisir. Si la connexion échoue, réessayez de le modifier ci-dessus.</p>
                             </div>
                           </div>
                         )}

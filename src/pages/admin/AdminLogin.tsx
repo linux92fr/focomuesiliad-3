@@ -15,10 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
 import { adminPath } from '@/lib/adminPath';
+import { getDefaultAdminSubPath } from '@/lib/security/roles';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
-  const { login, isAuthenticated } = useAdminAuth();
+  const { user, login, isAuthenticated } = useAdminAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -26,8 +27,12 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated) navigate(adminPath(), { replace: true });
-  }, [isAuthenticated, navigate]);
+    if (!isAuthenticated || !user) return;
+    const defaultSubPath = getDefaultAdminSubPath(user.roles);
+    if (defaultSubPath !== null) {
+      navigate(adminPath(defaultSubPath), { replace: true });
+    }
+  }, [isAuthenticated, user, navigate]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -37,7 +42,12 @@ export default function AdminLogin() {
     try {
       const result = await login(username, password);
       if (result.ok) {
-        navigate(adminPath(), { replace: true });
+        const defaultSubPath = getDefaultAdminSubPath(result.roles);
+        if (defaultSubPath !== null) {
+          navigate(adminPath(defaultSubPath), { replace: true });
+        } else {
+          setError("Aucun module d’administration n’est attribué à ce compte.");
+        }
       } else if (result.reason === 'no_admin_role') {
         setError("Ce compte n'a pas accès à l’administration.");
       } else {

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { type AdminRole, useAdminAuth } from "@/contexts/AdminAuthContext";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { adminPath, ADMIN_BASE } from "@/lib/adminPath";
+import { CONTACT_MESSAGE_ROLES, getDefaultAdminSubPath, hasAnyAllowedRole } from "@/lib/security/roles";
 import logoFocom from "@/assets/logo-focom.png";
 
 
@@ -72,9 +73,14 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAdminAuth();
+  const canReadMessages = hasAnyAllowedRole(user?.roles, CONTACT_MESSAGE_ROLES);
 
   const fetchUnread = useCallback(async () => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !canReadMessages) {
+      setMessages([]);
+      setUnreadCount(0);
+      return;
+    }
     const { data, count, error } = await supabase
       .from("contact_messages")
       .select<Pick<ContactMessage, "id" | "name" | "subject" | "email" | "created_at" | "status">>(
@@ -94,10 +100,10 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
 
     setMessages(data ?? []);
     setUnreadCount(count ?? 0);
-  }, []);
+  }, [canReadMessages]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !canReadMessages) return;
     const timer = window.setTimeout(() => { void fetchUnread(); }, 0);
     const channel = supabase
       .channel("admin-layout-messages")
@@ -107,7 +113,7 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
       window.clearTimeout(timer);
       supabase.removeChannel(channel);
     };
-  }, [fetchUnread]);
+  }, [canReadMessages, fetchUnread]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -117,7 +123,10 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const handleLogout = () => { logout(); navigate(adminPath("/login")); };
+  const handleLogout = async () => {
+    await logout();
+    navigate(adminPath("/login"), { replace: true });
+  };
   const isActive = (item: (typeof navItems)[0]) => item.exact ? location.pathname === item.path : location.pathname.startsWith(item.path);
 
   return (
@@ -200,42 +209,44 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div ref={bellRef} className="relative">
-              <button
-                onClick={() => setBellOpen((value) => !value)}
-                className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white transition-colors hover:bg-slate-50"
-                aria-label="Notifications"
-              >
-                <Bell className="h-4.5 w-4.5 text-slate-500" />
-                {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
-              </button>
-              {bellOpen && (
-                <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                    <p className="text-sm font-extrabold text-slate-900">Messages non lus</p>
-                    <span className="text-xs text-slate-400">{unreadCount} message{unreadCount > 1 ? "s" : ""}</span>
-                  </div>
-                  <div className="max-h-72 divide-y divide-slate-50 overflow-y-auto">
-                    {messages.length === 0 ? <div className="px-4 py-8 text-center text-sm text-slate-400">Aucun message non lu</div> : messages.map((msg) => (
-                      <Link key={msg.id} to={adminPath("/messages")} onClick={() => setBellOpen(false)} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-slate-50">
-                        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-50 text-xs font-bold text-red-600">{msg.name.charAt(0).toUpperCase()}</div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-slate-900">{msg.name}</p>
-                          <p className="truncate text-xs text-slate-500">{msg.subject}</p>
-                          <p className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-400"><Clock className="h-2.5 w-2.5" />{formatTime(msg.created_at)}</p>
-                        </div>
-                        <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-red-500" />
+            {canReadMessages && (
+              <div ref={bellRef} className="relative">
+                <button
+                  onClick={() => setBellOpen((value) => !value)}
+                  className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white transition-colors hover:bg-slate-50"
+                  aria-label="Notifications"
+                >
+                  <Bell className="h-4.5 w-4.5 text-slate-500" />
+                  {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+                </button>
+                {bellOpen && (
+                  <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                      <p className="text-sm font-extrabold text-slate-900">Messages non lus</p>
+                      <span className="text-xs text-slate-400">{unreadCount} message{unreadCount > 1 ? "s" : ""}</span>
+                    </div>
+                    <div className="max-h-72 divide-y divide-slate-50 overflow-y-auto">
+                      {messages.length === 0 ? <div className="px-4 py-8 text-center text-sm text-slate-400">Aucun message non lu</div> : messages.map((msg) => (
+                        <Link key={msg.id} to={adminPath("/messages")} onClick={() => setBellOpen(false)} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-slate-50">
+                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-red-50 text-xs font-bold text-red-600">{msg.name.charAt(0).toUpperCase()}</div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-900">{msg.name}</p>
+                            <p className="truncate text-xs text-slate-500">{msg.subject}</p>
+                            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-400"><Clock className="h-2.5 w-2.5" />{formatTime(msg.created_at)}</p>
+                          </div>
+                          <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-red-500" />
+                        </Link>
+                      ))}
+                    </div>
+                    <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">
+                      <Link to={adminPath("/messages")} onClick={() => setBellOpen(false)} className="flex items-center justify-center gap-2 text-xs font-bold text-teal-700 hover:text-teal-800">
+                        <ExternalLink className="h-3.5 w-3.5" /> Voir tous les messages
                       </Link>
-                    ))}
+                    </div>
                   </div>
-                  <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">
-                    <Link to={adminPath("/messages")} onClick={() => setBellOpen(false)} className="flex items-center justify-center gap-2 text-xs font-bold text-teal-700 hover:text-teal-800">
-                      <ExternalLink className="h-3.5 w-3.5" /> Voir tous les messages
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
             <Link to="/" className="hidden rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 sm:block">
               Voir le site
             </Link>
@@ -274,9 +285,18 @@ export default function AdminLayout({ children, title, breadcrumb }: AdminLayout
 export function AdminAuthGuard({ children, allowedRoles }: { children: ReactNode; allowedRoles?: readonly AdminRole[] }) {
   const { user, isAuthenticated, ready } = useAdminAuth();
   const navigate = useNavigate();
-  useEffect(() => { if (ready && !isAuthenticated) navigate(adminPath("/login"), { replace: true }); }, [ready, isAuthenticated, navigate]);
-  const hasAllowedRole = !allowedRoles || (!!user && allowedRoles.some((role) => user.roles.includes(role)));
-  useEffect(() => { if (ready && isAuthenticated && !hasAllowedRole) navigate(adminPath(), { replace: true }); }, [ready, isAuthenticated, hasAllowedRole, navigate]);
+  const location = useLocation();
+  useEffect(() => {
+    if (ready && !isAuthenticated) navigate(adminPath("/login"), { replace: true });
+  }, [ready, isAuthenticated, navigate]);
+  const hasAllowedRole = !allowedRoles || hasAnyAllowedRole(user?.roles, allowedRoles);
+  useEffect(() => {
+    if (!ready || !isAuthenticated || hasAllowedRole) return;
+    const defaultSubPath = getDefaultAdminSubPath(user?.roles);
+    const fallbackTarget = defaultSubPath !== null ? adminPath(defaultSubPath) : adminPath("/login");
+    const safeTarget = fallbackTarget === location.pathname ? adminPath("/login") : fallbackTarget;
+    navigate(safeTarget, { replace: true });
+  }, [ready, isAuthenticated, hasAllowedRole, user?.roles, location.pathname, navigate]);
   if (!ready) return <div className="min-h-screen flex items-center justify-center bg-slate-50"><div className="flex flex-col items-center gap-3 text-slate-400"><div className="w-8 h-8 border-2 border-slate-300 border-t-red-600 rounded-full animate-spin" /><p className="text-sm">Vérification en cours…</p></div></div>;
   if (!isAuthenticated || !hasAllowedRole) return null;
   return <>{children}</>;

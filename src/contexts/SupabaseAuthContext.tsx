@@ -55,27 +55,34 @@ export function SupabaseAuthProvider({ children }: { children: ReactNode }) {
       if (active) setLoading(false);
     }, AUTH_ROLE_TIMEOUT_MS);
 
+    const applySession = async (nextSession: Session | null) => {
+      if (!active) return;
+      setSession(nextSession);
+      if (nextSession?.user) {
+        await fetchUserRoles(nextSession.user.id);
+      } else {
+        setUserRoles([]);
+      }
+      if (active) setLoading(false);
+    };
+
     withTimeout(supabase.auth.getSession())
       .then(({ data: { session } }) => {
-        if (!active) return;
-        setSession(session);
-        setLoading(false);
-        if (session?.user) void fetchUserRoles(session.user.id);
+        if (active) void applySession(session);
       })
       .catch(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setUserRoles([]);
+          setLoading(false);
+        }
       })
       .finally(() => window.clearTimeout(failSafe));
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setSession(session);
-      setLoading(false);
-      if (session?.user) {
-        void fetchUserRoles(session.user.id);
-      } else {
-        setUserRoles([]);
-      }
+      window.setTimeout(() => {
+        if (active) void applySession(session);
+      }, 0);
     });
 
     return () => {

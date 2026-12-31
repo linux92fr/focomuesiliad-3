@@ -1,21 +1,32 @@
-# Security Policy
+# Politique de sécurité — FOCOM UES ILIAD 3
 
-## Supported Versions
+## Versions prises en charge
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Seule la branche principale (`main`) du dépôt `linux92fr/focomuesiliad-3` est activement maintenue et bénéficie des correctifs de sécurité.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| Branche / Version | Prise en charge |
+| ----------------- | --------------- |
+| `main` (v3)       | :white_check_mark: |
+| Autres branches   | :x: |
 
-## Reporting a Vulnerability
+## Signaler une vulnérabilité
 
-Use this section to tell people how to report a vulnerability.
+Si vous découvrez une vulnérabilité de sécurité dans cette application, son infrastructure ou ses fonctions Supabase :
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+1. **Ne créez pas d'issue publique** et ne publiez pas de preuve d'exploitation ou de données personnelles publiquement.
+2. Utilisez le signalement privé GitHub (*Security Advisories* / *Report a vulnerability* dans l'onglet **Security** du dépôt) ou contactez l'équipe technique via `contact@focomues-iliad.fr` en précisant `[SÉCURITÉ]` dans l'objet.
+3. Décrivez clairement :
+   - le composant, la route, la fonction Edge ou la politique RLS concernée ;
+   - les étapes de reproduction (sans exécuter de test destructif sur la production ni exfiltrer de données personnelles) ;
+   - l'impact potentiel estimé.
+
+## Traitement et délais indicatifs
+
+- **Accusé de réception** : sous 72 heures ouvrées.
+- **Évaluation initiale** : sous 7 jours ouvrés.
+- **Correction et divulgation coordonnée** : priorisée selon la sévérité (Critique / Élevée / Moyenne / Faible), en tenant compte du partage de la base Supabase avec `focom-ues-iliad2`.
+
+## Règles de confidentialité
+
+- Ne jamais commiter ni transmettre de secrets (`SUPABASE_SERVICE_ROLE_KEY`, mots de passe SMTP, tokens API, clés privées ou secrets ONLYOFFICE).
+- Les données personnelles des adhérents et salariés sont soumises au RGPD et ne doivent jamais être copiées dans les rapports d'audit ou les tickets.

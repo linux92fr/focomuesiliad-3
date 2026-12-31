@@ -1,9 +1,9 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
+import { ADMIN_ROLES, resolveAdminRoles, type AdminRole } from "@/lib/security/roles";
 
-export const ADMIN_ROLES = ["admin", "secretaire", "representant", "redacteur", "tresorier", "gestionnaire_documents"] as const;
-export type AdminRole = typeof ADMIN_ROLES[number];
+export { ADMIN_ROLES, type AdminRole };
 
 interface AdminUser {
   username: string;
@@ -12,14 +12,14 @@ interface AdminUser {
   supabaseUser: User;
 }
 
-export type LoginResult = { ok: true } | { ok: false; reason: "invalid_credentials" | "no_admin_role" };
+export type LoginResult = { ok: true; roles: AdminRole[] } | { ok: false; reason: "invalid_credentials" | "no_admin_role" };
 
 interface AdminAuthContextType {
   user: AdminUser | null;
   isAuthenticated: boolean;
   ready: boolean;
   login: (username: string, password: string) => Promise<LoginResult>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextType | null>(null);
@@ -53,10 +53,9 @@ async function fetchUserRoles(userId: string): Promise<AdminRole[]> {
         .then((result) => result),
     );
     if (error || !data) return [];
-    const assigned = new Set(data.map((row) => row.role as string));
     // Conserve un rôle principal stable pour les composants historiques,
     // tout en exposant tous les rôles pour les guards et la navigation.
-    return ADMIN_ROLES.filter((role) => assigned.has(role));
+    return resolveAdminRoles(data.map((row) => row.role));
   } catch {
     return [];
   }
@@ -152,15 +151,19 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
       setUser(buildAdminUser(data.user, roles));
       setReady(true);
-      return { ok: true };
+      return { ok: true, roles };
     } catch {
       return { ok: false, reason: "invalid_credentials" };
     }
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
     setUser(null);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // L'état local admin reste révoqué même si l'appel réseau échoue (fail-closed).
+    }
   };
 
   return (
