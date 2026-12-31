@@ -1,5 +1,31 @@
 import { createClient } from "@supabase/supabase-js";
 import ExcelJS from "exceljs";
+import {
+  buildCorsHeaders,
+  clampLockSeconds,
+  createGuestRateLimiter,
+  DEFAULT_LOCK_SECONDS,
+  ELEVATED_DOCUMENT_ROLES,
+  EP_LONG_FIELDS,
+  extractClientIp,
+  firstEmptyRowSafe,
+  GUEST_CODE_REGEX,
+  isOriginAllowed,
+  isSafeStoragePath,
+  matchTitulaireStrict,
+  MAX_EP_DATA_ROWS,
+  MAX_EP_LONG_FIELD_LENGTH,
+  MAX_EP_SHORT_FIELD_LENGTH,
+  MAX_WORKBOOK_BYTES,
+  norm,
+  normalizeAllowedOrigins,
+  parseDateInputStrict,
+  readBoundedJsonObject,
+  resolveProfileFullName,
+  sanitizeExcelCellValue,
+  sanitizeGuestName,
+  UUID_REGEX,
+} from "./security.ts";
 
 // Formulaires de saisie vers les fichiers Excel du bucket "documents" :
 //  - Suivi_EP_FO.xlsx                -> ajout d'une ligne dans "Suivi des EP <année>"
@@ -7,43 +33,38 @@ import ExcelJS from "exceljs";
 // Accès : membres connectés (JWT) OU invités avec code d'accès nominatif.
 // verify_jwt est désactivé : l'authentification est faite ci-dessous.
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, apikey, x-client-info",
-};
-
 const EP_FILE_NAME = "Suivi_EP_FO.xlsx";
 const SONDAGE_FILE_NAME = "Sondage_Reunion_FO_CSE2027.xlsx";
 const MEETING_SHEET_RE = /^\d{2}-\d{2}-\d{4}$/;
 
+const guestRateLimiter = createGuestRateLimiter();
+
 class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  retryAfterSeconds?: number;
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
     super(message);
     this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+function getEnv(name: string): string {
+  return (Deno.env.get(name) ?? "").trim();
 }
 
 function serviceClient() {
   return createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    getEnv("SUPABASE_URL"),
+    getEnv("SUPABASE_SERVICE_ROLE_KEY"),
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }
 
 function anonClient() {
   return createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    getEnv("SUPABASE_URL"),
+    getEnv("SUPABASE_ANON_KEY"),
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }
@@ -51,66 +72,120 @@ function anonClient() {
 /* ------------------------------ Identité ------------------------------ */
 
 async function getMember(authHeader: string) {
-  if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) return null;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
   try {
-    const { data: { user } } = await anonClient().auth.getUser(authHeader.slice(7).trim());
-    return user ?? null;
+    const { data, error } = await anonClient().auth.getUser(token);
+    if (error || !data?.user?.id) return null;
+    return data.user;
   } catch {
     return null;
   }
 }
 
-async function memberName(userId: string, user: Record<string, unknown>): Promise<string> {
-  const meta = (user?.user_metadata ?? {}) as Record<string, string>;
-  let name = String(meta.full_name || meta.name || meta.display_name || "").trim();
-  if (!name) {
-    const { data } = await serviceClient()
-      .from("profiles")
-      .select("first_name,last_name")
-      .eq("id", userId)
-      .maybeSingle();
-    if (data) name = ((data.first_name ?? "") + " " + (data.last_name ?? "")).trim();
-  }
-  return name || "Membre";
+// SEC-C05 : Lecture exclusive depuis `public.profiles` (jamais `user.user_metadata`,
+// qui est modifiable par l'utilisateur lui-même via supabase.auth.updateUser).
+async function memberNameFromProfile(userId: string): Promise<string> {
+  const { data, error } = await serviceClient()
+    .from("profiles")
+    .select("first_name,last_name")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data) return "";
+  return resolveProfileFullName(data as { first_name?: string | null; last_name?: string | null });
 }
 
-async function isAdminUser(userId: string): Promise<boolean> {
-  const { data } = await serviceClient()
+async function getUserRoles(userId: string): Promise<string[]> {
+  const { data, error } = await serviceClient()
     .from("user_roles")
     .select("role")
     .eq("user_id", userId);
-  return (data ?? []).some((r: { role: string }) => r.role === "admin");
+  if (error || !Array.isArray(data)) return [];
+  return data
+    .map((r: { role: unknown }) => r.role)
+    .filter((role): role is string => typeof role === "string");
 }
 
-function norm(value: unknown): string {
-  return String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[\u2019\u2018']/g, "'")
-    .replace(/[\u2013\u2014\u2212-]/g, "-")
-    .toLowerCase()
-    .trim();
+async function isAdminUser(userId: string): Promise<boolean> {
+  const roles = await getUserRoles(userId);
+  return roles.includes("admin");
 }
 
-async function resolveGuest(rawCode: unknown, rawName: unknown) {
+async function resolveGuest(rawCode: unknown, rawName: unknown, clientIp: string) {
+  const limit = guestRateLimiter.check(clientIp);
+  if (!limit.allowed) {
+    throw new HttpError(
+      429,
+      "Trop de tentatives de code d'accès. Réessayez plus tard.",
+      limit.retryAfterSeconds,
+    );
+  }
+
   const code = String(rawCode ?? "").trim().toUpperCase();
-  const name = String(rawName ?? "").trim();
-  if (!code || !name) throw new HttpError(400, "Code d'accès et nom requis.");
+  const safeName = sanitizeGuestName(rawName);
+  if (!GUEST_CODE_REGEX.test(code) || !safeName) {
+    guestRateLimiter.recordFailure(clientIp);
+    throw new HttpError(400, "Code d'accès et nom complet valides requis.");
+  }
+
   const admin = serviceClient();
   const { data: row, error } = await admin
     .from("document_access_codes")
     .select("id,code,full_name,revoked_at")
     .eq("code", code)
     .maybeSingle();
-  if (error || !row) throw new HttpError(404, "Code d'accès invalide.");
-  if (row.revoked_at) throw new HttpError(403, "Ce code d'accès a été révoqué.");
-  if (row.full_name && norm(row.full_name) !== norm(name)) {
-    throw new HttpError(403, "Ce code est nominatif : le nom saisi ne correspond pas.");
+
+  // Message 403 uniforme (anti-énumération) pour code inexistant, révoqué ou nom discordant
+  const genericDenied = "Code d'accès invalide, révoqué ou nom non correspondant.";
+  if (error || !row || row.revoked_at) {
+    guestRateLimiter.recordFailure(clientIp);
+    throw new HttpError(403, genericDenied);
   }
-  const patch: Record<string, string> = { last_used_at: new Date().toISOString() };
-  if (!row.full_name) patch.full_name = name; // fige le nom à la première utilisation
-  await admin.from("document_access_codes").update(patch).eq("id", row.id);
-  return { codeId: row.id as string, name: row.full_name || name };
+
+  const nowIso = new Date().toISOString();
+  if (row.full_name) {
+    if (norm(row.full_name) !== norm(safeName)) {
+      guestRateLimiter.recordFailure(clientIp);
+      throw new HttpError(403, genericDenied);
+    }
+    await admin
+      .from("document_access_codes")
+      .update({ last_used_at: nowIso })
+      .eq("id", row.id);
+    guestRateLimiter.recordSuccess(clientIp);
+    return { codeId: row.id as string, name: String(row.full_name) };
+  }
+
+  // Fixation atomique conditionnelle à la première utilisation (évite la course TOCTOU)
+  const { data: boundRows, error: bindError } = await admin
+    .from("document_access_codes")
+    .update({ full_name: safeName, last_used_at: nowIso })
+    .eq("id", row.id)
+    .is("full_name", null)
+    .select("id,full_name");
+
+  if (bindError) {
+    throw new HttpError(500, "Impossible d'enregistrer le code d'accès.");
+  }
+
+  if (Array.isArray(boundRows) && boundRows.length === 1) {
+    guestRateLimiter.recordSuccess(clientIp);
+    return { codeId: row.id as string, name: String(boundRows[0].full_name) };
+  }
+
+  // Un autre appel concurrent a figé full_name entre-temps : revérification fail-closed
+  const { data: refreshed } = await admin
+    .from("document_access_codes")
+    .select("full_name,revoked_at")
+    .eq("id", row.id)
+    .maybeSingle();
+  if (!refreshed || refreshed.revoked_at || norm(refreshed.full_name) !== norm(safeName)) {
+    guestRateLimiter.recordFailure(clientIp);
+    throw new HttpError(403, genericDenied);
+  }
+  guestRateLimiter.recordSuccess(clientIp);
+  return { codeId: row.id as string, name: String(refreshed.full_name) };
 }
 
 type Identity = {
@@ -120,15 +195,21 @@ type Identity = {
   isAdmin: boolean;
 };
 
-async function resolveIdentity(authHeader: string, body: Record<string, unknown>): Promise<Identity> {
+async function resolveIdentity(
+  authHeader: string,
+  body: Record<string, unknown>,
+  clientIp: string,
+): Promise<Identity> {
   const member = await getMember(authHeader);
   if (member) {
-    const name = await memberName(member.id, member as unknown as Record<string, unknown>);
-    const isAdmin = await isAdminUser(member.id);
-    return { kind: "member", userId: member.id, name, isAdmin };
+    const [name, isAdmin] = await Promise.all([
+      memberNameFromProfile(member.id),
+      isAdminUser(member.id),
+    ]);
+    return { kind: "member", userId: member.id, name: name || "Membre", isAdmin };
   }
   if (body?.code || body?.name) {
-    const guest = await resolveGuest(body.code, body.name);
+    const guest = await resolveGuest(body.code, body.name, clientIp);
     return { kind: "guest", userId: null, name: guest.name, isAdmin: false };
   }
   throw new HttpError(401, "Connexion requise (membre connecté ou code d'accès invité).");
@@ -142,19 +223,44 @@ type DocumentRow = {
   file_path: string;
   file_size: number | null;
   updated_at: string | null;
+  uploaded_by?: string | null;
 };
 
-async function resolveDoc(fileName: string): Promise<DocumentRow> {
-  const { data, error } = await serviceClient()
+async function resolveDoc(fileName: string, pinnedEnvName: string): Promise<DocumentRow> {
+  const admin = serviceClient();
+  const pinnedId = getEnv(pinnedEnvName);
+
+  let query = admin
     .from("documents")
-    .select("id,file_name,file_path,file_size,updated_at,storage_provider,is_archived")
-    .eq("file_name", fileName)
+    .select("id,file_name,file_path,file_size,updated_at,storage_provider,is_archived,uploaded_by")
     .eq("storage_provider", "supabase")
-    .eq("is_archived", false)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error || !data) throw new HttpError(404, "Document « " + (fileName) + " » introuvable.");
+    .eq("is_archived", false);
+
+  if (pinnedId && UUID_REGEX.test(pinnedId)) {
+    query = query.eq("id", pinnedId);
+  } else {
+    query = query.eq("file_name", fileName).order("updated_at", { ascending: false }).limit(1);
+  }
+
+  const { data, error } = await query.maybeSingle();
+  if (error || !data) {
+    throw new HttpError(404, `Document « ${fileName} » introuvable.`);
+  }
+  if (!isSafeStoragePath(data.file_path)) {
+    throw new HttpError(500, "Chemin de stockage du classeur invalide.");
+  }
+
+  // Vérifie que le classeur officiel a bien été déposé par un rôle habilité si `uploaded_by` est renseigné.
+  if (data.uploaded_by) {
+    const uploaderRoles = await getUserRoles(String(data.uploaded_by));
+    const trusted = uploaderRoles.some((r) =>
+      (ELEVATED_DOCUMENT_ROLES as readonly string[]).includes(r)
+    );
+    if (!trusted) {
+      throw new HttpError(403, "Le document cible n'est pas issu d'une source autorisée.");
+    }
+  }
+
   return data as DocumentRow;
 }
 
@@ -164,7 +270,13 @@ async function loadWorkbook(doc: DocumentRow): Promise<ExcelJS.Workbook> {
     .from("documents")
     .download(doc.file_path);
   if (error || !blob) throw new HttpError(502, "Impossible de télécharger le fichier.");
+  if (blob.size > MAX_WORKBOOK_BYTES) {
+    throw new HttpError(413, "Le classeur dépasse la taille maximale autorisée.");
+  }
   const buffer = await blob.arrayBuffer();
+  if (buffer.byteLength > MAX_WORKBOOK_BYTES) {
+    throw new HttpError(413, "Le classeur dépasse la taille maximale autorisée.");
+  }
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
   return wb;
@@ -173,6 +285,9 @@ async function loadWorkbook(doc: DocumentRow): Promise<ExcelJS.Workbook> {
 async function saveWorkbook(doc: DocumentRow, wb: ExcelJS.Workbook): Promise<number> {
   const buffer = await wb.xlsx.writeBuffer();
   const bytes = new Uint8Array(buffer as ArrayBuffer);
+  if (bytes.byteLength > MAX_WORKBOOK_BYTES) {
+    throw new HttpError(413, "Le classeur généré dépasse la taille maximale autorisée.");
+  }
   const { error: uploadError } = await serviceClient()
     .storage
     .from("documents")
@@ -185,21 +300,40 @@ async function saveWorkbook(doc: DocumentRow, wb: ExcelJS.Workbook): Promise<num
     .from("documents")
     .update({ file_size: bytes.byteLength, updated_at: new Date().toISOString() })
     .eq("id", doc.id);
-  if (rowError) console.error("documents update error", rowError);
+  if (rowError) console.error("[documents-xlsx-form] documents update error:", rowError.message);
   return bytes.byteLength;
 }
 
-async function acquireLock(docId: string): Promise<boolean> {
-  const { data } = await serviceClient().rpc("try_xlsx_lock", {
+type LockHandle = {
+  documentId: string;
+  token: string;
+  acquired: boolean;
+};
+
+async function acquireLock(docId: string, seconds = DEFAULT_LOCK_SECONDS): Promise<LockHandle> {
+  const token = crypto.randomUUID();
+  const safeSeconds = clampLockSeconds(seconds);
+  const { data, error } = await serviceClient().rpc("try_xlsx_lock", {
     p_document_id: docId,
-    p_seconds: 45,
+    p_seconds: safeSeconds,
   });
-  return data === true;
+  if (error) {
+    console.error("[documents-xlsx-form] try_xlsx_lock error:", error.message);
+    throw new HttpError(503, "Service de verrouillage temporairement indisponible.");
+  }
+  return { documentId: docId, token, acquired: data === true };
 }
 
-async function releaseLock(docId: string) {
+async function releaseLock(handle: LockHandle) {
+  // Ne jamais libérer un verrou qui n'a pas été acquis par cette requête.
+  if (!handle.acquired) return;
   try {
-    await serviceClient().rpc("release_xlsx_lock", { p_document_id: docId });
+    const { error } = await serviceClient().rpc("release_xlsx_lock", {
+      p_document_id: handle.documentId,
+    });
+    if (error) {
+      console.error("[documents-xlsx-form] release_xlsx_lock error:", error.message);
+    }
   } catch {
     /* le verrou expire de lui-même */
   }
@@ -220,7 +354,7 @@ async function logSubmission(
       submitter_name: identity.name,
     });
   } catch (err) {
-    console.error("log insert error", err);
+    console.error("[documents-xlsx-form] log insert error:", err);
   }
 }
 
@@ -246,7 +380,7 @@ function findHeaderRow(sheet: ExcelJS.Worksheet, anchor: string, maxRow = 40): n
   for (let r = 1; r <= limit; r++) {
     if (norm(cellText(sheet.getCell(r, 1).value)) === norm(anchor)) return r;
   }
-  throw new HttpError(500, "Ligne d'en-tête « " + (anchor) + " » introuvable.");
+  throw new HttpError(500, `Ligne d'en-tête « ${anchor} » introuvable.`);
 }
 
 function headerColumns(sheet: ExcelJS.Worksheet, headerRow: number, maxCol = 45): Map<string, number> {
@@ -258,47 +392,24 @@ function headerColumns(sheet: ExcelJS.Worksheet, headerRow: number, maxCol = 45)
   return map;
 }
 
-function firstEmptyRow(sheet: ExcelJS.Worksheet, col: number, fromRow: number, scan = 250): number {
-  for (let r = fromRow; r < fromRow + scan; r++) {
-    if (!cellText(sheet.getCell(r, col).value)) return r;
-  }
-  return fromRow;
-}
-
 function countDataRows(sheet: ExcelJS.Worksheet, col: number, headerRow: number): number {
   let count = 0;
-  for (let r = headerRow + 1; r <= (sheet.rowCount ?? 0); r++) {
-    if (cellText(sheet.getCell(r, col).value)) count++;
+  const maxRow = Math.min(sheet.rowCount ?? 0, headerRow + MAX_EP_DATA_ROWS);
+  for (let r = headerRow + 1; r <= maxRow; r++) {
+    if (cellText(sheet.getCell(r, col).value).trim()) count++;
   }
   return count;
 }
 
-function parseDateInput(raw: unknown): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw ?? "").trim());
-  if (!m) return null;
-  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
-}
-
 function readColumnList(sheet: ExcelJS.Worksheet, col: number, headerRow: number): string[] {
   const out: string[] = [];
-  for (let r = headerRow + 1; r <= (sheet.rowCount ?? 0); r++) {
+  const maxRow = Math.min(sheet.rowCount ?? 0, headerRow + 500);
+  for (let r = headerRow + 1; r <= maxRow; r++) {
     const t = cellText(sheet.getCell(r, col).value).trim();
     if (!t) break;
     out.push(t);
   }
   return out;
-}
-
-function matchTitulaire(name: string, titulaires: string[]): string | null {
-  const n = norm(name);
-  const exact = titulaires.find((t) => norm(t) === n);
-  if (exact) return exact;
-  const first = n.split(/\s+/)[0] ?? "";
-  if (first) {
-    const byFirst = titulaires.find((t) => norm(t) === first);
-    if (byFirst) return byFirst;
-  }
-  return null;
 }
 
 function excelDateToIso(value: unknown): string | null {
@@ -337,14 +448,14 @@ const EP_FIELDS: [string, string][] = [
 ];
 
 function epSheet(wb: ExcelJS.Workbook, year: number): ExcelJS.Worksheet {
-  const name = "Suivi des EP " + (year);
+  const name = `Suivi des EP ${year}`;
   const sheet = wb.getWorksheet(name);
-  if (!sheet) throw new HttpError(400, "Feuille « " + (name) + " » introuvable dans " + (EP_FILE_NAME) + ".");
+  if (!sheet) throw new HttpError(400, `Feuille « ${name} » introuvable dans ${EP_FILE_NAME}.`);
   return sheet;
 }
 
 async function epInfo() {
-  const doc = await resolveDoc(EP_FILE_NAME);
+  const doc = await resolveDoc(EP_FILE_NAME, "XLSX_EP_DOCUMENT_ID");
   const wb = await loadWorkbook(doc);
   const years = wb.worksheets
     .map((w) => /^Suivi des EP (\d{4})$/.exec(w.name)?.[1])
@@ -389,15 +500,19 @@ async function epSubmit(identity: Identity, body: Record<string, unknown>) {
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     throw new HttpError(400, "Année invalide.");
   }
-  const ep = (body.ep ?? {}) as Record<string, unknown>;
+  if (!body.ep || typeof body.ep !== "object" || Array.isArray(body.ep)) {
+    throw new HttpError(400, "Objet 'ep' requis.");
+  }
+  const ep = body.ep as Record<string, unknown>;
   for (const key of ["numero", "dateReception", "entite", "sujet"]) {
     if (!String(ep[key] ?? "").trim()) {
       throw new HttpError(400, "Numéro EP, date de réception, entité et sujet sont requis.");
     }
   }
-  const doc = await resolveDoc(EP_FILE_NAME);
-  const locked = await acquireLock(doc.id);
-  if (!locked) {
+
+  const doc = await resolveDoc(EP_FILE_NAME, "XLSX_EP_DOCUMENT_ID");
+  const lock = await acquireLock(doc.id);
+  if (!lock.acquired) {
     throw new HttpError(429, "Une autre saisie est en cours sur ce fichier, réessayez dans quelques secondes.");
   }
   try {
@@ -406,29 +521,45 @@ async function epSubmit(identity: Identity, body: Record<string, unknown>) {
     const headerRow = findHeaderRow(sheet, "Numéro EP");
     const cols = headerColumns(sheet, headerRow);
     const numeroCol = cols.get(norm("Numéro EP")) ?? 1;
-    const rowNumber = firstEmptyRow(sheet, numeroCol, headerRow + 1);
+    const rowNumber = firstEmptyRowSafe(sheet, numeroCol, headerRow + 1, cellText, MAX_EP_DATA_ROWS);
+    if (rowNumber === null) {
+      throw new HttpError(409, "Capacité maximale de la feuille atteinte. Contactez un administrateur.");
+    }
+
     const written: Record<string, unknown> = {};
     for (const [key, header] of EP_FIELDS) {
       const col = cols.get(norm(header));
       if (!col) continue;
       const raw = ep[key];
-      const text = String(raw ?? "").trim();
-      if (!text) continue;
+      const maxLen = EP_LONG_FIELDS.has(key)
+        ? MAX_EP_LONG_FIELD_LENGTH
+        : MAX_EP_SHORT_FIELD_LENGTH;
+      const sanitized = sanitizeExcelCellValue(raw, maxLen);
+      if (!sanitized.ok) {
+        throw new HttpError(400, `Champ « ${header} » invalide : ${sanitized.error}`);
+      }
+      if (!sanitized.value) continue;
+
       let value: string | Date;
       if (key === "dateReception" || key === "datePriseEnCharge" || key === "dateEp") {
-        value = parseDateInput(text);
-        if (!value) throw new HttpError(400, "Date invalide pour « " + (header) + " » (format attendu AAAA-MM-JJ).");
+        const parsedDate = parseDateInputStrict(String(raw ?? "").trim());
+        if (!parsedDate) {
+          throw new HttpError(400, `Date invalide pour « ${header} » (format attendu AAAA-MM-JJ).`);
+        }
+        value = parsedDate;
       } else {
-        value = text;
+        value = sanitized.value;
       }
       const cell = sheet.getCell(rowNumber, col);
       cell.value = value;
       if (value instanceof Date && !cell.numFmt) cell.numFmt = "dd/mm/yyyy";
-      written[key] = text;
+      written[key] = value instanceof Date ? String(raw ?? "").trim() : sanitized.value;
     }
+
     if (body.dryRun === true) {
       return { ok: true, dryRun: true, sheet: sheet.name, row: rowNumber, written };
     }
+
     // Compteur « Nombre d'EP enregistrés » : mis à jour seulement s'il n'est pas une formule.
     const total = countDataRows(sheet, numeroCol, headerRow);
     for (let r = 1; r < headerRow; r++) {
@@ -444,7 +575,7 @@ async function epSubmit(identity: Identity, body: Record<string, unknown>) {
     await logSubmission("ep", doc.id, identity, { year, sheet: sheet.name, row: rowNumber, ep: written });
     return { ok: true, sheet: sheet.name, row: rowNumber, size };
   } finally {
-    await releaseLock(doc.id);
+    await releaseLock(lock);
   }
 }
 
@@ -491,7 +622,7 @@ function readTitulaireRow(sheet: ExcelJS.Worksheet, titulaire: string) {
   const cSupp = cols.get(norm("Suppléant remplaçant"));
   const cModeSupp = cols.get(norm("Mode de participation du suppléant"));
   if (!cStatut || !cMode || !cSupp || !cModeSupp) {
-    throw new HttpError(500, "En-têtes introuvables dans la feuille « " + (sheet.name) + " ».");
+    throw new HttpError(500, `En-têtes introuvables dans la feuille « ${sheet.name} ».`);
   }
   for (let r = headerRow + 1; r <= headerRow + 40; r++) {
     if (norm(cellText(sheet.getCell(r, 1).value)) === norm(titulaire)) {
@@ -511,11 +642,11 @@ function readTitulaireRow(sheet: ExcelJS.Worksheet, titulaire: string) {
 }
 
 async function sondageInfo(identity: Identity) {
-  const doc = await resolveDoc(SONDAGE_FILE_NAME);
+  const doc = await resolveDoc(SONDAGE_FILE_NAME, "XLSX_SONDAGE_DOCUMENT_ID");
   const wb = await loadWorkbook(doc);
   const lists = sondageParamLists(wb);
   const meetings = meetingsOf(wb);
-  const myTitulaire = matchTitulaire(identity.name, lists.titulaires);
+  const myTitulaire = matchTitulaireStrict(identity.name, lists.titulaires);
   const responses: Record<string, { statut: string; mode: string; suppleant: string; modeSuppleant: string } | null> = {};
   if (myTitulaire) {
     for (const sheet of meetingSheets(wb.worksheets)) {
@@ -537,10 +668,8 @@ async function sondageInfo(identity: Identity) {
   };
 }
 
-// Récapitulatif des réponses de tous les titulaires, pour toutes les réunions.
-// Même visibilité que le fichier lui-même : membres et invités avec code.
 async function sondageRecap() {
-  const doc = await resolveDoc(SONDAGE_FILE_NAME);
+  const doc = await resolveDoc(SONDAGE_FILE_NAME, "XLSX_SONDAGE_DOCUMENT_ID");
   const wb = await loadWorkbook(doc);
   const lists = sondageParamLists(wb);
   const meetings = meetingsOf(wb);
@@ -582,16 +711,16 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
   if (titulaire && !identity.isAdmin) {
     throw new HttpError(403, "Seul un administrateur peut renseigner la ligne d'un autre titulaire.");
   }
-  const doc = await resolveDoc(SONDAGE_FILE_NAME);
-  const locked = await acquireLock(doc.id);
-  if (!locked) {
+  const doc = await resolveDoc(SONDAGE_FILE_NAME, "XLSX_SONDAGE_DOCUMENT_ID");
+  const lock = await acquireLock(doc.id);
+  if (!lock.acquired) {
     throw new HttpError(429, "Une autre saisie est en cours sur ce fichier, réessayez dans quelques secondes.");
   }
   try {
     const wb = await loadWorkbook(doc);
     const lists = sondageParamLists(wb);
     if (!titulaire) {
-      const matched = matchTitulaire(identity.name, lists.titulaires);
+      const matched = matchTitulaireStrict(identity.name, lists.titulaires);
       if (!matched) {
         throw new HttpError(403, "Ce formulaire est réservé aux titulaires du CSE figurant dans la liste.");
       }
@@ -614,16 +743,12 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
       }
     }
     const sheet = wb.getWorksheet(meeting);
-    if (!sheet) throw new HttpError(404, "Feuille « " + (meeting) + " » introuvable.");
+    if (!sheet) throw new HttpError(404, `Feuille « ${meeting} » introuvable.`);
     const headerRow = findHeaderRow(sheet, "Titulaire");
     const cols = headerColumns(sheet, headerRow, 8);
     const found = readTitulaireRow(sheet, titulaire);
-    if (!found) throw new HttpError(404, "Ligne du titulaire « " + (titulaire) + " » introuvable.");
+    if (!found) throw new HttpError(404, `Ligne du titulaire « ${titulaire} » introuvable.`);
 
-    // Affectation automatique du suppléant (1er arrivé, 1er servi) : si le
-    // titulaire indisponible n'en désigne pas un, on prend le premier suppléant
-    // de la liste non déjà affecté à un autre titulaire sur cette réunion.
-    // Les réponses arrivant plus tôt ont déjà pris les premiers suppléants.
     let suppleantFinal = suppleant;
     if (statut === "Indisponible" && !suppleantFinal) {
       const cSupp = cols.get(norm("Suppléant remplaçant"))!;
@@ -643,7 +768,6 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
       }
     }
 
-    // Mode simulation : renvoie le résultat sans écrire dans le fichier.
     if (body.dryRun === true) {
       return {
         ok: true,
@@ -657,6 +781,7 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
         size: null,
       };
     }
+
     sheet.getCell(found.row, cols.get(norm("Statut du titulaire"))!).value = statut;
     sheet.getCell(found.row, cols.get(norm("Mode de participation du titulaire"))!).value =
       statut === "Disponible" ? mode : null;
@@ -684,7 +809,7 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
       size,
     };
   } finally {
-    await releaseLock(doc.id);
+    await releaseLock(lock);
   }
 }
 
@@ -693,7 +818,7 @@ async function sondageSubmit(identity: Identity, body: Record<string, unknown>) 
 async function diag() {
   const out: Record<string, unknown> = {};
   try {
-    const doc = await resolveDoc(EP_FILE_NAME);
+    const doc = await resolveDoc(EP_FILE_NAME, "XLSX_EP_DOCUMENT_ID");
     const wb = await loadWorkbook(doc);
     const years = wb.worksheets.map((w) => w.name).filter((n) => /^Suivi des EP \d{4}$/.test(n));
     const sheet = epSheet(wb, Number(/(\d{4})/.exec(years[0] ?? "Suivi des EP 2026")?.[1] ?? 2026));
@@ -705,14 +830,14 @@ async function diag() {
       sheets: wb.worksheets.map((w) => w.name),
       years,
       headerRow,
-      firstEmptyRow: firstEmptyRow(sheet, numeroCol, headerRow + 1),
-      headers: [...cols.entries()].map(([k, c]) => (k) + "=" + (c)),
+      firstEmptyRow: firstEmptyRowSafe(sheet, numeroCol, headerRow + 1, cellText, MAX_EP_DATA_ROWS),
+      headers: [...cols.entries()].map(([k, c]) => `${k}=${c}`),
     };
   } catch (err) {
-    out.suiviEp = { error: err instanceof Error ? err.message : String(err) };
+    out.suiviEp = { error: err instanceof HttpError ? err.message : "Diagnostic Suivi EP indisponible" };
   }
   try {
-    const doc = await resolveDoc(SONDAGE_FILE_NAME);
+    const doc = await resolveDoc(SONDAGE_FILE_NAME, "XLSX_SONDAGE_DOCUMENT_ID");
     const wb = await loadWorkbook(doc);
     const lists = sondageParamLists(wb);
     out.sondage = {
@@ -724,7 +849,7 @@ async function diag() {
       modes: lists.modes,
     };
   } catch (err) {
-    out.sondage = { error: err instanceof Error ? err.message : String(err) };
+    out.sondage = { error: err instanceof HttpError ? err.message : "Diagnostic Sondage indisponible" };
   }
   return out;
 }
@@ -732,62 +857,86 @@ async function diag() {
 /* ------------------------------ Handler ------------------------------ */
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const allowedOrigins = normalizeAllowedOrigins(
+    Deno.env.get("ALLOWED_ORIGINS") ?? Deno.env.get("ALLOWED_ORIGIN"),
+  );
+  const origin = req.headers.get("Origin");
+  const corsHeaders = buildCorsHeaders(origin, allowedOrigins);
+
+  const json = (body: unknown, status = 200, extraHeaders?: Record<string, string>) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json", ...extraHeaders },
+    });
+
+  if (req.method === "OPTIONS") {
+    if (origin && !isOriginAllowed(origin, allowedOrigins)) {
+      return new Response("Forbidden", { status: 403, headers: corsHeaders });
+    }
+    return new Response("ok", { status: 200, headers: corsHeaders });
+  }
+
+  if (origin && !isOriginAllowed(origin, allowedOrigins)) {
+    return json({ ok: false, error: "Origine non autorisée." }, 403);
+  }
 
   const url = new URL(req.url);
   const action = url.searchParams.get("action") ?? "";
   const authHeader = req.headers.get("Authorization") ?? "";
+  const clientIp = extractClientIp(req);
 
   try {
     if (req.method === "GET" && action === "diag") {
-      // Le diagnostic expose la structure et les identifiants des documents :
-      // il est réservé aux administrateurs authentifiés.
-      const identity = await resolveIdentity(authHeader, {});
+      const identity = await resolveIdentity(authHeader, {}, clientIp);
       if (identity.kind !== "member" || !identity.isAdmin) {
         throw new HttpError(403, "Accès réservé aux administrateurs.");
       }
       return json({ ok: true, ...(await diag()) });
     }
-    if (req.method !== "POST") return json({ ok: false, error: "Méthode non autorisée" }, 405);
-
-    let body: Record<string, unknown> = {};
-    try {
-      body = await req.json();
-    } catch {
-      body = {};
+    if (req.method !== "POST") {
+      return json({ ok: false, error: "Méthode non autorisée." }, 405);
     }
 
+    const bodyRes = await readBoundedJsonObject(req);
+    if (!bodyRes.ok) {
+      return json({ ok: false, error: bodyRes.error }, bodyRes.status);
+    }
+    const body = bodyRes.data;
+
     if (action === "identity") {
-      const identity = await resolveIdentity(authHeader, body);
+      const identity = await resolveIdentity(authHeader, body, clientIp);
       return json({ ok: true, ...identity });
     }
     if (action === "ep-info") {
-      const identity = await resolveIdentity(authHeader, body);
+      const identity = await resolveIdentity(authHeader, body, clientIp);
       const info = await epInfo();
       return json({ ...info, identity: { kind: identity.kind, name: identity.name } });
     }
     if (action === "ep-submit") {
-      const identity = await resolveIdentity(authHeader, body);
+      const identity = await resolveIdentity(authHeader, body, clientIp);
       return json(await epSubmit(identity, body));
     }
     if (action === "sondage-info") {
-      const identity = await resolveIdentity(authHeader, body);
+      const identity = await resolveIdentity(authHeader, body, clientIp);
       return json(await sondageInfo(identity));
     }
     if (action === "sondage-recap") {
-      await resolveIdentity(authHeader, body);
+      await resolveIdentity(authHeader, body, clientIp);
       return json(await sondageRecap());
     }
     if (action === "sondage-submit") {
-      const identity = await resolveIdentity(authHeader, body);
+      const identity = await resolveIdentity(authHeader, body, clientIp);
       return json(await sondageSubmit(identity, body));
     }
-    return json({ ok: false, error: "Action inconnue" }, 400);
+    return json({ ok: false, error: "Action inconnue." }, 400);
   } catch (err) {
     if (err instanceof HttpError) {
-      return json({ ok: false, error: err.message }, err.status);
+      const extraHeaders = err.retryAfterSeconds
+        ? { "Retry-After": String(err.retryAfterSeconds) }
+        : undefined;
+      return json({ ok: false, error: err.message }, err.status, extraHeaders);
     }
-    console.error(err);
-    return json({ ok: false, error: err instanceof Error ? err.message : "Erreur inconnue" }, 500);
+    console.error("[documents-xlsx-form] unexpected error:", err);
+    return json({ ok: false, error: "Erreur interne du serveur." }, 500);
   }
 });

@@ -312,22 +312,27 @@ export function PVSearchPage() {
   };
 
   const downloadFile = async (filename: string) => {
-    if (isAuthenticated) {
-      const { data, error } = await supabase.storage
-        .from("pv-documents")
-        .createSignedUrl(filename, 60);
-      if (error || !data) return;
-      openExternalUrl(data.signedUrl);
-      return;
-    }
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (isAuthenticated) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) return;
+        headers.Authorization = `Bearer ${session.access_token}`;
+      } else if (accessCode) {
+        headers["x-access-code"] = accessCode;
+      } else {
+        return;
+      }
+
       const resp = await fetch(`${EDGE_FUNCTION_URL}/download`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-access-code": accessCode },
+        headers,
         body: JSON.stringify({ filename }),
       });
-      const data = await resp.json();
-      if (!resp.ok || !data?.url) throw new Error(data?.error ?? "Téléchargement indisponible");
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.url) {
+        throw new Error(data?.error ?? "Téléchargement indisponible");
+      }
       openExternalUrl(data.url);
     } catch {
       // lien signé indisponible : réessayer plus tard
@@ -347,8 +352,10 @@ export function PVSearchPage() {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-access-code": trimmed },
       });
-      const data = await resp.json();
-      if (resp.ok && data?.valid) {
+      const data = await resp.json().catch(() => null);
+      if (resp.status === 429) {
+        setAccessMessage("Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.");
+      } else if (resp.ok && data?.valid) {
         localStorage.setItem("pv_access_code", trimmed);
         setAccessCode(trimmed);
         setCodeInput("");
