@@ -175,9 +175,7 @@ function EditArticleForm({
           content: form.content.trim(),
           category: form.category,
           image_url: finalImageUrl,
-          cover_image: finalImageUrl,
           is_published: publish,
-          published: publish,
           status: publish ? ("publie" as const) : ("brouillon" as const),
           published_at: finalPublishedAt,
         } as never)

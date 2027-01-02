@@ -134,10 +134,8 @@ export default function NouvelArticle() {
             content: content.trim(),
             category,
             image_url: finalImageUrl,
-            cover_image: finalImageUrl,
             author_id: authorId,
             is_published: publish,
-            published: publish,
             status: publish ? ("publie" as const) : ("brouillon" as const),
             published_at: publish ? new Date().toISOString() : null,
           } as never)

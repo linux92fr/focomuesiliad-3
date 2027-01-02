@@ -96,17 +96,22 @@ export function useSiteContent<T extends SiteContentKey>(key: T) {
     const fetchSection = async () => {
       const { data, error } = await supabase
         .from("site_content")
-        .select("title, subtitle, content")
+        .select("value")
         .eq("key", key)
         .maybeSingle();
 
-      if (!mounted || error || !data) return;
+      if (!mounted || error || !data?.value) return;
 
-      setSection({
-        title: data.title || fallback.title,
-        subtitle: data.subtitle || fallback.subtitle,
-        content: data.content || fallback.content,
-      } as typeof fallback);
+      try {
+        const parsed = JSON.parse(data.value) as Partial<typeof fallback>;
+        setSection({
+          title: parsed.title || fallback.title,
+          subtitle: parsed.subtitle || fallback.subtitle,
+          content: parsed.content || fallback.content,
+        } as typeof fallback);
+      } catch {
+        // Conserver les valeurs de repli si le JSON stocké est illisible
+      }
     };
 
     fetchSection();

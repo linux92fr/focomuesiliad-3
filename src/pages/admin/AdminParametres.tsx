@@ -73,8 +73,6 @@ export default function AdminParametres() {
       {
         key: "site_settings",
         value: JSON.stringify(settings),
-        title: "Paramètres du site",
-        subtitle: "",
       },
       { onConflict: "key" },
     );

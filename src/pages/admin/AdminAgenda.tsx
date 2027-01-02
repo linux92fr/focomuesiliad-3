@@ -12,7 +12,6 @@ import { toast } from "sonner";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { buildLegacyEventSchedule } from "@/lib/event-dates";
 
 type Event = Tables<"events">;
 type ModalMode = "add" | "edit" | "view";
@@ -146,20 +145,15 @@ export default function AdminAgenda() {
     setSaving(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const schedule = buildLegacyEventSchedule(form.start_date, form.end_date, form.all_day);
       const basePayload = {
         title: form.title.trim(),
         description: form.description.trim() || null,
         location: form.location.trim() || null,
-        start_date: schedule.start_date,
-        end_date: schedule.end_date,
+        start_date: toIsoOrNull(form.start_date)!,
+        end_date: toIsoOrNull(form.end_date),
         all_day: form.all_day,
         event_type: form.event_type,
         is_public: form.is_public,
-        published: form.is_public,
-        event_date: schedule.event_date,
-        start_time: schedule.start_time,
-        end_time: schedule.end_time,
         organizer_id: user?.id || null,
       };
 
@@ -170,7 +164,7 @@ export default function AdminAgenda() {
         }
         const { error } = await supabase
           .from("events")
-          .insert({ ...basePayload, author_id: user.id } as never);
+          .insert(basePayload as never);
         if (error) throw error;
         toast.success("Événement ajouté");
       }

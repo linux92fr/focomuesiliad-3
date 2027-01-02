@@ -91,13 +91,13 @@ export default function AdminHomeEdit() {
 
       // Upsert hero
       await supabase.from("site_content").upsert(
-        { key: HERO_KEY, value: heroValue, title: "Hero page d'accueil", subtitle: "" },
+        { key: HERO_KEY, value: heroValue },
         { onConflict: "key" }
       );
 
       // Upsert sections
       await supabase.from("site_content").upsert(
-        { key: SECTIONS_KEY, value: sectionsValue, title: "Sections de navigation", subtitle: "" },
+        { key: SECTIONS_KEY, value: sectionsValue },
         { onConflict: "key" }
       );
 

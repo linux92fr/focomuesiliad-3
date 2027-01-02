@@ -85,7 +85,6 @@ export default function AdminActualites() {
         .from("articles")
         .update({
           is_published: nextPublished,
-          published: nextPublished,
           status: nextPublished ? ("publie" as const) : ("brouillon" as const),
           published_at: nextPublished ? new Date().toISOString() : null,
         } as never)
