@@ -28,34 +28,38 @@ function refId(item: SearchResultItem): string | undefined {
  * l'accès Légifrance sera actif.
  */
 export default function LegifranceReferences({ query, fond = "ALL", max = 4 }: Props) {
-  const [results, setResults] = useState<SearchResultItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const term = query?.trim() ?? "";
+  const currentKey = term.length >= 4 ? `${term}|${fond}|${max}` : "";
+  const [state, setState] = useState<{ key: string; results: SearchResultItem[] }>({
+    key: "",
+    results: [],
+  });
 
   useEffect(() => {
-    const term = query?.trim();
-    if (!term || term.length < 4) {
-      setResults([]);
-      return;
-    }
+    if (!currentKey) return;
 
     let cancelled = false;
-    setLoading(true);
     (async () => {
       try {
         const res = await searchLegifrance({ query: term, fond, pageSize: max });
-        if (!cancelled) setResults((res.results ?? []).slice(0, max));
+        if (!cancelled) {
+          setState({ key: currentKey, results: (res.results ?? []).slice(0, max) });
+        }
       } catch {
         // Dégradation silencieuse : on n'affiche aucune erreur.
-        if (!cancelled) setResults([]);
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setState({ key: currentKey, results: [] });
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [query, fond, max]);
+  }, [currentKey, term, fond, max]);
+
+  const loading = Boolean(currentKey) && state.key !== currentKey;
+  const results = currentKey && state.key === currentKey ? state.results : [];
 
   // Rien à montrer (pas d'accès, pas de résultat) → composant invisible.
   if (loading || results.length === 0) return null;

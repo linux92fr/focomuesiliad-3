@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AdminAuthProvider } from "./contexts/AdminAuthContext";
-import { AuthProvider } from "./hooks/useAuth";
+import { AuthProvider } from "./contexts/AuthContext";
 import PublicLayout from "./components/PublicLayout";
 import AdminLayout, { AdminAuthGuard } from "./components/admin/AdminLayout";
 import { ADMIN_BASE } from "./lib/adminPath";

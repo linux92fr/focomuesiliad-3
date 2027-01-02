@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
@@ -90,10 +90,13 @@ export default function EspaceDocuments() {
   const [guestCode, setGuestCode] = useState("");
   const [guestName, setGuestName] = useState("");
   const [guestLoading, setGuestLoading] = useState(false);
+  const fetchSeqRef = useRef(0);
+  const guestSeqRef = useRef(0);
 
   const canUseEditor = !!guest || roles.some((role) => EDITOR_ROLES.includes(role));
 
   const fetchData = useCallback(async () => {
+    const requestId = ++fetchSeqRef.current;
     if (!isSupabaseConfigured || (!user && !guest)) {
       setLoading(false);
       return;
@@ -112,6 +115,7 @@ export default function EspaceDocuments() {
         ? supabase.from("user_roles").select("role").eq("user_id", user.id)
         : Promise.resolve({ data: [] as { role: string }[], error: null }),
     ]);
+    if (requestId !== fetchSeqRef.current) return;
     if (docsResult.error) {
       toast.error("Impossible de charger les documents.");
     } else {
@@ -125,7 +129,18 @@ export default function EspaceDocuments() {
   }, [user, guest]);
 
   useEffect(() => {
-    if (!authLoading) void fetchData();
+    if (authLoading) return;
+    let cancelled = false;
+    const run = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await fetchData();
+    };
+    void run();
+    return () => {
+      cancelled = true;
+      fetchSeqRef.current += 1;
+    };
   }, [authLoading, fetchData]);
 
   const connectGuest = async (code: string, name: string, silent = false) => {
@@ -135,6 +150,7 @@ export default function EspaceDocuments() {
       if (!silent) toast.error("Code d'accès et nom requis.");
       return;
     }
+    const requestId = ++guestSeqRef.current;
     setGuestLoading(true);
     try {
       const response = await fetch(`${ONLYOFFICE_API_URL}/onlyoffice/guest-session`, {
@@ -142,11 +158,13 @@ export default function EspaceDocuments() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code: cleanCode, name: cleanName }),
       });
+      if (requestId !== guestSeqRef.current) return;
       const payload = (await response.json().catch(() => ({}))) as {
         token?: string;
         name?: string;
         error?: string;
       };
+      if (requestId !== guestSeqRef.current) return;
       if (!response.ok || !payload.token || !payload.name) {
         throw new Error(payload.error || "Connexion impossible.");
       }
@@ -157,13 +175,16 @@ export default function EspaceDocuments() {
       setGuest({ token: payload.token, name: payload.name });
       if (!silent) toast.success(`Bienvenue ${payload.name}`);
     } catch (error) {
+      if (requestId !== guestSeqRef.current) return;
       window.localStorage.removeItem(GUEST_STORAGE_KEY);
       setGuest(null);
       if (!silent) {
         toast.error(error instanceof Error ? error.message : "Connexion impossible.");
       }
     } finally {
-      setGuestLoading(false);
+      if (requestId === guestSeqRef.current) {
+        setGuestLoading(false);
+      }
     }
   };
 
@@ -172,16 +193,29 @@ export default function EspaceDocuments() {
     if (authLoading || user) return;
     const stored = window.localStorage.getItem(GUEST_STORAGE_KEY);
     if (!stored) return;
+    let parsed: { code?: string; name?: string };
     try {
-      const parsed = JSON.parse(stored) as { code?: string; name?: string };
-      if (parsed?.code && parsed?.name) void connectGuest(parsed.code, parsed.name, true);
+      parsed = JSON.parse(stored) as { code?: string; name?: string };
     } catch {
       window.localStorage.removeItem(GUEST_STORAGE_KEY);
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!parsed?.code || !parsed?.name) return;
+    let cancelled = false;
+    const code = parsed.code;
+    const name = parsed.name;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      void connectGuest(code, name, true);
+    });
+    return () => {
+      cancelled = true;
+      guestSeqRef.current += 1;
+    };
   }, [authLoading, user]);
 
   const handleGuestLogout = () => {
+    guestSeqRef.current += 1;
     window.localStorage.removeItem(GUEST_STORAGE_KEY);
     setGuest(null);
     toast.success("Accès invité terminé.");

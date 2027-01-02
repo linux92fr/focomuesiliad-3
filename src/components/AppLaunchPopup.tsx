@@ -34,8 +34,8 @@ export default function AppLaunchPopup() {
   // dans index.css) qui peut rendre toute la page non cliquable s'il traîne.
   const [shouldRender, setShouldRender] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [isAndroidDevice, setIsAndroidDevice] = useState(false);
-  const [isAppleDevice, setIsAppleDevice] = useState(false);
+  const [isAndroidDevice] = useState(() => detectAndroidDevice());
+  const [isAppleDevice] = useState(() => detectAppleDevice());
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // Referme toujours le <dialog> natif AVANT que son nœud ne disparaisse du DOM :
@@ -55,8 +55,6 @@ export default function AppLaunchPopup() {
   }, []);
 
   useEffect(() => {
-    setIsAndroidDevice(detectAndroidDevice());
-    setIsAppleDevice(detectAppleDevice());
     if (wasAlreadySeen()) return;
     // Laisse le temps au contenu de la page de se charger avant l'ouverture.
     const timer = window.setTimeout(() => {

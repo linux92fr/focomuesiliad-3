@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, CircleHelp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { getVisibleNavigationItems, publicNavigationSections } from "@/config/publicNavigation";
 import type { PublicNavigationItem } from "@/config/publicNavigation";
 

@@ -57,7 +57,7 @@ DROP POLICY IF EXISTS "notification_preferences_admin" ON public.notification_pr
 CREATE POLICY "notification_preferences_admin"
   ON public.notification_preferences FOR ALL
   USING (
-    public.has_any_role(auth.uid(), ARRAY['admin']::public.user_role[])
+    public.has_any_role(auth.uid(), ARRAY['admin']::text[])
   );
 
 -- Index

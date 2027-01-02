@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import type { Tables } from "@/integrations/supabase/types";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { adminPath } from "@/lib/adminPath";
 import { safeImageUrl } from "@/lib/safe-url";
 import { validateRasterImageFile } from "@/lib/security/roles";
@@ -63,23 +64,22 @@ const safeFileName = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-zA-Z0-9._-]/g, "-");
 
+const buildInitialForm = (existing?: Tables<"articles"> | null): ArticleForm => ({
+  title: existing?.title || "",
+  slug: existing?.slug || "",
+  excerpt: existing?.excerpt || "",
+  content: existing?.content || "",
+  category: existing?.category || "actualite",
+  image_url: existing?.image_url || "",
+  is_published: existing?.is_published || false,
+  published_at: existing?.published_at
+    ? format(new Date(existing.published_at), "yyyy-MM-dd'T'HH:mm")
+    : "",
+});
+
 export default function EditArticle() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { isAuthenticated } = useAdminAuth();
-  const [imageFile, setImageFile] = useState<File | null>(null);
-
-  const [form, setForm] = useState<ArticleForm>({
-    title: "",
-    slug: "",
-    excerpt: "",
-    content: "",
-    category: "actualite",
-    image_url: "",
-    is_published: false,
-    published_at: "",
-  });
 
   const { data: existing, isLoading } = useQuery({
     queryKey: ["article-edit", id],
@@ -95,22 +95,38 @@ export default function EditArticle() {
     enabled: !!id && isAuthenticated,
   });
 
-  useEffect(() => {
-    if (existing) {
-      setForm({
-        title: existing.title || "",
-        slug: existing.slug || "",
-        excerpt: existing.excerpt || "",
-        content: existing.content || "",
-        category: existing.category || "actualite",
-        image_url: existing.image_url || "",
-        is_published: existing.is_published || false,
-        published_at: existing.published_at
-          ? format(new Date(existing.published_at), "yyyy-MM-dd'T'HH:mm")
-          : "",
-      });
-    }
-  }, [existing]);
+  if (isLoading) {
+    return (
+      <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
+        <AdminLayout title="Modifier l'article" breadcrumb={["Actualités", "Modifier l'article"]}>
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-8 h-8 animate-spin text-red-600" />
+          </div>
+        </AdminLayout>
+      </AdminAuthGuard>
+    );
+  }
+
+  return (
+    <EditArticleForm
+      key={existing?.id ?? id ?? "empty"}
+      id={id}
+      existing={existing}
+    />
+  );
+}
+
+function EditArticleForm({
+  id,
+  existing,
+}: {
+  id: string | undefined;
+  existing: Tables<"articles"> | undefined;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [form, setForm] = useState<ArticleForm>(() => buildInitialForm(existing));
 
   const uploadArticleImage = async () => {
     if (!imageFile) {
@@ -159,10 +175,12 @@ export default function EditArticle() {
           content: form.content.trim(),
           category: form.category,
           image_url: finalImageUrl,
+          cover_image: finalImageUrl,
           is_published: publish,
+          published: publish,
           status: publish ? ("publie" as const) : ("brouillon" as const),
           published_at: finalPublishedAt,
-        })
+        } as never)
         .eq("id", id)
         .select()
         .single();
@@ -204,18 +222,6 @@ export default function EditArticle() {
     if (!validate()) return;
     updateMutation.mutate({ publish });
   };
-
-  if (isLoading) {
-    return (
-      <AdminAuthGuard allowedRoles={["admin", "redacteur", "representant"]}>
-        <AdminLayout title="Modifier l'article" breadcrumb={["Actualités", "Modifier l'article"]}>
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-red-600" />
-          </div>
-        </AdminLayout>
-      </AdminAuthGuard>
-    );
-  }
 
   const previewUrl = safeImageUrl(imageFile ? URL.createObjectURL(imageFile) : form.image_url);
 

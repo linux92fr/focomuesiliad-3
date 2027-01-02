@@ -57,6 +57,57 @@ import { safeImageUrl } from "@/lib/safe-url";
 type Article = Tables<"articles">;
 type Category = Tables<"categories">;
 
+interface FormPreviewProps {
+  safeCoverImage: string | null;
+  title: string;
+  categoryId: string;
+  categoryName: string | null;
+  categoryColor: string;
+  excerpt: string;
+  content: string;
+}
+
+const FormPreview = ({
+  safeCoverImage,
+  title,
+  categoryId,
+  categoryName,
+  categoryColor,
+  excerpt,
+  content,
+}: FormPreviewProps) => (
+  <div className="prose prose-sm max-w-none dark:prose-invert">
+    {safeCoverImage && (
+      <div className="mb-4 rounded-lg overflow-hidden">
+        <img
+          loading="lazy"
+          src={safeCoverImage}
+          alt={title || "Aperçu"}
+          className="w-full h-48 object-cover"
+          onError={(e) => {
+            e.currentTarget.src = "/placeholder.svg";
+          }}
+        />
+      </div>
+    )}
+    <h1 className="text-xl font-bold mb-2">{title || "Titre de l'article"}</h1>
+    {categoryId && (
+      <Badge
+        style={{ backgroundColor: categoryColor }}
+        className="mb-4"
+      >
+        {categoryName}
+      </Badge>
+    )}
+    {excerpt && (
+      <p className="text-muted-foreground italic mb-4">{excerpt}</p>
+    )}
+    <div className="whitespace-pre-wrap">
+      {content || "Le contenu de l'article apparaîtra ici..."}
+    </div>
+  </div>
+);
+
 const ArticlesManager = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -319,39 +370,6 @@ const ArticlesManager = () => {
   );
   const safeCoverImage = safeImageUrl(coverImage);
 
-  // Preview component for form
-  const FormPreview = () => (
-    <div className="prose prose-sm max-w-none dark:prose-invert">
-      {safeCoverImage && (
-        <div className="mb-4 rounded-lg overflow-hidden">
-          <img loading="lazy" 
-            src={safeCoverImage}
-            alt={title || "Aperçu"} 
-            className="w-full h-48 object-cover"
-            onError={(e) => {
-              e.currentTarget.src = "/placeholder.svg";
-            }}
-          />
-        </div>
-      )}
-      <h1 className="text-xl font-bold mb-2">{title || "Titre de l'article"}</h1>
-      {categoryId && (
-        <Badge 
-          style={{ backgroundColor: getCategoryColor(categoryId) }}
-          className="mb-4"
-        >
-          {getCategoryName(categoryId)}
-        </Badge>
-      )}
-      {excerpt && (
-        <p className="text-muted-foreground italic mb-4">{excerpt}</p>
-      )}
-      <div className="whitespace-pre-wrap">
-        {content || "Le contenu de l'article apparaîtra ici..."}
-      </div>
-    </div>
-  );
-
   if (articlesLoading) {
     return (
       <Card>
@@ -573,7 +591,15 @@ const ArticlesManager = () => {
 
                     <TabsContent value="preview" className="mt-4 pr-4">
                       <div className="rounded-lg border bg-card p-6">
-                        <FormPreview />
+                        <FormPreview
+                          safeCoverImage={safeCoverImage}
+                          title={title}
+                          categoryId={categoryId}
+                          categoryName={getCategoryName(categoryId)}
+                          categoryColor={getCategoryColor(categoryId)}
+                          excerpt={excerpt}
+                          content={content}
+                        />
                       </div>
                     </TabsContent>
                   </ScrollArea>

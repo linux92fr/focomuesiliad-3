@@ -80,13 +80,15 @@ export default function AdminActualites() {
 
   const togglePublishMutation = useMutation({
     mutationFn: async ({ id, is_published }: { id: string; is_published: boolean }) => {
+      const nextPublished = !is_published;
       const { error } = await supabase
         .from("articles")
         .update({
-          is_published: !is_published,
-          status: !is_published ? ("publie" as const) : ("brouillon" as const),
-          published_at: !is_published ? new Date().toISOString() : null,
-        })
+          is_published: nextPublished,
+          published: nextPublished,
+          status: nextPublished ? ("publie" as const) : ("brouillon" as const),
+          published_at: nextPublished ? new Date().toISOString() : null,
+        } as never)
         .eq("id", id);
       if (error) throw error;
     },

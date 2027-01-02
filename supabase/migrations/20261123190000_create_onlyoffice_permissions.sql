@@ -64,21 +64,64 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_target_type text;
+  v_target_id text;
+  v_old_values jsonb := NULL;
+  v_new_values jsonb := NULL;
 BEGIN
-  INSERT INTO public.onlyoffice_permission_audit(actor_id, target_type, target_id, action, old_values, new_values)
+  IF TG_TABLE_NAME = 'onlyoffice_role_permissions' THEN
+    v_target_type := 'role';
+    IF TG_OP = 'INSERT' THEN
+      v_target_id := NEW.role;
+      v_new_values := to_jsonb(NEW);
+    ELSIF TG_OP = 'UPDATE' THEN
+      v_target_id := NEW.role;
+      v_old_values := to_jsonb(OLD);
+      v_new_values := to_jsonb(NEW);
+    ELSIF TG_OP = 'DELETE' THEN
+      v_target_id := OLD.role;
+      v_old_values := to_jsonb(OLD);
+    ELSE
+      RAISE EXCEPTION 'Opération inattendue pour audit_onlyoffice_permission_change(): %', TG_OP;
+    END IF;
+  ELSIF TG_TABLE_NAME = 'onlyoffice_user_permissions' THEN
+    v_target_type := 'user';
+    IF TG_OP = 'INSERT' THEN
+      v_target_id := NEW.user_id::text;
+      v_new_values := to_jsonb(NEW);
+    ELSIF TG_OP = 'UPDATE' THEN
+      v_target_id := NEW.user_id::text;
+      v_old_values := to_jsonb(OLD);
+      v_new_values := to_jsonb(NEW);
+    ELSIF TG_OP = 'DELETE' THEN
+      v_target_id := OLD.user_id::text;
+      v_old_values := to_jsonb(OLD);
+    ELSE
+      RAISE EXCEPTION 'Opération inattendue pour audit_onlyoffice_permission_change(): %', TG_OP;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Table inattendue pour audit_onlyoffice_permission_change(): %', TG_TABLE_NAME;
+  END IF;
+
+  INSERT INTO public.onlyoffice_permission_audit(
+    actor_id,
+    target_type,
+    target_id,
+    action,
+    old_values,
+    new_values
+  )
   VALUES (
     auth.uid(),
-    CASE WHEN TG_TABLE_NAME = 'onlyoffice_role_permissions' THEN 'role' ELSE 'user' END,
-    CASE WHEN TG_OP = 'DELETE' THEN
-      CASE WHEN TG_TABLE_NAME = 'onlyoffice_role_permissions' THEN OLD.role ELSE OLD.user_id::text END
-    ELSE
-      CASE WHEN TG_TABLE_NAME = 'onlyoffice_role_permissions' THEN NEW.role ELSE NEW.user_id::text END
-    END,
+    v_target_type,
+    v_target_id,
     lower(TG_OP),
-    CASE WHEN TG_OP IN ('UPDATE', 'DELETE') THEN to_jsonb(OLD) ELSE NULL END,
-    CASE WHEN TG_OP IN ('UPDATE', 'INSERT') THEN to_jsonb(NEW) ELSE NULL END
+    v_old_values,
+    v_new_values
   );
-  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+
+  RETURN NULL;
 END;
 $$;
 

@@ -70,8 +70,26 @@ export default function AdminMessages() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    fetchMessages();
-  }, [fetchMessages]);
+    let cancelled = false;
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("contact_messages")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (cancelled) return;
+      if (error) {
+        toast.error("Impossible de charger les messages");
+        console.error(error);
+      } else {
+        setMessages((data as Message[]) ?? []);
+      }
+      setLoading(false);
+    };
+    void loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filtered = messages.filter((m) => {
     const matchStatus = selectedStatus === "Tous" || m.status === selectedStatus;

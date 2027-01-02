@@ -7,7 +7,8 @@ import {
   KeyRound
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { type AdminRole, useAdminAuth } from "@/contexts/AdminAuthContext";
+import { type AdminRole } from "@/lib/security/roles";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { adminPath, ADMIN_BASE } from "@/lib/adminPath";
 import { CONTACT_MESSAGE_ROLES, getDefaultAdminSubPath, hasAnyAllowedRole } from "@/lib/security/roles";

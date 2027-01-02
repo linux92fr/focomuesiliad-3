@@ -62,32 +62,39 @@ function articleHtml(a: LegifranceArticle): string {
 }
 
 export default function LegifranceContentDialog({ target, onOpenChange }: Props) {
-  const [loading, setLoading] = useState(false);
-  const [heading, setHeading] = useState("");
+  return (
+    <Dialog open={target !== null} onOpenChange={onOpenChange}>
+      {target && (
+        <LegifranceContentDialogContent
+          key={`${target.id ?? ""}::${target.title ?? ""}`}
+          target={target}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function LegifranceContentDialogContent({
+  target,
+}: {
+  target: NonNullable<Props["target"]>;
+}) {
+  const [loading, setLoading] = useState(Boolean(target.id));
+  const [heading, setHeading] = useState(target.title ?? "");
   const [articles, setArticles] = useState<LegifranceArticle[]>([]);
   const [juriHtml, setJuriHtml] = useState<string | null>(null);
   const [sectionTitles, setSectionTitles] = useState<string[]>([]);
 
-  const open = target !== null;
-  const url = legifranceUrl(target?.id);
-  const snippets = target?.snippets ?? [];
+  const url = legifranceUrl(target.id);
+  const snippets = target.snippets ?? [];
 
   useEffect(() => {
-    if (!open) return;
-    const id = target?.id;
-    setLoading(true);
-    setArticles([]);
-    setJuriHtml(null);
-    setSectionTitles([]);
-    setHeading(target?.title ?? "");
+    const id = target.id;
+    if (!id) return;
 
     let cancelled = false;
 
     (async () => {
-      if (!id) {
-        if (!cancelled) setLoading(false);
-        return;
-      }
       try {
         if (ARTICLE_RE.test(id)) {
           const res = await getArticle(id);
@@ -100,7 +107,7 @@ export default function LegifranceContentDialog({ target, onOpenChange }: Props)
           if (cancelled) return;
           setJuriHtml(res.text?.texteHtml || res.text?.texte || null);
           if (res.text?.titreLong || res.text?.titre) {
-            setHeading(res.text.titreLong || res.text.titre || target!.title);
+            setHeading(res.text.titreLong || res.text.titre || target.title);
           }
         } else if (id.startsWith("KALI")) {
           const res = await consultKaliText(id);
@@ -136,7 +143,7 @@ export default function LegifranceContentDialog({ target, onOpenChange }: Props)
     return () => {
       cancelled = true;
     };
-  }, [open, target]);
+  }, [target]);
 
   const contentArticles = articles.filter((a) => articleHtml(a).trim().length > 0);
   const hasArticles = contentArticles.length > 0;
@@ -146,8 +153,7 @@ export default function LegifranceContentDialog({ target, onOpenChange }: Props)
   const showEmpty = !loading && !hasContent && !showSnippets && !showSommaire;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-hidden flex flex-col">
+    <DialogContent className="max-w-3xl max-h-[85vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-start gap-2 pr-6 text-base">
             <FileText className="w-4 h-4 mt-1 flex-shrink-0 text-primary" />
@@ -257,7 +263,6 @@ export default function LegifranceContentDialog({ target, onOpenChange }: Props)
             </a>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+    </DialogContent>
   );
 }

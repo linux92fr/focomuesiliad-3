@@ -16,7 +16,12 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Mail, Lock, User, Wand2, Eye, EyeOff, Fingerprint } from "lucide-react";
 import { GoogleIcon } from "@/components/icons";
 import { generateStrongPassword, getPasswordError } from "@/lib/password";
-import { startAuthentication, browserSupportsWebAuthn } from "@simplewebauthn/browser";
+import {
+  formatPasskeyError,
+  isPasskeyCancellation,
+  isWebAuthnSupported,
+  signInWithNativePasskey,
+} from "@/lib/passkeys";
 
 interface AuthModalProps {
   open: boolean;
@@ -67,11 +72,10 @@ const AuthModal = ({ open, onOpenChange }: AuthModalProps) => {
   };
 
   const handlePasskeyLogin = async () => {
-    const email = loginEmail.trim();
-    if (!email) {
+    if (!isWebAuthnSupported()) {
       toast({
-        title: "Email requis",
-        description: "Saisissez votre email ci-dessus avant de vous connecter avec un passkey.",
+        title: "Navigateur incompatible",
+        description: "Ce navigateur ne prend pas en charge les clés d'accès (WebAuthn).",
         variant: "destructive",
       });
       return;
@@ -79,51 +83,16 @@ const AuthModal = ({ open, onOpenChange }: AuthModalProps) => {
 
     setPasskeyLoading(true);
     try {
-      const { data: optionsData, error: optionsError } = await supabase.functions.invoke(
-        "webauthn-authenticate",
-        { body: { action: "generate-options", email } }
-      );
-      if (optionsError || !optionsData?.options) {
-        throw new Error(optionsData?.error || optionsError?.message || "Impossible de démarrer la connexion par passkey");
-      }
-
-      const timeout = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new DOMException("timeout", "TimeoutError")), 65000)
-      );
-      const credential = await Promise.race([startAuthentication({ optionsJSON: optionsData.options }), timeout]);
-
-      const { data: verifyData, error: verifyError } = await supabase.functions.invoke(
-        "webauthn-authenticate",
-        { body: { action: "verify-authentication", credential } }
-      );
-      if (verifyError || !verifyData?.success) {
-        throw new Error(verifyData?.error || verifyError?.message || "Passkey non reconnu");
-      }
-
-      const hashedToken = verifyData.linkData?.properties?.hashed_token;
-      if (!hashedToken) throw new Error("Lien de connexion invalide");
-
-      const { error: otpError } = await supabase.auth.verifyOtp({
-        token_hash: hashedToken,
-        type: "magiclink",
-      });
-      if (otpError) throw otpError;
-
+      await signInWithNativePasskey();
       toast({ title: "Bienvenue !", description: "Vous êtes maintenant connecté." });
       onOpenChange(false);
     } catch (err: unknown) {
-      if (err instanceof Error && err.name === "NotAllowedError") {
+      if (isPasskeyCancellation(err)) {
         // Annulé par l'utilisateur, pas d'erreur à afficher
-      } else if (err instanceof DOMException && err.name === "TimeoutError") {
-        toast({
-          title: "Délai dépassé",
-          description: "La demande de passkey a mis trop de temps à répondre. Réessayez.",
-          variant: "destructive",
-        });
       } else {
         toast({
           title: "Connexion par passkey impossible",
-          description: err instanceof Error ? err.message : "Une erreur est survenue",
+          description: formatPasskeyError(err, "Une erreur est survenue"),
           variant: "destructive",
         });
       }
@@ -247,8 +216,8 @@ const AuthModal = ({ open, onOpenChange }: AuthModalProps) => {
               <button
                 type="button"
                 onClick={() => setLoginMethod("passkey")}
-                disabled={!browserSupportsWebAuthn()}
-                title={browserSupportsWebAuthn() ? "Se connecter avec un passkey" : "Passkeys non supportées par ce navigateur"}
+                disabled={!isWebAuthnSupported()}
+                title={isWebAuthnSupported() ? "Se connecter avec un passkey" : "Passkeys non supportées par ce navigateur"}
                 aria-pressed={loginMethod === "passkey"}
                 className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 transition-colors disabled:opacity-50 ${loginMethod === "passkey" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
               >
@@ -257,6 +226,7 @@ const AuthModal = ({ open, onOpenChange }: AuthModalProps) => {
               </button>
             </div>
             <form onSubmit={handleLogin} className="space-y-4">
+              {loginMethod === "password" && (
               <div className="space-y-2">
                 <Label htmlFor="login-email">Email</Label>
                 <div className="relative">
@@ -273,6 +243,7 @@ const AuthModal = ({ open, onOpenChange }: AuthModalProps) => {
                   />
                 </div>
               </div>
+              )}
 
               {loginMethod === "password" && (
                 <div className="space-y-2">
@@ -305,7 +276,7 @@ const AuthModal = ({ open, onOpenChange }: AuthModalProps) => {
                   )}
                 </Button>
               ) : (
-                browserSupportsWebAuthn() && (
+                isWebAuthnSupported() && (
                 <>
                   <Button
                     type="button"

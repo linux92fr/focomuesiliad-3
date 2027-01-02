@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -72,9 +72,10 @@ export default function NouvelArticle() {
   const [imageUrl, setImageUrl] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
 
-  useEffect(() => {
-    if (title) setSlug(slugify(title));
-  }, [title]);
+  const handleTitleChange = (nextTitle: string) => {
+    setTitle(nextTitle);
+    if (nextTitle) setSlug(slugify(nextTitle));
+  };
 
   const uploadArticleImage = async () => {
     if (!imageFile) {
@@ -133,11 +134,13 @@ export default function NouvelArticle() {
             content: content.trim(),
             category,
             image_url: finalImageUrl,
+            cover_image: finalImageUrl,
             author_id: authorId,
             is_published: publish,
+            published: publish,
             status: publish ? ("publie" as const) : ("brouillon" as const),
             published_at: publish ? new Date().toISOString() : null,
-          })
+          } as never)
           .select()
           .single(),
         30000,
@@ -179,7 +182,7 @@ export default function NouvelArticle() {
 
           <div className="space-y-1.5">
             <Label htmlFor="title" className="text-slate-700 font-medium">Titre *</Label>
-            <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titre de l'article" className="border-slate-200 focus:ring-red-500" />
+            <Input id="title" value={title} onChange={(e) => handleTitleChange(e.target.value)} placeholder="Titre de l'article" className="border-slate-200 focus:ring-red-500" />
           </div>
 
           <div className="space-y-1.5">

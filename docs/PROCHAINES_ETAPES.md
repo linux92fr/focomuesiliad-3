@@ -198,3 +198,11 @@ Cette section prévaut sur les anciennes listes de tâches et mentions « en pr�
 - La page de gestion PV historique était auparavant protégée seulement par authentification ; les actions de dépôt/remplacement/suppression et les commandes de maintenance étaient donc visibles à des rôles qui seront exclus par la future politique Storage.
 - Étapes avant application des politiques Storage : revue de la PR #332, CI/build, tests de navigation et d'accès direct avec les six rôles, puis vérification des parcours d'upload/remplacement/suppression avec les trois rôles autorisés.
 - La PR #332 est encore en brouillon et n'est pas fusionnée. Aucune politique Storage n'a été appliquée ; aucun changement Supabase, Edge Function, secret ou déploiement n'a été effectué.
+
+
+## Chantier Passkeys natives Supabase Auth (Option C) & Préparation post-quantique
+- [x] Unifier `AuthModal.tsx`, `Profile.tsx` et `SmartPortal.tsx` sur les Passkeys natives de Supabase Auth (`src/lib/passkeys.ts` et `src/lib/passkeys-helpers.ts`) tout en conservant `public.passkey_credentials` intacte pour afficher l'invitation de réinscription (Option C).
+- [x] Valider localement ESLint, `tsc --noEmit`, `vite build`, `tests/security/passkeys.test.ts` (`46/46`) et `git diff --check`.
+- [ ] Activer **Passkeys (WebAuthn)** manuellement dans le Dashboard Supabase du projet de test `ywylksnoepsuhcagcxda` (actuellement désactivé — `404` sur `/auth/v1/passkeys/authentication/options` ; accès Management API `/config/auth` refusé avec le token actuel) avec `RP ID` et `Allowed Origins` de test, puis exécuter les tests E2E (inscription, connexion, liste, renommage, suppression) avec un compte de test.
+- [ ] Appliquer de manière contrôlée les migrations locales `202612170003` et `202612170004` et déployer les Edge Functions sur `ywylksnoepsuhcagcxda` avant toute validation finale pour le projet principal `qinekdmyycyujsrcsfbe`.
+- [ ] **Veille post-quantique :** suivre NIST (ML-DSA / FIPS 204, SLH-DSA / FIPS 205), FIDO Alliance, navigateurs et Supabase Auth ; ne jamais déclarer la chaîne post-quantique sans vérification algorithmique bout-en-bout ni tests de sécurité, compatibilité et réversibilité.

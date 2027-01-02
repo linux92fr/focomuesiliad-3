@@ -88,8 +88,41 @@ const NewsManager = () => {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    fetchNews();
-    fetchCategories();
+    let cancelled = false;
+    const loadInitialNews = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("news")
+          .select("*")
+          .order("created_at", { ascending: false });
+
+        if (error) throw error;
+        if (!cancelled) setNews(data || []);
+      } catch (error) {
+        console.error("Error fetching news:", error);
+        if (!cancelled) toast.error("Erreur lors du chargement des actualités");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    const loadInitialCategories = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("categories")
+          .select("*")
+          .order("name");
+
+        if (error) throw error;
+        if (!cancelled) setCategories(data || []);
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+      }
+    };
+    void loadInitialNews();
+    void loadInitialCategories();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const resetForm = () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, Users, Save, Loader2, Search, Info, LockKeyhole, RotateCcw } from "lucide-react";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 
 type Access = { can_view: boolean; can_edit: boolean };
 type PermissionRow = Access & { role?: string; user_id?: string; section: string; id?: string };
@@ -60,20 +60,25 @@ function PermissionsContent() {
   const [selectedRole, setSelectedRole] = useState("redacteur");
   const [selectedMember, setSelectedMember] = useState("");
   const [search, setSearch] = useState("");
-  const [roleDraft, setRoleDraft] = useState<Record<string, Access>>({});
-  const [userDraft, setUserDraft] = useState<Record<string, Access>>({});
+  const [roleOverrides, setRoleOverrides] = useState<{ base: unknown; map: Record<string, Access> }>({
+    base: undefined,
+    map: {},
+  });
+  const [userOverrides, setUserOverrides] = useState<{ base: unknown; map: Record<string, Access> }>({
+    base: undefined,
+    map: {},
+  });
   const [saving, setSaving] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const db = supabase as any;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-permissions-settings"],
     enabled: isSupabaseConfigured,
     queryFn: async () => {
       const [rolesRes, usersRes, userRolesRes] = await Promise.all([
-        db.from("admin_role_permissions").select("*"),
-        db.from("admin_user_permissions").select("*"),
-        db.from("user_roles").select("user_id,role"),
+        supabase.from("admin_role_permissions").select("*"),
+        supabase.from("admin_user_permissions").select("*"),
+        supabase.from("user_roles").select("user_id,role"),
       ]);
       for (const result of [rolesRes, usersRes, userRolesRes]) if (result.error) throw result.error;
 
@@ -97,28 +102,49 @@ function PermissionsContent() {
     },
   });
 
-  useEffect(() => {
-    if (!data) return;
-    const nextRoles: Record<string, Access> = {};
-    const nextUsers: Record<string, Access> = {};
-    data.roleRows.forEach((r) => { nextRoles[`${r.role}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit }; });
-    data.userRows.forEach((r) => { nextUsers[`${r.user_id}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit }; });
-    setRoleDraft(nextRoles);
-    setUserDraft(nextUsers);
-  }, [data]);
+  const roleDraft = useMemo(() => {
+    const map: Record<string, Access> = {};
+    (data?.roleRows || []).forEach((r) => {
+      map[`${r.role}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit };
+    });
+    if (roleOverrides.base === data) {
+      Object.assign(map, roleOverrides.map);
+    }
+    return map;
+  }, [data, roleOverrides]);
+
+  const userDraft = useMemo(() => {
+    const map: Record<string, Access> = {};
+    (data?.userRows || []).forEach((r) => {
+      map[`${r.user_id}:${r.section}`] = { can_view: r.can_view, can_edit: r.can_edit };
+    });
+    if (userOverrides.base === data) {
+      Object.assign(map, userOverrides.map);
+    }
+    return map;
+  }, [data, userOverrides]);
 
   const filteredMembers = useMemo(() => (data?.members || []).filter((m) => {
     const q = search.toLowerCase().trim();
     return !q || m.id.toLowerCase().includes(q) || m.roles.some((r) => r.toLowerCase().includes(q));
   }), [data, search]);
 
-  const updateDraft = (setter: typeof setRoleDraft, key: string, field: keyof Access, value: boolean) => {
+  const updateDraft = (
+    setter: typeof setRoleOverrides,
+    baseDraft: Record<string, Access>,
+    key: string,
+    field: keyof Access,
+    value: boolean,
+  ) => {
     setter((previous) => {
-      const current = previous[key] || emptyAccess();
+      const current = (previous.base === data ? previous.map[key] : undefined) || baseDraft[key] || emptyAccess();
       const next = { ...current, [field]: value };
       if (field === "can_view" && !value) next.can_edit = false;
       if (field === "can_edit" && value) next.can_view = true;
-      return { ...previous, [key]: next };
+      return {
+        base: data,
+        map: { ...(previous.base === data ? previous.map : {}), [key]: next },
+      };
     });
   };
 
@@ -129,9 +155,9 @@ function PermissionsContent() {
         role: selectedRole, section: section.id,
         ...(roleDraft[`${selectedRole}:${section.id}`] || emptyAccess()),
       }));
-      const { error: deleteError } = await db.from("admin_role_permissions").delete().eq("role", selectedRole);
+      const { error: deleteError } = await supabase.from("admin_role_permissions").delete().eq("role", selectedRole);
       if (deleteError) throw deleteError;
-      const { error: insertError } = await db.from("admin_role_permissions").insert(rows);
+      const { error: insertError } = await supabase.from("admin_role_permissions").insert(rows);
       if (insertError) throw insertError;
       await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
       toast.success("Autorisations du rôle enregistrées.");
@@ -148,9 +174,9 @@ function PermissionsContent() {
         user_id: selectedMember, section: section.id,
         ...(userDraft[`${selectedMember}:${section.id}`] || emptyAccess()),
       }));
-      const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
+      const { error: deleteError } = await supabase.from("admin_user_permissions").delete().eq("user_id", selectedMember);
       if (deleteError) throw deleteError;
-      const { error: insertError } = await db.from("admin_user_permissions").insert(rows);
+      const { error: insertError } = await supabase.from("admin_user_permissions").insert(rows);
       if (insertError) throw insertError;
       await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
       toast.success("Autorisations individuelles enregistrées.");
@@ -161,7 +187,7 @@ function PermissionsContent() {
 
   const resetMember = async () => {
     if (!selectedMember) return;
-    const { error: deleteError } = await db.from("admin_user_permissions").delete().eq("user_id", selectedMember);
+    const { error: deleteError } = await supabase.from("admin_user_permissions").delete().eq("user_id", selectedMember);
     if (deleteError) { toast.error("Impossible de réinitialiser les autorisations."); return; }
     await queryClient.invalidateQueries({ queryKey: ["admin-permissions-settings"] });
     toast.success("Exceptions individuelles supprimées.");
@@ -170,10 +196,10 @@ function PermissionsContent() {
   const accessTable = (mode: "role" | "user") => {
     const draft = mode === "role" ? roleDraft : userDraft;
     const prefix = mode === "role" ? selectedRole : selectedMember;
-    const setter = mode === "role" ? setRoleDraft : setUserDraft;
+    const setter = mode === "role" ? setRoleOverrides : setUserOverrides;
     return <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left p-3 min-w-48">Rubrique</th><th className="text-left p-3">Description</th><th className="p-3 text-center">Voir</th><th className="p-3 text-center">Modifier</th></tr></thead><tbody>{sections.map((section) => {
       const key = `${prefix}:${section.id}`; const access = draft[key] || emptyAccess();
-      return <tr key={section.id} className="border-t border-slate-100"><td className="p-3 font-medium text-slate-800">{section.label}</td><td className="p-3 text-slate-500">{section.description}</td><td className="p-3 text-center"><Checkbox checked={access.can_view} onCheckedChange={(v) => updateDraft(setter, key, "can_view", v === true)} aria-label={`Autoriser la consultation de ${section.label}`} /></td><td className="p-3 text-center"><Checkbox checked={access.can_edit} onCheckedChange={(v) => updateDraft(setter, key, "can_edit", v === true)} disabled={!access.can_view} aria-label={`Autoriser la modification de ${section.label}`} /></td></tr>;
+      return <tr key={section.id} className="border-t border-slate-100"><td className="p-3 font-medium text-slate-800">{section.label}</td><td className="p-3 text-slate-500">{section.description}</td><td className="p-3 text-center"><Checkbox checked={access.can_view} onCheckedChange={(v) => updateDraft(setter, draft, key, "can_view", v === true)} aria-label={`Autoriser la consultation de ${section.label}`} /></td><td className="p-3 text-center"><Checkbox checked={access.can_edit} onCheckedChange={(v) => updateDraft(setter, draft, key, "can_edit", v === true)} disabled={!access.can_view} aria-label={`Autoriser la modification de ${section.label}`} /></td></tr>;
     })}</tbody></table></div>;
   };
 

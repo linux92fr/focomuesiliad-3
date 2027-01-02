@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { callXlsxForm, useXlsxFormIdentity, type EpInfo } from "@/hooks/useXlsxForm";
 import { PageBreadcrumb } from "@/components/PageBreadcrumb";
@@ -88,28 +88,71 @@ export default function DeclarerEp() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<EpForm>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
+  const loadSeqRef = useRef(0);
 
   const set = <K extends keyof EpForm>(key: K, value: EpForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
   const loadInfo = useCallback(async () => {
-    if (!identified) return;
+    const requestId = ++loadSeqRef.current;
+    if (!identified) {
+      setInfo(null);
+      setLoadError(null);
+      setLoadingInfo(false);
+      return;
+    }
     setLoadingInfo(true);
     setLoadError(null);
     try {
       const data = await callXlsxForm<EpInfo>("ep-info", guest, {});
+      if (requestId !== loadSeqRef.current) return;
       setInfo(data);
       setForm((current) => ({ ...current, year: current.year || data.years[0] || "2026" }));
     } catch (error) {
+      if (requestId !== loadSeqRef.current) return;
       setLoadError(error instanceof Error ? error.message : "Impossible de charger le formulaire.");
     } finally {
-      setLoadingInfo(false);
+      if (requestId === loadSeqRef.current) {
+        setLoadingInfo(false);
+      }
     }
   }, [guest, identified]);
 
   useEffect(() => {
-    if (!authLoading) void loadInfo();
-  }, [authLoading, loadInfo]);
+    if (authLoading) return;
+    let cancelled = false;
+    const requestId = ++loadSeqRef.current;
+    const run = async () => {
+      await Promise.resolve();
+      if (cancelled || requestId !== loadSeqRef.current) return;
+      if (!identified) {
+        setInfo(null);
+        setLoadError(null);
+        setLoadingInfo(false);
+        return;
+      }
+      setLoadingInfo(true);
+      setLoadError(null);
+      try {
+        const data = await callXlsxForm<EpInfo>("ep-info", guest, {});
+        if (cancelled || requestId !== loadSeqRef.current) return;
+        setInfo(data);
+        setForm((current) => ({ ...current, year: current.year || data.years[0] || "2026" }));
+      } catch (error) {
+        if (cancelled || requestId !== loadSeqRef.current) return;
+        setLoadError(error instanceof Error ? error.message : "Impossible de charger le formulaire.");
+      } finally {
+        if (!cancelled && requestId === loadSeqRef.current) {
+          setLoadingInfo(false);
+        }
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+      loadSeqRef.current += 1;
+    };
+  }, [authLoading, guest, identified]);
 
   const lists = useMemo(
     () => ({
@@ -131,17 +174,14 @@ export default function DeclarerEp() {
 
   // Les entités disponibles dépendent de l'année (liste réduite à partir de 2027).
   const entiteOptions = form.year === "2026" ? lists.entite : lists.entiteFutures;
-
-  useEffect(() => {
-    if (form.entite && entiteOptions.length && !entiteOptions.includes(form.entite)) {
-      setForm((current) => ({ ...current, entite: "" }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.year, info]);
+  const effectiveEntite =
+    !form.entite || !entiteOptions.length || entiteOptions.includes(form.entite)
+      ? form.entite
+      : "";
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!form.numero.trim() || !form.dateReception || !form.entite || !form.sujet.trim()) {
+    if (!form.numero.trim() || !form.dateReception || !effectiveEntite || !form.sujet.trim()) {
       toast.error("Numéro EP, date de réception, entité et sujet sont obligatoires.");
       return;
     }
@@ -155,7 +195,7 @@ export default function DeclarerEp() {
           ep: {
             numero: form.numero.trim(),
             dateReception: form.dateReception,
-            entite: form.entite,
+            entite: effectiveEntite,
             dsrs: form.dsrs,
             statut: form.statut,
             elu: form.elu,
@@ -247,7 +287,20 @@ export default function DeclarerEp() {
                 <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field label="Année du suivi" required>
-                      <Select value={form.year} onValueChange={(value) => set("year", value)}>
+                      <Select
+                        value={form.year}
+                        onValueChange={(value) => {
+                          const nextOptions = value === "2026" ? lists.entite : lists.entiteFutures;
+                          setForm((current) => ({
+                            ...current,
+                            year: value,
+                            entite:
+                              current.entite && nextOptions.length && !nextOptions.includes(current.entite)
+                                ? ""
+                                : current.entite,
+                          }));
+                        }}
+                      >
                         <SelectTrigger>
                           <SelectValue placeholder="Année" />
                         </SelectTrigger>
@@ -278,7 +331,7 @@ export default function DeclarerEp() {
                     </Field>
 
                     <Field label="Entité" required>
-                      <Select value={form.entite || NONE} onValueChange={(value) => set("entite", fromSelect(value))}>
+                      <Select value={effectiveEntite || NONE} onValueChange={(value) => set("entite", fromSelect(value))}>
                         <SelectTrigger>
                           <SelectValue placeholder="Entité" />
                         </SelectTrigger>

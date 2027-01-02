@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Loader2, UserPlus, RefreshCw, UserRoundX, UserRoundCheck, Users, ShieldAlert, Mail } from "lucide-react";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -55,8 +55,34 @@ function SmartUsersContent() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void loadUsers();
-  }, [loadUsers]);
+    let cancelled = false;
+    const loadInitial = async () => {
+      try {
+        const { data, error: invokeError } = await supabase.functions.invoke("smart-users-admin", {
+          body: { action: "list" },
+        });
+        if (invokeError) {
+          const detail = (data as { error?: string } | null)?.error;
+          throw new Error(detail || invokeError.message || "La demande a échoué.");
+        }
+        if (data?.error) throw new Error(data.error);
+        if (!cancelled) {
+          setUsers(Array.isArray(data.users) ? data.users : []);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          const message = e instanceof Error ? e.message : "Chargement impossible.";
+          setError(message);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const createUser = async (event: FormEvent) => {
     event.preventDefault();

@@ -26,7 +26,21 @@ import CarteAdherent from "@/components/CarteAdherent";
 import { generateStrongPassword, getPasswordCriteria, getPasswordError } from "@/lib/password";
 import { AVATAR_IMAGE_MIME_EXTENSIONS, validateRasterImageFile } from "@/lib/security/roles";
 import { safeLinkUrl } from "@/lib/safe-url";
-import { startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
+import {
+  LEGACY_PASSKEY_NOTICE,
+  LEGACY_PASSKEY_UNKNOWN_NOTICE,
+  type LegacyPasskeyStatus,
+  MAX_PASSKEY_FRIENDLY_NAME_LENGTH,
+  type NativePasskeyItem,
+  checkLegacyPasskeys,
+  deleteNativePasskey,
+  formatPasskeyError,
+  isPasskeyCancellation,
+  isWebAuthnSupported,
+  listNativePasskeys,
+  registerNativePasskey,
+  renameNativePasskey,
+} from "@/lib/passkeys";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,14 +54,6 @@ interface ProfileData {
   avatar_url: string | null;
   access_key: string | null;
   created_at: string;
-}
-
-interface Passkey {
-  id: string;
-  friendly_name: string | null;
-  device_type: string | null;
-  created_at: string;
-  last_used_at: string | null;
 }
 
 interface Adhesion {
@@ -214,82 +220,79 @@ const Profile = () => {
 
   // ─── Passkeys ────────────────────────────────────────────────────────────
 
-  const { data: passkeys = [], isLoading: passkeysLoading } = useQuery({
+  const { data: passkeys = [], isLoading: passkeysLoading } = useQuery<NativePasskeyItem[]>({
     queryKey: ["profil-passkeys", user?.id],
+    enabled: isSupabaseConfigured && !!user && isWebAuthnSupported(),
+    queryFn: listNativePasskeys,
+  });
+
+  const { data: legacyPasskeyStatus = "none" } = useQuery<LegacyPasskeyStatus>({
+    queryKey: ["profil-legacy-passkeys", user?.id],
     enabled: isSupabaseConfigured && !!user,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("passkey_credentials")
-        .select("id, friendly_name, device_type, created_at, last_used_at")
-        .eq("user_id", user!.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Passkey[];
-    },
+    queryFn: () => checkLegacyPasskeys(user!.id),
   });
 
   const [passkeyName, setPasskeyName] = useState("");
   const [addingPasskey, setAddingPasskey] = useState(false);
+  const [editingPasskeyId, setEditingPasskeyId] = useState<string | null>(null);
+  const [editingPasskeyName, setEditingPasskeyName] = useState("");
 
   const handleAddPasskey = async () => {
     if (!user?.email) return;
+    if (!isWebAuthnSupported()) {
+      toast.error("Ce navigateur ne prend pas en charge les clés d'accès.");
+      return;
+    }
     setAddingPasskey(true);
     try {
-      const { data: optionsData, error: optionsError } = await supabase.functions.invoke(
-        "webauthn-register",
-        { body: { action: "generate-options", email: user.email, userId: user.id } }
-      );
-      if (optionsError || !optionsData?.options) {
-        throw new Error(optionsData?.error || optionsError?.message || "Impossible de démarrer la création du passkey");
+      const result = await registerNativePasskey(passkeyName);
+      if (result.renameWarning) {
+        toast.warning(result.renameWarning);
+      } else {
+        toast.success("Passkey ajouté avec succès");
       }
-
-      const credential = await startRegistration({ optionsJSON: optionsData.options });
-
-      const { data: verifyData, error: verifyError } = await supabase.functions.invoke(
-        "webauthn-register",
-        {
-          body: {
-            action: "verify-registration",
-            credential,
-            email: user.email,
-            userId: user.id,
-            friendlyName: passkeyName.trim() || "Passkey",
-          },
-        }
-      );
-      if (verifyError || !verifyData?.success) {
-        throw new Error(verifyData?.error || verifyError?.message || "Erreur lors de l'enregistrement du passkey");
-      }
-
-      toast.success("Passkey ajouté avec succès");
       setPasskeyName("");
       queryClient.invalidateQueries({ queryKey: ["profil-passkeys"] });
     } catch (err: unknown) {
-      if (err instanceof Error && err.name === "NotAllowedError") {
+      if (isPasskeyCancellation(err)) {
         // Annulé par l'utilisateur
       } else {
-        toast.error(err instanceof Error ? err.message : "Impossible d'ajouter le passkey");
+        toast.error(formatPasskeyError(err, "Impossible d'ajouter le passkey"));
       }
     } finally {
       setAddingPasskey(false);
     }
   };
 
+  const renamePasskeyMutation = useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }) => {
+      await renameNativePasskey(id, name);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["profil-passkeys"] });
+      setEditingPasskeyId(null);
+      setEditingPasskeyName("");
+      toast.success("Nom du passkey mis à jour");
+    },
+    onError: (err: unknown) => toast.error(formatPasskeyError(err, "Impossible de renommer ce passkey")),
+  });
+
   const deletePasskeyMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from("passkey_credentials")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", user!.id);
-      if (error) throw error;
+      await deleteNativePasskey(id);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profil-passkeys"] });
       toast.success("Passkey supprimé");
     },
-    onError: () => toast.error("Impossible de supprimer ce passkey"),
+    onError: (err: unknown) => toast.error(formatPasskeyError(err, "Impossible de supprimer ce passkey")),
   });
+
+  const handleDeletePasskey = (pk: NativePasskeyItem) => {
+    const label = pk.friendly_name || "Passkey";
+    if (!window.confirm(`Supprimer la clé d'accès « ${label} » ?`)) return;
+    deletePasskeyMutation.mutate(pk.id);
+  };
 
   // ─── Avatar ──────────────────────────────────────────────────────────────
 
@@ -1029,7 +1032,7 @@ const Profile = () => {
                     </CardContent>
                   </Card>
 
-                  {browserSupportsWebAuthn() && (
+                  {isWebAuthnSupported() && (
                     <Card className="mt-6">
                       <CardHeader>
                         <CardTitle className="flex items-center gap-2">
@@ -1040,6 +1043,25 @@ const Profile = () => {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
+                        {legacyPasskeyStatus === "present" && (
+                          <div
+                            role="status"
+                            className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                          >
+                            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-amber-700" />
+                            <p>{LEGACY_PASSKEY_NOTICE}</p>
+                          </div>
+                        )}
+                        {legacyPasskeyStatus === "unknown" && (
+                          <div
+                            role="status"
+                            className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground"
+                          >
+                            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                            <p>{LEGACY_PASSKEY_UNKNOWN_NOTICE}</p>
+                          </div>
+                        )}
+
                         {passkeysLoading ? (
                           <div className="flex items-center justify-center py-6">
                             <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -1053,29 +1075,73 @@ const Profile = () => {
                                 key={pk.id}
                                 className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                   <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
-                                    {pk.device_type === "singleDevice"
-                                      ? <Smartphone className="w-4 h-4 text-muted-foreground" />
-                                      : <KeyRound className="w-4 h-4 text-muted-foreground" />}
+                                    <KeyRound className="w-4 h-4 text-muted-foreground" />
                                   </div>
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-medium truncate">{pk.friendly_name || "Passkey"}</p>
-                                    <p className="text-xs text-muted-foreground">
-                                      Ajouté le {new Date(pk.created_at).toLocaleDateString("fr-FR")}
-                                      {pk.last_used_at && ` · Utilisé le ${new Date(pk.last_used_at).toLocaleDateString("fr-FR")}`}
-                                    </p>
+                                  <div className="min-w-0 flex-1">
+                                    {editingPasskeyId === pk.id ? (
+                                      <div className="flex items-center gap-2">
+                                        <Input
+                                          value={editingPasskeyName}
+                                          onChange={(e) => setEditingPasskeyName(e.target.value)}
+                                          maxLength={MAX_PASSKEY_FRIENDLY_NAME_LENGTH}
+                                          className="h-8 text-sm"
+                                        />
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          disabled={renamePasskeyMutation.isPending}
+                                          onClick={() =>
+                                            renamePasskeyMutation.mutate({ id: pk.id, name: editingPasskeyName })
+                                          }
+                                        >
+                                          Enregistrer
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => setEditingPasskeyId(null)}
+                                        >
+                                          Annuler
+                                        </Button>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <p className="text-sm font-medium truncate">{pk.friendly_name || "Passkey"}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                          Ajouté le {new Date(pk.created_at).toLocaleDateString("fr-FR")}
+                                          {pk.last_used_at && ` · Utilisé le ${new Date(pk.last_used_at).toLocaleDateString("fr-FR")}`}
+                                        </p>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
-                                <Button
-                                  variant="ghost" size="sm"
-                                  className="text-destructive hover:text-destructive hover:bg-destructive/10 flex-shrink-0"
-                                  onClick={() => deletePasskeyMutation.mutate(pk.id)}
-                                  disabled={deletePasskeyMutation.isPending}
-                                  aria-label="Supprimer ce passkey"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
+                                <div className="flex items-center gap-1 flex-shrink-0">
+                                  {editingPasskeyId !== pk.id && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        setEditingPasskeyId(pk.id);
+                                        setEditingPasskeyName(pk.friendly_name || "Passkey");
+                                      }}
+                                    >
+                                      Renommer
+                                    </Button>
+                                  )}
+                                  <Button
+                                    variant="ghost" size="sm"
+                                    className="text-destructive hover:text-destructive hover:bg-destructive/10 flex-shrink-0"
+                                    onClick={() => handleDeletePasskey(pk)}
+                                    disabled={deletePasskeyMutation.isPending}
+                                    aria-label="Supprimer ce passkey"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </div>
                               </div>
                             ))}
                           </div>

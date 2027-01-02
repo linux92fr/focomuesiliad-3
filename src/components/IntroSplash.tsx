@@ -6,28 +6,37 @@ const DISPLAY_MS = 3500;
 const FADE_MS = 800;
 
 const IntroSplash = () => {
-  const [show, setShow] = useState(false);
+  const [show, setShow] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return !sessionStorage.getItem(STORAGE_KEY);
+    } catch {
+      return true;
+    }
+  });
   const [fadeOut, setFadeOut] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const seen = sessionStorage.getItem(STORAGE_KEY);
-    if (seen) return;
-    setShow(true);
-    requestAnimationFrame(() => setMounted(true));
+    if (!show) return;
+    const raf = requestAnimationFrame(() => setMounted(true));
 
     const fadeTimer = setTimeout(() => setFadeOut(true), DISPLAY_MS);
     const hideTimer = setTimeout(() => {
       setShow(false);
-      sessionStorage.setItem(STORAGE_KEY, "1");
+      try {
+        sessionStorage.setItem(STORAGE_KEY, "1");
+      } catch {
+        /* sessionStorage indisponible */
+      }
     }, DISPLAY_MS + FADE_MS);
 
     return () => {
+      cancelAnimationFrame(raf);
       clearTimeout(fadeTimer);
       clearTimeout(hideTimer);
     };
-  }, []);
+  }, [show]);
 
   if (!show) return null;
 
@@ -35,7 +44,11 @@ const IntroSplash = () => {
     setFadeOut(true);
     setTimeout(() => {
       setShow(false);
-      sessionStorage.setItem(STORAGE_KEY, "1");
+      try {
+        sessionStorage.setItem(STORAGE_KEY, "1");
+      } catch {
+        /* sessionStorage indisponible */
+      }
     }, FADE_MS);
   };
 

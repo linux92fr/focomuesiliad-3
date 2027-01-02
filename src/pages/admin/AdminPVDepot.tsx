@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import PdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
-import { createWorker } from "tesseract.js";
+import { createWorker, type LoggerMessage } from "tesseract.js";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { AdminAuthGuard } from "@/components/admin/AdminLayout";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -160,11 +160,6 @@ function AdminPVDepotContent() {
   const [confirmPurgeDuplicates, setConfirmPurgeDuplicates] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    loadFiles();
-  }, []);
-
   const loadFiles = async () => {
     if (!isSupabaseConfigured) {
       setLoading(false);
@@ -244,6 +239,20 @@ function AdminPVDepotContent() {
     }
   };
 
+  React.useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    const run = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await loadFiles();
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const setStatus = (path: string, status: FileStatus) => {
     setFileStatuses((prev) => ({ ...prev, [path]: status }));
   };
@@ -254,7 +263,7 @@ function AdminPVDepotContent() {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      pages.push(content.items.map((item: any) => item.str).join(" "));
+      pages.push(content.items.map((item) => ("str" in item ? item.str : "")).join(" "));
     }
     return pages.join("\n").trim();
   };
@@ -328,7 +337,7 @@ function AdminPVDepotContent() {
     src.width = viewport.width;
     src.height = viewport.height;
     const sctx = src.getContext("2d")!;
-    await page.render({ canvasContext: sctx as any, viewport }).promise;
+    await page.render({ canvas: src, canvasContext: sctx, viewport }).promise;
     enhanceCanvas(sctx, src.width, src.height, cfg.binarize);
     let canvas = src;
     if (cfg.deg) {
@@ -365,7 +374,7 @@ function AdminPVDepotContent() {
     let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
     try {
       worker = await createWorker("fra", 1, {
-        logger: (m: any) => {
+        logger: (m: LoggerMessage) => {
           if (m.status === "recognizing text" && m.progress) {
             onProgress(`OCR en cours... ${Math.round(m.progress * 100)}%`);
           }
@@ -469,15 +478,12 @@ function AdminPVDepotContent() {
     }
   };
 
-  const handleDrop = useCallback(
-    async (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragging(false);
-      const pdfs = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith(".pdf"));
-      for (const file of pdfs) await uploadAndIndex(file);
-    },
-    [selectedType, selectedYear]
-  );
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const pdfs = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith(".pdf"));
+    for (const file of pdfs) await uploadAndIndex(file);
+  };
 
   const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const pdfs = Array.from(e.target.files ?? []).filter((f) => f.name.endsWith(".pdf"));

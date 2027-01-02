@@ -88,12 +88,18 @@ export function useXlsxFormIdentity() {
   const [guest, setGuestState] = useState<FormGuest | null>(() => readStoredGuest());
 
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (authLoading || user) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
       const stored = readStoredGuest();
       setGuestState((current) =>
         current?.code === stored?.code ? current : stored,
       );
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [authLoading, user]);
 
   const setGuest = (next: FormGuest | null) => {

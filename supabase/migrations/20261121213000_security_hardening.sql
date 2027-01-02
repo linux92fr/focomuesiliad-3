@@ -13,7 +13,7 @@ ON public.pv_documents FOR INSERT TO authenticated
 WITH CHECK (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -22,13 +22,13 @@ ON public.pv_documents FOR UPDATE TO authenticated
 USING (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 )
 WITH CHECK (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -37,7 +37,7 @@ ON public.pv_documents FOR DELETE TO authenticated
 USING (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -53,7 +53,7 @@ USING (
   user_id = auth.uid()
   OR public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'secretaire', 'representant']::public.user_role[]
+    ARRAY['admin', 'secretaire', 'representant']::text[]
   )
 );
 
@@ -133,7 +133,7 @@ ON public.documents FOR INSERT TO authenticated
 WITH CHECK (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -142,13 +142,13 @@ ON public.documents FOR UPDATE TO authenticated
 USING (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 )
 WITH CHECK (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -157,7 +157,7 @@ ON public.documents FOR DELETE TO authenticated
 USING (
   public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -169,7 +169,7 @@ WITH CHECK (
   bucket_id = 'documents'
   AND public.has_any_role(
     auth.uid(),
-    ARRAY['admin', 'representant', 'gestionnaire_documents']::public.user_role[]
+    ARRAY['admin', 'representant', 'gestionnaire_documents']::text[]
   )
 );
 
@@ -188,7 +188,7 @@ SET search_path = public
 AS $$
 BEGIN
   IF auth.uid() IS NOT NULL
-     AND NOT public.has_role(auth.uid(), 'admin') THEN
+     AND NOT public.has_role(auth.uid(), 'admin'::public.user_role) THEN
     NEW := jsonb_populate_record(
       NEW,
       jsonb_build_object(

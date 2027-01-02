@@ -8,46 +8,82 @@
 --    (expression exacte > pertinence plein texte > rapprochement flou),
 --    ignore les accents et tolère les fautes de frappe.
 --
--- NB : toutes les références au dictionnaire unaccent sont qualifiées
--- (public.unaccent) car le runner de migrations Supabase utilise un
--- search_path restreint.
+-- NB : les schémas réels de unaccent et pg_trgm (public ou extensions) sont
+-- résolus dynamiquement depuis pg_extension au moment de la migration afin de
+-- rester compatible avec Supabase Cloud et PostgreSQL standard tout en
+-- préservant le caractère IMMUTABLE de public.immutable_unaccent.
 
 create extension if not exists unaccent;
 create extension if not exists pg_trgm;
 
--- Wrapper IMMUTABLE de unaccent (requis pour les index d'expression)
-create or replace function public.immutable_unaccent(p_text text)
-returns text
-language sql
-immutable
-strict
-as $$
-  select public.unaccent('public.unaccent'::regdictionary, p_text);
-$$;
-
--- Configuration française sans accents
 do $do$
+declare
+  v_unaccent_schema text;
+  v_trgm_schema text;
+  v_unaccent_dict text;
 begin
-  if not exists (select 1 from pg_ts_config c join pg_namespace n on c.cfgnamespace = n.oid
-                 where c.cfgname = 'french_unaccent' and n.nspname = 'public') then
+  select n.nspname into v_unaccent_schema
+  from pg_extension e
+  join pg_namespace n on n.oid = e.extnamespace
+  where e.extname = 'unaccent';
+
+  if v_unaccent_schema is null then
+    raise exception 'Extension unaccent introuvable dans pg_extension.';
+  end if;
+
+  select n.nspname into v_trgm_schema
+  from pg_extension e
+  join pg_namespace n on n.oid = e.extnamespace
+  where e.extname = 'pg_trgm';
+
+  if v_trgm_schema is null then
+    raise exception 'Extension pg_trgm introuvable dans pg_extension.';
+  end if;
+
+  v_unaccent_dict := quote_ident(v_unaccent_schema) || '.unaccent';
+
+  -- Wrapper IMMUTABLE de unaccent (requis pour les index d'expression)
+  execute format(
+    $f$
+      create or replace function public.immutable_unaccent(p_text text)
+      returns text
+      language sql
+      immutable
+      strict
+      as $body$
+        select %I.unaccent(%L::regdictionary, p_text);
+      $body$;
+    $f$,
+    v_unaccent_schema,
+    v_unaccent_dict
+  );
+
+  -- Configuration française sans accents
+  if not exists (
+    select 1 from pg_ts_config c
+    join pg_namespace n on c.cfgnamespace = n.oid
+    where c.cfgname = 'french_unaccent' and n.nspname = 'public'
+  ) then
     create text search configuration public.french_unaccent (copy = french);
   end if;
+
+  execute format(
+    'alter text search configuration public.french_unaccent alter mapping for hword, hword_part, word with %I.unaccent, french_stem',
+    v_unaccent_schema
+  );
+
+  -- Index plein texte sans accents
+  create index if not exists pv_documents_fts_unaccent
+    on public.pv_documents
+    using gin (to_tsvector('public.french_unaccent'::regconfig, content));
+
+  -- Index trigrammes pour la recherche d'expression et le rapprochement flou
+  execute format(
+    'create index if not exists pv_documents_trgm_unaccent on public.pv_documents using gin (public.immutable_unaccent(lower(content)) %I.gin_trgm_ops)',
+    v_trgm_schema
+  );
 end
 $do$;
-
-alter text search configuration public.french_unaccent
-  alter mapping for hword, hword_part, word
-  with public.unaccent, french_stem;
-
--- Index plein texte sans accents
-create index if not exists pv_documents_fts_unaccent
-  on public.pv_documents
-  using gin (to_tsvector('public.french_unaccent'::regconfig, content));
-
--- Index trigrammes pour la recherche d'expression et le rapprochement flou
-create index if not exists pv_documents_trgm_unaccent
-  on public.pv_documents
-  using gin (public.immutable_unaccent(lower(content)) gin_trgm_ops);
 
 -- Fonction de recherche classée par pertinence :
 --   1) tranches contenant l'expression exacte (sans accents)

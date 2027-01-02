@@ -238,6 +238,58 @@ export type Database = {
           },
         ]
       }
+      avent_players: {
+        Row: {
+          banned: boolean
+          contact_email: string | null
+          created_at: string
+          player_id: string
+          pseudo: string
+          pseudo_lower: string
+          recovery_code_hash: string | null
+          updated_at: string
+        }
+        Insert: {
+          banned?: boolean
+          contact_email?: string | null
+          created_at?: string
+          player_id: string
+          pseudo: string
+          recovery_code_hash?: string | null
+          updated_at?: string
+        }
+        Update: {
+          banned?: boolean
+          contact_email?: string | null
+          created_at?: string
+          player_id?: string
+          pseudo?: string
+          recovery_code_hash?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      avent_progress: {
+        Row: {
+          correct: boolean
+          day: number
+          played_at: string
+          player_id: string
+        }
+        Insert: {
+          correct: boolean
+          day: number
+          played_at?: string
+          player_id: string
+        }
+        Update: {
+          correct?: boolean
+          day?: number
+          played_at?: string
+          player_id?: string
+        }
+        Relationships: []
+      }
       articles: {
         Row: {
           author_id: string | null
@@ -1857,6 +1909,51 @@ export type Database = {
         }
         Relationships: []
       }
+      permanence_demandes: {
+        Row: {
+          created_at: string
+          date_souhaitee: string
+          email: string
+          entreprise: string | null
+          id: string
+          message: string | null
+          nom: string
+          prenom: string
+          statut: string
+          sujet: string
+          telephone: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          date_souhaitee: string
+          email: string
+          entreprise?: string | null
+          id?: string
+          message?: string | null
+          nom: string
+          prenom: string
+          statut?: string
+          sujet: string
+          telephone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          date_souhaitee?: string
+          email?: string
+          entreprise?: string | null
+          id?: string
+          message?: string | null
+          nom?: string
+          prenom?: string
+          statut?: string
+          sujet?: string
+          telephone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       permanence_rdv: {
         Row: {
           created_at: string
@@ -3015,6 +3112,15 @@ export type Database = {
       }
       cleanup_old_rate_limits: { Args: never; Returns: undefined }
       generate_access_key: { Args: never; Returns: string }
+      get_survey_results: {
+        Args: { p_survey_id: string }
+        Returns: {
+          option_id: string | null
+          participant_count: number
+          question_id: string
+          total_count: number
+        }[]
+      }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["user_role"]
@@ -3039,6 +3145,13 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      pv_document_chunk_counts: {
+        Args: never
+        Returns: {
+          chunks: number
+          filename: string
+        }[]
       }
       regenerate_unsubscribe_token: {
         Args: { subscriber_email: string }

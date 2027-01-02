@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { adminPath } from "@/lib/adminPath";
 import AuthModal from "@/components/AuthModal";
 import {

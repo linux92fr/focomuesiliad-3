@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import { X, Lock, Sparkles, Flame, Trophy, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -680,7 +680,7 @@ export default function Avent() {
   }, [playerId]);
 
   // Classement honorifique : chargé au démarrage, puis rafraîchi après chaque partie.
-  const refreshLeader = () => {
+  const refreshLeader = useCallback(() => {
     supabase
       .rpc("avent_leaderboard", { p_limit: 10 })
       .then((res) => {
@@ -697,13 +697,14 @@ export default function Avent() {
       .catch(() => {
         // rang indisponible
       });
-  };
+  }, [playerId]);
 
   useEffect(() => {
     refreshLeader();
-  }, [playerId]);
+  }, [refreshLeader]);
 
   const [openDay, setOpenDay] = useState<number | null>(null);
+  const closeDayModal = useCallback(() => setOpenDay(null), []);
   const [shakeDay, setShakeDay] = useState<number | null>(null);
   const [reminderEmail, setReminderEmail] = useState("");
   const [reminderConsent, setReminderConsent] = useState(false);
@@ -1370,7 +1371,7 @@ export default function Avent() {
           day={openDay}
           data={openData}
           playedCorrect={String(openDay) in played ? played[String(openDay)] : undefined}
-          onClose={() => setOpenDay(null)}
+          onClose={closeDayModal}
           onResult={onResult}
         />
       )}
@@ -1408,7 +1409,7 @@ function DayModal({
 
   useEffect(() => {
     if (secondsLeft === 0 && !alreadyPlayed && !answered) onClose();
-  }, [secondsLeft, alreadyPlayed, answered]);
+  }, [secondsLeft, alreadyPlayed, answered, onClose]);
 
   const handlePick = (index: number) => {
     if (answered) return;

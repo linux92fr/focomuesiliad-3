@@ -46,7 +46,7 @@ import {
   createUserRateLimiter,
   handleOneMinAi,
   type OneMinAiDeps,
-} from "../../supabase/functions/1min-ai/handler.ts";
+} from "../../supabase/functions/one-min-ai/handler.ts";
 import {
   createIpRateLimiter as createJudilibreRateLimiter,
   handleJudilibreProxy,

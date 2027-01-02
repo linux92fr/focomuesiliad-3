@@ -112,7 +112,7 @@ export default function AdminDashboard() {
   // ── Notifications depuis Supabase ──────────────────────────
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifList, setNotifList] = useState<AdminNotif[]>([]);
-  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(true);
   const unreadCount = notifList.filter((n) => !n.is_read && !n.archived).length;
 
   // Récupère les messages de contact non lus comme notifications admin
@@ -144,9 +144,41 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchNotifs();
-    fetchUnreadMessages();
-  }, [fetchNotifs, fetchUnreadMessages]);
+    let cancelled = false;
+    const loadInitialNotifs = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (cancelled) return;
+      if (!session?.user) {
+        setNotifLoading(false);
+        return;
+      }
+
+      const { data } = await supabase
+        .from("notifications")
+        .select("*")
+        .eq("user_id", session.user.id)
+        .eq("archived", false)
+        .order("created_at", { ascending: false })
+        .limit(10);
+
+      if (cancelled) return;
+      setNotifList((data as AdminNotif[]) ?? []);
+      setNotifLoading(false);
+    };
+    const loadInitialUnreadMessages = async () => {
+      const { count } = await supabase
+        .from("contact_messages")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "non-lu");
+      if (cancelled) return;
+      setUnreadMessages(count ?? 0);
+    };
+    void loadInitialNotifs();
+    void loadInitialUnreadMessages();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const markAllRead = async () => {
     const { data: { session } } = await supabase.auth.getSession();

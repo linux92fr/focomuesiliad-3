@@ -70,7 +70,12 @@ export default function AdminParametres() {
     }
     setSaving(true);
     const { error } = await supabase.from("site_content").upsert(
-      { key: "site_settings", value: JSON.stringify(settings) },
+      {
+        key: "site_settings",
+        value: JSON.stringify(settings),
+        title: "Paramètres du site",
+        subtitle: "",
+      },
       { onConflict: "key" },
     );
     setSaving(false);

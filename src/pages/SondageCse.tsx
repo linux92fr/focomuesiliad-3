@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   callXlsxForm,
   useXlsxFormIdentity,
@@ -37,49 +37,130 @@ const formatMeetingDate = (iso: string | null) =>
 
 export default function SondageCse() {
   const { user, authLoading, guest, setGuest, identified } = useXlsxFormIdentity();
+  const identityKey = user ? `user:${user.id}` : guest ? `guest:${guest.code}` : "";
   const [info, setInfo] = useState<SondageInfo | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [recap, setRecap] = useState<SondageRecap | null>(null);
   const [recapError, setRecapError] = useState(false);
   const [titulaireSel, setTitulaireSel] = useState("");
+  const titulaireRef = useRef<string | null>(null);
   const [meeting, setMeeting] = useState("");
+  const meetingRef = useRef("");
+  const isDirtyRef = useRef(false);
+  const loadedIdentityRef = useRef("");
+  const loadSeqRef = useRef(0);
+  const recapSeqRef = useRef(0);
   const [statut, setStatut] = useState("");
   const [mode, setMode] = useState("");
   const [suppleant, setSuppleant] = useState("");
   const [modeSuppleant, setModeSuppleant] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const applySavedResponse = useCallback(
+    (sourceInfo: SondageInfo, targetMeeting: string, targetTitulaire: string) => {
+      const ownTitulaire = sourceInfo.me.titulaire ?? null;
+      const ownAdmin = sourceInfo.me.isAdmin ?? false;
+      const isOwnLine = Boolean(ownTitulaire) && (!ownAdmin || targetTitulaire === ownTitulaire);
+      const saved = isOwnLine ? sourceInfo.me.responses[targetMeeting] : null;
+      if (saved) {
+        setStatut(saved.statut === "Disponible" || saved.statut === "Indisponible" ? saved.statut : "");
+        setMode(saved.mode || "");
+        setSuppleant(saved.suppleant || "");
+        setModeSuppleant(saved.modeSuppleant || "");
+      } else {
+        setStatut("");
+        setMode("");
+        setSuppleant("");
+        setModeSuppleant("");
+      }
+    },
+    [],
+  );
+
   const loadInfo = useCallback(async () => {
-    if (!identified) return;
+    const requestId = ++loadSeqRef.current;
+    if (!identified) {
+      loadedIdentityRef.current = "";
+      isDirtyRef.current = false;
+      titulaireRef.current = null;
+      meetingRef.current = "";
+      setInfo(null);
+      setLoadError(null);
+      setRecap(null);
+      setRecapError(false);
+      setTitulaireSel("");
+      setMeeting("");
+      setStatut("");
+      setMode("");
+      setSuppleant("");
+      setModeSuppleant("");
+      setLoadingInfo(false);
+      return;
+    }
+    const identityChanged = loadedIdentityRef.current !== identityKey;
     setLoadingInfo(true);
     setLoadError(null);
     try {
       const data = await callXlsxForm<SondageInfo>("sondage-info", guest, {});
+      if (requestId !== loadSeqRef.current) return;
+
+      loadedIdentityRef.current = identityKey;
+      const selectedTitulaire = identityChanged
+        ? data.me.titulaire || ""
+        : (titulaireRef.current ?? (data.me.titulaire || ""));
+      titulaireRef.current = selectedTitulaire;
+      const selectedMeeting = identityChanged
+        ? data.meetings[0]?.sheet || ""
+        : meetingRef.current || data.meetings[0]?.sheet || "";
+      meetingRef.current = selectedMeeting;
       setInfo(data);
-      setTitulaireSel(data.me.titulaire || "");
-      setMeeting((current) => current || data.meetings[0]?.sheet || "");
+      setTitulaireSel(selectedTitulaire);
+      setMeeting(selectedMeeting);
+      if (identityChanged || !isDirtyRef.current) {
+        isDirtyRef.current = false;
+        applySavedResponse(data, selectedMeeting, selectedTitulaire);
+      }
     } catch (error) {
+      if (requestId !== loadSeqRef.current) return;
       setLoadError(error instanceof Error ? error.message : "Impossible de charger le sondage.");
     } finally {
-      setLoadingInfo(false);
+      if (requestId === loadSeqRef.current) {
+        setLoadingInfo(false);
+      }
     }
-  }, [guest, identified]);
+  }, [applySavedResponse, guest, identified, identityKey]);
 
   const loadRecap = useCallback(async () => {
+    const requestId = ++recapSeqRef.current;
     if (!identified) return;
     try {
       const data = await callXlsxForm<SondageRecap>("sondage-recap", guest, {});
+      if (requestId !== recapSeqRef.current) return;
       setRecap(data);
       setRecapError(false);
     } catch {
+      if (requestId !== recapSeqRef.current) return;
       setRecapError(true);
     }
   }, [guest, identified]);
 
   useEffect(() => {
     if (authLoading) return;
-    void loadInfo().then(() => void loadRecap());
+    let cancelled = false;
+    const run = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await loadInfo();
+      if (cancelled) return;
+      await loadRecap();
+    };
+    void run();
+    return () => {
+      cancelled = true;
+      loadSeqRef.current += 1;
+      recapSeqRef.current += 1;
+    };
   }, [authLoading, loadInfo, loadRecap]);
 
   const isAdmin = info?.me.isAdmin ?? false;
@@ -88,29 +169,25 @@ export default function SondageCse() {
   // les autres membres et invités ne peuvent modifier que leur propre ligne.
   const activeTitulaire = isAdmin ? titulaireSel : myTitulaire || "";
 
-  const meetings = info?.meetings ?? [];
+  const meetings = useMemo(() => info?.meetings ?? [], [info]);
   const meetingDate = useMemo(
     () => meetings.find((item) => item.sheet === meeting)?.date ?? null,
     [meetings, meeting],
   );
 
-  // Préremplissage depuis la réponse déjà enregistrée dans le fichier.
-  useEffect(() => {
-    if (!info) return;
-    const isOwnLine = Boolean(myTitulaire) && (!isAdmin || titulaireSel === myTitulaire);
-    const saved = isOwnLine ? info.me.responses[meeting] : null;
-    if (saved) {
-      setStatut(saved.statut === "Disponible" || saved.statut === "Indisponible" ? saved.statut : "");
-      setMode(saved.mode || "");
-      setSuppleant(saved.suppleant || "");
-      setModeSuppleant(saved.modeSuppleant || "");
-    } else {
-      setStatut("");
-      setMode("");
-      setSuppleant("");
-      setModeSuppleant("");
-    }
-  }, [info, meeting, titulaireSel, isAdmin, myTitulaire]);
+  const handleMeetingChange = (nextMeeting: string) => {
+    meetingRef.current = nextMeeting;
+    isDirtyRef.current = false;
+    setMeeting(nextMeeting);
+    if (info) applySavedResponse(info, nextMeeting, titulaireSel);
+  };
+
+  const handleTitulaireChange = (nextTitulaire: string) => {
+    titulaireRef.current = nextTitulaire;
+    isDirtyRef.current = false;
+    setTitulaireSel(nextTitulaire);
+    if (info) applySavedResponse(info, meeting, nextTitulaire);
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -182,6 +259,7 @@ export default function SondageCse() {
         );
         return { ...current, recap: { ...current.recap, [meeting]: updated } };
       });
+      isDirtyRef.current = false;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "L'enregistrement a échoué.");
     } finally {
@@ -262,7 +340,7 @@ export default function SondageCse() {
               <Label className="text-xs font-semibold text-slate-600">
                 Réunion concernée <span className="text-red-600">*</span>
               </Label>
-              <Select value={meeting} onValueChange={setMeeting}>
+              <Select value={meeting} onValueChange={handleMeetingChange}>
                 <SelectTrigger>
                   <SelectValue placeholder="Réunion" />
                 </SelectTrigger>
@@ -290,7 +368,7 @@ export default function SondageCse() {
                       </Label>
                       <Select
                         value={titulaireSel || NONE}
-                        onValueChange={(value) => setTitulaireSel(fromSelect(value))}
+                        onValueChange={(value) => handleTitulaireChange(fromSelect(value))}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder="Titulaire" />
@@ -311,7 +389,14 @@ export default function SondageCse() {
                     <Label className="text-xs font-semibold text-slate-600">
                       Disponibilité <span className="text-red-600">*</span>
                     </Label>
-                    <RadioGroup value={statut} onValueChange={setStatut} className="gap-3">
+                    <RadioGroup
+                      value={statut}
+                      onValueChange={(value) => {
+                        isDirtyRef.current = true;
+                        setStatut(value);
+                      }}
+                      className="gap-3"
+                    >
                       <div className="flex items-center gap-2">
                         <RadioGroupItem value="Disponible" id="statut-disponible" />
                         <Label htmlFor="statut-disponible" className="cursor-pointer font-normal">
@@ -332,7 +417,13 @@ export default function SondageCse() {
                       <Label className="text-xs font-semibold text-slate-600">
                         Mode de participation <span className="text-red-600">*</span>
                       </Label>
-                      <Select value={mode || NONE} onValueChange={(value) => setMode(fromSelect(value))}>
+                      <Select
+                        value={mode || NONE}
+                        onValueChange={(value) => {
+                          isDirtyRef.current = true;
+                          setMode(fromSelect(value));
+                        }}
+                      >
                         <SelectTrigger>
                           <SelectValue placeholder="Mode" />
                         </SelectTrigger>
@@ -359,7 +450,10 @@ export default function SondageCse() {
                         </Label>
                         <Select
                           value={suppleant || NONE}
-                          onValueChange={(value) => setSuppleant(fromSelect(value))}
+                          onValueChange={(value) => {
+                            isDirtyRef.current = true;
+                            setSuppleant(fromSelect(value));
+                          }}
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Suppléant" />
@@ -387,7 +481,10 @@ export default function SondageCse() {
                         </Label>
                         <Select
                           value={modeSuppleant || NONE}
-                          onValueChange={(value) => setModeSuppleant(fromSelect(value))}
+                          onValueChange={(value) => {
+                            isDirtyRef.current = true;
+                            setModeSuppleant(fromSelect(value));
+                          }}
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Mode" />

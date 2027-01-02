@@ -13,7 +13,7 @@ import {
 import logoFocom from '@/assets/logo-focom.png';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useAdminAuth } from '@/contexts/AdminAuthContext';
+import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { adminPath } from '@/lib/adminPath';
 import { getDefaultAdminSubPath } from '@/lib/security/roles';
 

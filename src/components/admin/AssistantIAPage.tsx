@@ -33,7 +33,7 @@ export default function AssistantIAPage() {
     const next: Message[] = [...messages, { role: "user", content: question }];
     setMessages(next); setInput(""); setError(""); setLoading(true);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("min-ai", {
+      const { data, error: invokeError } = await supabase.functions.invoke("one-min-ai", {
         body: { action: "assistant-chat", model, messages: next },
       });
       if (invokeError) throw new Error(invokeError.message);

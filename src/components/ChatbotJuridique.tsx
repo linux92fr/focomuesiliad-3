@@ -8,6 +8,18 @@ interface Message {
   content: string;
 }
 
+interface ChatSessionRow {
+  id: string;
+  theme_id: string | null;
+  messages: unknown;
+  updated_at: string;
+}
+
+const callChatSessionRpc = supabase.rpc.bind(supabase) as unknown as <T>(
+  fn: "get_chat_session" | "save_chat_session",
+  args: Record<string, unknown>,
+) => Promise<{ data: T | null; error: { message: string } | null }>;
+
 interface Props {
   initialQuestion?: string;
   ccntContext?: string;
@@ -38,13 +50,18 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data: session } = await supabase
-        .from("chat_sessions")
-        .select("messages")
-        .eq("id", sessionId)
-        .maybeSingle();
+      const { data: sessionRows, error: sessionError } = await callChatSessionRpc<ChatSessionRow[]>(
+        "get_chat_session",
+        { p_session_id: sessionId },
+      );
 
       if (cancelled) return;
+
+      if (sessionError) {
+        console.error("[ChatbotJuridique] Erreur chargement session :", sessionError.message);
+      }
+
+      const session = Array.isArray(sessionRows) ? sessionRows[0] : sessionRows;
 
       if (session?.messages && Array.isArray(session.messages) && session.messages.length > 0) {
         setMessages(session.messages as Message[]);
@@ -70,19 +87,18 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  useEffect(() => {
-    if (!historyLoading && initialQuestion?.trim() && !sentInitial.current) {
-      sentInitial.current = true;
-      sendMessage(initialQuestion);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialQuestion, historyLoading]);
-
   const saveSession = async (msgs: Message[]) => {
-    await supabase.from("chat_sessions").upsert(
-      { id: sessionIdRef.current, theme_id: themeId ?? null, messages: msgs, updated_at: new Date().toISOString() },
-      { onConflict: "id" },
+    const { error: saveError } = await callChatSessionRpc<string>(
+      "save_chat_session",
+      {
+        p_session_id: sessionIdRef.current,
+        p_theme_id: themeId ?? null,
+        p_messages: msgs,
+      },
     );
+    if (saveError) {
+      console.error("[ChatbotJuridique] Erreur sauvegarde session :", saveError.message);
+    }
   };
 
   const getInvokeErrorMessage = async (fnError: unknown) => {
@@ -144,6 +160,20 @@ export default function ChatbotJuridique({ initialQuestion, ccntContext, themeId
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (historyLoading || !initialQuestion?.trim() || sentInitial.current) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled || sentInitial.current) return;
+      sentInitial.current = true;
+      void sendMessage(initialQuestion);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuestion, historyLoading]);
 
   const handleFeedback = async (msgIndex: number, rating: "up" | "down") => {
     const current = feedback[msgIndex];

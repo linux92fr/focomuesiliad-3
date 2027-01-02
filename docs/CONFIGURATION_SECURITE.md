@@ -59,3 +59,10 @@ Le README de v3 indique qu'aucun déploiement n'est configuré à la date de sa 
 - PR #332 du dépôt historique prépare une restriction de la navigation et de la garde de page aux rôles `admin`, `representant`, `gestionnaire_documents` : https://github.com/linux92fr/focom-ues-iliad2/pull/332.
 - La PR est encore en brouillon ; ne pas appliquer les politiques Storage proposées en PR #47 avant revue/fusion du correctif historique et tests réels de rôles. Le contrôle frontend n'est pas un substitut à RLS/Storage.
 - Aucun SQL d'écriture, aucune politique Storage, aucune donnée, Edge Function, secret ou déploiement modifié.
+
+
+## Préparation à la cryptographie post-quantique (exigence d'architecture et de gouvernance)
+- **Principe :** FOCOM3 doit rester évolutif vers des mécanismes cryptographiques résistants aux attaques quantiques sans dépendre d'un algorithme unique ni d'implémentations cryptographiques propriétaires.
+- **Authentification :** les passkeys WebAuthn/FIDO2 natives de Supabase Auth ([src/lib/passkeys.ts](src/lib/passkeys.ts)) sont un standard interopérable et maintenu, mais **ne constituent pas** une authentification post-quantique.
+- **Évolutivité :** suivre la normalisation NIST (**ML-DSA / FIPS 204**, **SLH-DSA / FIPS 205**), les spécifications FIDO2 / WebAuthn, les navigateurs, les authentificateurs et Supabase Auth/GoTrue afin de pouvoir adopter de nouveaux algorithmes sans migration destructive des comptes `auth.users`.
+- **Validation & gouvernance :** ne jamais déclarer une authentification post-quantique sans vérifier les algorithmes effectivement utilisés sur toute la chaîne et exécuter des tests de sécurité, compatibilité et réversibilité ; maintenir une veille régulière NIST / FIDO Alliance.

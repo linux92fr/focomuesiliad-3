@@ -18,14 +18,15 @@ export default function OctobreRosePopup() {
   }, []);
 
   useEffect(() => {
+    let shouldOpen: boolean;
     try {
-      if (!sessionStorage.getItem(STORAGE_KEY)) {
-        const timer = window.setTimeout(() => setOpen(true), 700);
-        return () => window.clearTimeout(timer);
-      }
+      shouldOpen = !sessionStorage.getItem(STORAGE_KEY);
     } catch {
-      setOpen(true);
+      shouldOpen = true;
     }
+    if (!shouldOpen) return;
+    const timer = window.setTimeout(() => setOpen(true), 700);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export default function OctobreRosePopup() {
   }, [open]);
 
   const close = () => {
-    try { sessionStorage.setItem(STORAGE_KEY, "1"); } catch {}
+    try { sessionStorage.setItem(STORAGE_KEY, "1"); } catch { /* sessionStorage indisponible */ }
     setOpen(false);
   };
 

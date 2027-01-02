@@ -28,10 +28,16 @@ verify_jwt = true
 [functions.send-contact-reply]
 verify_jwt = true
 
-[functions.1min-ai]
+[functions.one-min-ai]
 verify_jwt = true
 
 [functions.github-code-pr]
+verify_jwt = true
+
+[functions.delete-user]
+verify_jwt = true
+
+[functions.send-user-credentials]
 verify_jwt = true
 
 # --- Fonctions validant le JWT + rôle admin en interne (CORS preflight / gestion personnalisée) ---

@@ -112,7 +112,7 @@ function AIStudio() {
 
   const invoke = async (body: Record<string, unknown>) => {
     if (!isSupabaseConfigured) throw new Error('Supabase n’est pas configuré dans cet environnement.');
-    const { data, error: fnError } = await supabase.functions.invoke('min-ai', { body });
+    const { data, error: fnError } = await supabase.functions.invoke('one-min-ai', { body });
     if (fnError) throw new Error(fnError.message);
     if (data?.error) throw new Error(data.error);
     return data;
@@ -222,7 +222,7 @@ function AIStudio() {
     const question = chatInput.trim();
     if (!question || isLoading) return;
     setError('');
-    let requestQuestion = question;
+    let requestQuestion: string;
     try {
       requestQuestion = buildPromptWithAttachments(question, MAX_CHAT_TEXT);
     } catch (err) {

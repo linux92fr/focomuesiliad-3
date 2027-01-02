@@ -56,12 +56,12 @@ function formatLastSeen(iso: string): string {
 
 async function fetchAventData(): Promise<{ players: PlayerRow[]; progress: ProgressRow[] }> {
   const [playersRes, progressRes] = await Promise.all([
-    (supabase as any).from("avent_players").select("player_id, pseudo, banned, created_at"),
-    (supabase as any).from("avent_progress").select("player_id, day, correct, played_at"),
+    supabase.from("avent_players").select("player_id, pseudo, banned, created_at"),
+    supabase.from("avent_progress").select("player_id, day, correct, played_at"),
   ]);
   if (playersRes.error) throw new Error(playersRes.error.message || "Erreur de lecture des joueurs");
   if (progressRes.error) throw new Error(progressRes.error.message || "Erreur de lecture de la progression");
-  return { players: (playersRes.data ?? []) as PlayerRow[], progress: (progressRes.data ?? []) as ProgressRow[] };
+  return { players: playersRes.data ?? [], progress: progressRes.data ?? [] };
 }
 
 export default function AdminAvent() {
@@ -76,8 +76,8 @@ export default function AdminAvent() {
     refetchInterval: 60_000,
   });
 
-  const players = data?.players ?? [];
-  const progress = data?.progress ?? [];
+  const players = useMemo(() => data?.players ?? [], [data]);
+  const progress = useMemo(() => data?.progress ?? [], [data]);
 
   const stats = useMemo(() => {
     const bannedCount = players.filter((p) => p.banned).length;

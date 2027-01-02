@@ -1,28 +1,12 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useState, useEffect, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
-import { ADMIN_ROLES, resolveAdminRoles, type AdminRole } from "@/lib/security/roles";
-
-export { ADMIN_ROLES, type AdminRole };
-
-interface AdminUser {
-  username: string;
-  role: AdminRole;
-  roles: AdminRole[];
-  supabaseUser: User;
-}
-
-export type LoginResult = { ok: true; roles: AdminRole[] } | { ok: false; reason: "invalid_credentials" | "no_admin_role" };
-
-interface AdminAuthContextType {
-  user: AdminUser | null;
-  isAuthenticated: boolean;
-  ready: boolean;
-  login: (username: string, password: string) => Promise<LoginResult>;
-  logout: () => Promise<void>;
-}
-
-const AdminAuthContext = createContext<AdminAuthContextType | null>(null);
+import { resolveAdminRoles, type AdminRole } from "@/lib/security/roles";
+import {
+  AdminAuthContext,
+  type AdminUser,
+  type LoginResult,
+} from "@/contexts/admin-auth-context";
 
 const ADMIN_AUTH_TIMEOUT_MS = 12000;
 
@@ -177,10 +161,4 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AdminAuthContext.Provider>
   );
-}
-
-export function useAdminAuth() {
-  const ctx = useContext(AdminAuthContext);
-  if (!ctx) throw new Error("useAdminAuth must be used within AdminAuthProvider");
-  return ctx;
 }

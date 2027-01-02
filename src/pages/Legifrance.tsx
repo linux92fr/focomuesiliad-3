@@ -89,7 +89,6 @@ export default function Legifrance() {
   useEffect(() => {
     if (suggestTimer.current) clearTimeout(suggestTimer.current);
     if (query.trim().length < 3) {
-      setSuggestions([]);
       return;
     }
     suggestTimer.current = setTimeout(async () => {
@@ -307,7 +306,7 @@ export default function Legifrance() {
               placeholder="Ex. : durée du travail, congés payés, licenciement économique…"
               className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl bg-muted/30 border border-border outline-none focus:border-primary text-foreground"
             />
-            {showSuggest && suggestions.length > 0 && (
+            {showSuggest && query.trim().length >= 3 && suggestions.length > 0 && (
               <div className="absolute z-10 mt-1 w-full bg-popover border border-border rounded-xl shadow-lg overflow-hidden">
                 {suggestions.map((s) => (
                   <button

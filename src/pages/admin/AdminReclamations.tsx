@@ -117,7 +117,28 @@ function ReclamationsContent() {
   setRefreshing(false);
 }, []);
   
-  useEffect(() => { if (isSupabaseConfigured) fetchAll(); }, [fetchAll]);
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("reclamations")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (cancelled) return;
+      if (!error) {
+        setReclamations(data ?? []);
+      } else {
+        toast.error("Impossible d'actualiser les réclamations");
+      }
+      setLoading(false);
+      setRefreshing(false);
+    };
+    void loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -302,7 +323,25 @@ function ReclamationPanel({
     setLoading(false);
   }, [rec.id]);
 
-  useEffect(() => { loadDetail(); }, [loadDetail]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadInitialDetail = async () => {
+      const [{ data: msgs }, { data: atts }] = await Promise.all([
+        supabase.from("reclamation_messages").select("*")
+          .eq("reclamation_id", rec.id).order("created_at"),
+        supabase.from("reclamation_attachments").select("*")
+          .eq("reclamation_id", rec.id).order("created_at"),
+      ]);
+      if (cancelled) return;
+      setMessages(msgs ?? []);
+      setAttachments(atts ?? []);
+      setLoading(false);
+    };
+    void loadInitialDetail();
+    return () => {
+      cancelled = true;
+    };
+  }, [rec.id]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   const updateStatus = async () => {

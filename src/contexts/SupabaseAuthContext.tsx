@@ -1,18 +1,7 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { useEffect, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-
-interface SupabaseAuthContextType {
-  session: Session | null;
-  user: User | null;
-  userRoles: string[];
-  loading: boolean;
-  hasRole: (role: string) => boolean;
-  hasAnyRole: (roles: string[]) => boolean;
-  signOut: () => Promise<void>;
-}
-
-const SupabaseAuthContext = createContext<SupabaseAuthContextType | null>(null);
+import { SupabaseAuthContext } from "@/contexts/supabase-auth-context";
 const AUTH_ROLE_TIMEOUT_MS = 8000;
 
 const withTimeout = async <T,>(promise: Promise<T>, timeoutMs = AUTH_ROLE_TIMEOUT_MS) => {
@@ -114,10 +103,4 @@ export function SupabaseAuthProvider({ children }: { children: ReactNode }) {
       {children}
     </SupabaseAuthContext.Provider>
   );
-}
-
-export function useSupabaseAuth() {
-  const ctx = useContext(SupabaseAuthContext);
-  if (!ctx) throw new Error("useSupabaseAuth must be used within SupabaseAuthProvider");
-  return ctx;
 }

@@ -101,7 +101,22 @@ export default function AdminNao2026() {
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from('nao_2026_responses')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (cancelled) return;
+      if (!error && data) setResponses(data);
+      setLoading(false);
+    };
+    void loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const totalRespondents = responses.length;
   const currentTotal = viewMode === 'respondents' ? totalRespondents : COMPANY_SIZE;

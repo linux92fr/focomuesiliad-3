@@ -56,8 +56,22 @@ export default function AdminAccessCodes() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void loadCodes();
-  }, [loadCodes]);
+    let cancelled = false;
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("document_access_codes")
+        .select("id,code,full_name,created_at,last_used_at,revoked_at")
+        .order("created_at", { ascending: false });
+      if (cancelled) return;
+      if (error) toast.error("Impossible de charger les codes d'accès.");
+      else setCodes((data ?? []) as AccessCode[]);
+      setLoading(false);
+    };
+    void loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleCreate = async () => {
     setCreating(true);

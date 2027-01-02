@@ -4,17 +4,32 @@ import { BrowserRouter, Link, Route, Routes, useNavigate } from "react-router-do
 import { Download, GraduationCap, LogOut, ShieldCheck, Info, Mail, Phone } from "lucide-react";
 import * as XLSX from "@/lib/xlsx-compat";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables, TablesInsert, TablesUpdate } from "@/integrations/supabase/types";
 
 type Session = { start: string; end: string };
 type Course = { title: string; duration: string; capacity: string; prerequisite: string; sessions: Session[]; location: string };
-type RequestRow = {
-  id: string; created_at: string; status: string; region: string; departement: string; stage_number: string | null;
-  formation_title: string; session_start: string; session_end: string; training_location: string | null;
-  last_name: string; first_name: string; personal_address: string; postal_code: string; city: string; email: string;
-  phone: string | null; job_title: string | null; company: string; work_location: string | null; department_name: string | null;
-  hr_contact_name: string | null; company_address: string | null; company_postal_code: string | null; company_city: string | null;
-  local_union: string | null; union_secretary: string | null; first_level_completed: boolean; fo_member_current: boolean; employer_notice_date: string | null;
-  employer_response: string | null; efo_status: string; notes: string | null;
+type RequestRow = Tables<"formation_requests">;
+type PublicFormState = {
+  last_name: string;
+  first_name: string;
+  personal_address: string;
+  postal_code: string;
+  city: string;
+  email: string;
+  phone: string;
+  job_title: string;
+  company: string;
+  work_location: string;
+  department_name: string;
+  hr_contact_name: string;
+  company_address: string;
+  company_postal_code: string;
+  company_city: string;
+  local_union: string;
+  union_secretary: string;
+  first_level_completed: boolean;
+  fo_member_current: boolean;
+  employer_notice_date: string;
 };
 
 const courses: Course[] = [
@@ -44,19 +59,19 @@ function PublicForm() {
   const [error, setError] = useState("");
   const course = courses[Number(courseIndex)];
   const session = course.sessions[Number(sessionIndex)] ?? course.sessions[0];
-  const [form, setForm] = useState<Record<string,string | boolean>>({
+  const [form, setForm] = useState<PublicFormState>({
     last_name:"",first_name:"",personal_address:"",postal_code:"",city:"",email:"",phone:"",job_title:"",company:"",work_location:"",department_name:"",hr_contact_name:"",company_address:"",company_postal_code:"",company_city:"",local_union:"",union_secretary:"",first_level_completed:false, fo_member_current:false, employer_notice_date:""
   });
-  const set = (key: string, value: string | boolean) => setForm(old => ({...old,[key]:value}));
+  const set = <K extends keyof PublicFormState>(key: K, value: PublicFormState[K]) => setForm(old => ({...old,[key]:value}));
   const noticeDeadline = new Date(session.start + "T12:00:00"); noticeDeadline.setDate(noticeDeadline.getDate()-30);
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(""); if (!form.fo_member_current) { setError("Le programme est réservé aux adhérents FO à jour de cotisation."); return; } if (Number(courseIndex) > 0 && !form.first_level_completed) { setError("Le stage FO 1er niveau / Découverte de FO doit être suivi avant cette formation."); return; } setBusy(true);
-    const payload = {
+    const payload: TablesInsert<"formation_requests"> = {
       region:"IDF", departement:"75", formation_title:course.title, session_start:session.start, session_end:session.end,
       training_location:course.location, ...form, first_level_completed:!!form.first_level_completed,
       employer_notice_date:form.employer_notice_date || null,
     };
-    const { data: savedRequest, error: insertError } = await (supabase as any)
+    const { data: savedRequest, error: insertError } = await supabase
       .from("formation_requests").insert(payload).select("id").single();
     if (insertError || !savedRequest?.id) {
       setBusy(false);
@@ -92,16 +107,16 @@ function PublicForm() {
 
 function ManagerLogin() {
   const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [error,setError]=useState(""); const [busy,setBusy]=useState(false); const navigate=useNavigate();
-  const login=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");const {data,error:authError}=await supabase.auth.signInWithPassword({email,password});if(authError||!data.user){setBusy(false);setError("Identifiants incorrects.");return;}const {data:roles,error:roleError}=await (supabase as any).from("user_roles").select("role").eq("user_id",data.user.id);const allowed=!roleError&&roles?.some((r:{role:string})=>r.role === "gestionnaire_formation");if(!allowed){await supabase.auth.signOut();setBusy(false);setError("Ce compte n’a pas accès à la gestion des formations.");return;}setBusy(false);navigate("/gestion/tableau");};
+  const login=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");const {data,error:authError}=await supabase.auth.signInWithPassword({email,password});if(authError||!data.user){setBusy(false);setError("Identifiants incorrects.");return;}const {data:roles,error:roleError}=await supabase.from("user_roles").select("role").eq("user_id",data.user.id);const allowed=!roleError&&roles?.some((r:{role:string})=>r.role === "gestionnaire_formation");if(!allowed){await supabase.auth.signOut();setBusy(false);setError("Ce compte n’a pas accès à la gestion des formations.");return;}setBusy(false);navigate("/gestion/tableau");};
   return <Shell><div className="mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-sm"><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900 text-white"><ShieldCheck/></div><h1 className="text-2xl font-extrabold">Espace gestionnaire</h1><p className="mt-2 text-sm text-slate-500">Connexion réservée au compte habilité à gérer les demandes de formation.</p><form className="mt-6 space-y-4" onSubmit={login}><label className="block"><span className={labelClass}>Adresse e-mail</span><input type="email" required className={inputClass} value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block"><span className={labelClass}>Mot de passe</span><input type="password" required className={inputClass} value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<button disabled={busy} className="w-full rounded-xl bg-red-600 py-3 font-bold text-white disabled:opacity-60">{busy?"Connexion…":"Se connecter"}</button></form></div></Shell>;
 }
 
 function ManagerDashboard() {
   const [rows,setRows]=useState<RequestRow[]>([]); const [loading,setLoading]=useState(true); const [error,setError]=useState(""); const [filter,setFilter]=useState("toutes"); const navigate=useNavigate();
-  const load=async()=>{setLoading(true);const {data,error:queryError}=await (supabase as any).from("formation_requests").select("*").order("created_at",{ascending:false});if(queryError)setError(queryError.message);else setRows(data??[]);setLoading(false);};
-  useEffect(()=>{let active=true;(async()=>{const {data:{user}}=await supabase.auth.getUser();if(!user){navigate("/gestion");return;}const {data:roles,error:roleError}=await (supabase as any).from("user_roles").select("role").eq("user_id",user.id);if(roleError||!roles?.some((r:{role:string})=>["gestionnaire_formation","admin"].includes(r.role))){await supabase.auth.signOut();navigate("/gestion");return;}if(active)await load();})();return()=>{active=false;};},[]);
+  const load=async()=>{setLoading(true);const {data,error:queryError}=await supabase.from("formation_requests").select("*").order("created_at",{ascending:false});if(queryError)setError(queryError.message);else setRows(data??[]);setLoading(false);};
+  useEffect(()=>{let active=true;(async()=>{const {data:{user}}=await supabase.auth.getUser();if(!user){navigate("/gestion");return;}const {data:roles,error:roleError}=await supabase.from("user_roles").select("role").eq("user_id",user.id);if(roleError||!roles?.some((r:{role:string})=>["gestionnaire_formation","admin"].includes(r.role))){await supabase.auth.signOut();navigate("/gestion");return;}if(active)await load();})();return()=>{active=false;};},[navigate]);
   const filtered=useMemo(()=>filter==="toutes"?rows:rows.filter(r=>r.status===filter),[rows,filter]);
-  const update=async(id:string,patch:Partial<RequestRow>)=>{const {error:updateError}=await (supabase as any).from("formation_requests").update(patch).eq("id",id);if(updateError){setError(updateError.message);return;}await load();};
+  const update=async(id:string,patch:TablesUpdate<"formation_requests">)=>{const {error:updateError}=await supabase.from("formation_requests").update(patch).eq("id",id);if(updateError){setError(updateError.message);return;}await load();};
   const exportExcel=()=>{const headers=["REGION FO COM","N° DU DEPARTEMENT","STAGE N°","INTITULE DU STAGE","LIEU DU STAGE","DATE DE DEBUT","DATE DE FIN","NOM","PRENOM","ADRESSE PERSONNELLE PRECISE","CODE POSTAL","VILLE","ADRESSE MAIL","NIVEAU DE FONCTION GRADE","NOM DE L'ENTREPRISE","LIEU DE TRAVAIL/AFFECTATION","DIRECTION DE RATTACHEMENT","NOM DU DRH DIRECTION","ADRESSE DIRECTION n° rue, avenue …","CODE POSTAL DIRECTION","VILLE DIRECTION"];
     const data=filtered.map(r=>[r.region,r.departement,r.stage_number??"",r.formation_title,r.training_location??"",r.session_start,r.session_end,r.last_name,r.first_name,r.personal_address,r.postal_code,r.city,r.email,r.job_title??"",r.company,r.work_location??"",r.department_name??"",r.hr_contact_name??"",r.company_address??"",r.company_postal_code??"",r.company_city??""]);
     const ws=XLSX.utils.aoa_to_sheet([["Demandes de formation FO COM UES ILIAD – export de suivi"],["Une ligne par participant. Les dates et intitulés correspondent au catalogue 2027."],headers,...data]);ws["!cols"]=headers.map(h=>({wch:Math.max(16,h.length+2)}));ws["!autofilter"]={ref:`A3:U${Math.max(3,data.length+3)}`};const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Inscriptions");XLSX.writeFile(wb,"inscriptions-formation-FO-2027.xlsx");};

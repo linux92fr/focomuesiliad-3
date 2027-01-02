@@ -63,14 +63,15 @@ export default function SimulateurPrimeVariableComplet() {
   const [v1Data, setV1Data] = useState({ perf: 3, prod: 4, eciPct: 15, qisPct: 0, bonifPct: 0 });
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
 
-  // Safety resets
-  useEffect(() => {
+  // Safety resets on profile change
+  const handleProfileChange = (nextProfile: Profile) => {
+    setProfile(nextProfile);
     setV1Data(prev => ({
       ...prev,
-      perf: Math.min(prev.perf, PROFILES[profile].perfMax),
-      prod: Math.min(prev.prod, PROFILES[profile].prodMax)
+      perf: Math.min(prev.perf, PROFILES[nextProfile].perfMax),
+      prod: Math.min(prev.prod, PROFILES[nextProfile].prodMax)
     }));
-  }, [profile]);
+  };
 
   // --- MATH LOGIC ---
   const calcE = (val: number, maxPts: number) => {
@@ -199,7 +200,7 @@ export default function SimulateurPrimeVariableComplet() {
                 <label className="text-[10px] uppercase tracking-widest text-zinc-500 font-mono-data block mb-2">Profil V1 (Héritage)</label>
                 <div className="flex border border-zinc-700 rounded-sm overflow-hidden">
                   {(Object.keys(PROFILES) as Profile[]).map(p => (
-                    <button key={p} onClick={() => setProfile(p)} className={`flex-1 py-1.5 text-xs font-mono-data font-medium transition-colors ${profile === p ? 'bg-zinc-300 text-zinc-900' : 'bg-zinc-900 text-zinc-400 hover:bg-zinc-800'}`}>
+                    <button key={p} onClick={() => handleProfileChange(p)} className={`flex-1 py-1.5 text-xs font-mono-data font-medium transition-colors ${profile === p ? 'bg-zinc-300 text-zinc-900' : 'bg-zinc-900 text-zinc-400 hover:bg-zinc-800'}`}>
                       {p}
                     </button>
                   ))}

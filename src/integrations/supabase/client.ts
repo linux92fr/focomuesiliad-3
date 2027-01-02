@@ -1,45 +1,115 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 
-const PROJECT_SUPABASE_URL = 'https://qinekdmyycyujsrcsfbe.supabase.co';
 const PLACEHOLDER_VALUES = new Set([
   '',
   'your_supabase_project_url',
   'your_supabase_anon_key',
 ]);
 
+const SUPABASE_HOST_REGEX = /^([a-z0-9-]+)\.supabase\.co$/i;
+const PUBLISHABLE_KEY_REGEX = /^sb_publishable_[A-Za-z0-9_-]{16,}$/;
+const OFFLINE_SUPABASE_URL = 'https://unconfigured.supabase.invalid';
+
 function cleanEnvValue(value: string | undefined): string {
-  return (value || '').trim().replace(/^['\"]|['\"]$/g, '');
+  return (value || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
-function isValidHttpUrl(value: string): boolean {
+function parseSupabaseUrl(value: string): { url: string; projectRef: string } | null {
+  if (!value || PLACEHOLDER_VALUES.has(value)) return null;
   try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:') return null;
+    const match = SUPABASE_HOST_REGEX.exec(parsed.hostname);
+    if (!match) return null;
+    return {
+      url: parsed.origin,
+      projectRef: match[1].toLowerCase(),
+    };
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function decodeBase64Url(segment: string): string | null {
+  try {
+    const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+    const padLength = (4 - (normalized.length % 4)) % 4;
+    const padded = normalized + '='.repeat(padLength);
+    if (typeof atob === 'function') {
+      return atob(padded);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+type KeyValidationResult =
+  | { valid: true; jwtProjectRef: string | null }
+  | { valid: false; reason: string };
+
+function validateSupabaseKey(key: string): KeyValidationResult {
+  if (!key || PLACEHOLDER_VALUES.has(key)) {
+    return { valid: false, reason: 'VITE_SUPABASE_ANON_KEY est absente ou placeholder.' };
+  }
+
+  if (PUBLISHABLE_KEY_REGEX.test(key)) {
+    return { valid: true, jwtProjectRef: null };
+  }
+
+  const parts = key.split('.');
+  if (parts.length !== 3 || parts.some((p) => p.length === 0)) {
+    return { valid: false, reason: 'Format de clé Supabase invalide.' };
+  }
+
+  const decodedPayload = decodeBase64Url(parts[1]);
+  if (!decodedPayload) {
+    return { valid: false, reason: 'Payload JWT illisible dans VITE_SUPABASE_ANON_KEY.' };
+  }
+
+  try {
+    const payload = JSON.parse(decodedPayload) as Record<string, unknown>;
+    if (!payload || typeof payload !== 'object') {
+      return { valid: false, reason: 'Payload JWT invalide dans VITE_SUPABASE_ANON_KEY.' };
+    }
+    const ref = typeof payload.ref === 'string' ? payload.ref.trim().toLowerCase() : null;
+    const role = typeof payload.role === 'string' ? payload.role : null;
+    if (!ref && !role) {
+      return { valid: false, reason: 'Claims JWT Supabase manquants (ref/role).' };
+    }
+    return { valid: true, jwtProjectRef: ref };
+  } catch {
+    return { valid: false, reason: 'JSON JWT invalide dans VITE_SUPABASE_ANON_KEY.' };
   }
 }
 
 const rawSupabaseUrl = cleanEnvValue(import.meta.env.VITE_SUPABASE_URL);
 const rawSupabaseKey = cleanEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
-const SUPABASE_URL = !PLACEHOLDER_VALUES.has(rawSupabaseUrl) && isValidHttpUrl(rawSupabaseUrl)
-  ? rawSupabaseUrl
-  : PROJECT_SUPABASE_URL;
+const parsedUrl = parseSupabaseUrl(rawSupabaseUrl);
+const keyCheck = validateSupabaseKey(rawSupabaseKey);
 
-const SUPABASE_KEY = !PLACEHOLDER_VALUES.has(rawSupabaseKey)
-  ? rawSupabaseKey
-  : '';
-
-export const isSupabaseConfigured = Boolean(SUPABASE_KEY);
-
-if (!isSupabaseConfigured) {
-  console.warn(
-    '[FO COM] VITE_SUPABASE_ANON_KEY is not set — running with offline Supabase stub so the preview can boot.'
-  );
+let configError: string | null = null;
+if (!parsedUrl) {
+  configError = 'VITE_SUPABASE_URL est absente ou ne correspond pas à un endpoint https://<ref>.supabase.co valide.';
+} else if (!keyCheck.valid) {
+  configError = keyCheck.reason;
+} else if (keyCheck.jwtProjectRef && keyCheck.jwtProjectRef !== parsedUrl.projectRef) {
+  configError =
+    `Discordance de projet Supabase : l'URL cible "${parsedUrl.projectRef}" alors que la clé JWT correspond à "${keyCheck.jwtProjectRef}".`;
 }
 
+export const isSupabaseConfigured = configError === null;
+
+if (!isSupabaseConfigured) {
+  console.error(`[FO COM] Configuration Supabase invalide (${configError}) — client réel désactivé (mode hors ligne).`);
+}
+
+const SUPABASE_URL = isSupabaseConfigured && parsedUrl ? parsedUrl.url : '';
+const SUPABASE_KEY = isSupabaseConfigured ? rawSupabaseKey : '';
+
+const CLIENT_SUPABASE_URL = SUPABASE_URL || OFFLINE_SUPABASE_URL;
 const OFFLINE_SUPABASE_KEY = SUPABASE_KEY || 'unconfigured-preview-anon-key';
 
 const offlineFetch: typeof fetch = async () =>
@@ -95,7 +165,7 @@ function createAuthMutex(watchdogMs = AUTH_LOCK_WATCHDOG_MS) {
 
 const authMutex = createAuthMutex();
 
-export const supabase = createClient<Database>(SUPABASE_URL, OFFLINE_SUPABASE_KEY, {
+export const supabase = createClient<Database>(CLIENT_SUPABASE_URL, OFFLINE_SUPABASE_KEY, {
   auth: {
     storage: localStorage,
     experimental: { passkey: true },

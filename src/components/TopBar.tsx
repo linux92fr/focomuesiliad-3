@@ -82,21 +82,27 @@ const TopBar = () => {
   }, []);
 
   // ── Raccourci Ctrl+K ─────────────────────────────────────────
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery("");
+  };
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
         setSearchOpen(true);
       }
-      if (e.key === "Escape") setSearchOpen(false);
+      if (e.key === "Escape") closeSearch();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
   useEffect(() => {
-    if (searchOpen) setTimeout(() => inputRef.current?.focus(), 50);
-    else setQuery("");
+    if (!searchOpen) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
   }, [searchOpen]);
 
   const results = query.trim().length > 0
@@ -104,7 +110,7 @@ const TopBar = () => {
     : [];
 
   const handleSelect = (href: string) => {
-    setSearchOpen(false);
+    closeSearch();
     navigate(href);
   };
 
@@ -224,7 +230,7 @@ const TopBar = () => {
       {searchOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4"
-          onClick={() => setSearchOpen(false)}
+          onClick={closeSearch}
         >
           <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" />
           <div
@@ -246,7 +252,7 @@ const TopBar = () => {
                   Échap
                 </kbd>
                 <button
-                  onClick={() => setSearchOpen(false)}
+                  onClick={closeSearch}
                   className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                 >
                   <X className="w-4 h-4" />

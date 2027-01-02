@@ -97,6 +97,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
   const loadPopup = useCallback(async (authenticated: boolean) => {
     if (silentRef.current || !isSupabaseConfigured) {
       closeDialogNode();
+      setIsOpen(false);
       setCandidate(null);
       return;
     }
@@ -109,6 +110,7 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
     if (error) {
       console.error("Chargement des campagnes popup impossible :", error);
       closeDialogNode();
+      setIsOpen(false);
       setCandidate(null);
       return;
     }
@@ -137,7 +139,10 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
       newsletter_enabled: true,
     };
     const nextCandidate = eligible ?? (wasAlreadySeen(fallbackPopup) ? null : fallbackPopup);
-    if (!nextCandidate) closeDialogNode();
+    if (!nextCandidate) {
+      closeDialogNode();
+      setIsOpen(false);
+    }
     setCandidate(nextCandidate);
   }, [closeDialogNode]);
 
@@ -177,22 +182,23 @@ export default function CampaignPopup({ silent = false }: { silent?: boolean }) 
     };
   }, [loadPopup]);
 
+  const candidateId = candidate?.id;
+
   useEffect(() => {
-    if (!candidate) {
-      setIsOpen(false);
-      return;
-    }
+    if (!candidateId) return;
     const timer = window.setTimeout(() => setIsOpen(true), 700);
     return () => window.clearTimeout(timer);
-  }, [candidate?.id]);
+  }, [candidateId]);
+
+  const effectiveOpen = Boolean(candidate) && isOpen;
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (isOpen && !dialog.open) dialog.showModal();
-    if (!isOpen && dialog.open) dialog.close();
-  }, [isOpen]);
+    if (effectiveOpen && !dialog.open) dialog.showModal();
+    if (!effectiveOpen && dialog.open) dialog.close();
+  }, [effectiveOpen]);
 
   if (!candidate) return null;
   const imageUrl = safeImageUrl(candidate.image_url);

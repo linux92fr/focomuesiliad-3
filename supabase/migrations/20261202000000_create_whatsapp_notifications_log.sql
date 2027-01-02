@@ -24,7 +24,7 @@ DROP POLICY IF EXISTS "whatsapp_notifications_admin" ON public.whatsapp_notifica
 CREATE POLICY "whatsapp_notifications_admin"
   ON public.whatsapp_notifications FOR ALL
   USING (
-    public.has_any_role(auth.uid(), ARRAY['admin']::public.user_role[])
+    public.has_any_role(auth.uid(), ARRAY['admin']::text[])
   );
 
 -- Index

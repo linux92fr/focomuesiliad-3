@@ -4,7 +4,7 @@ import {
   RefreshCw, Save, ShieldCheck, Trash2, X,
 } from "lucide-react";
 import AdminLayout, { AdminAuthGuard } from "@/components/admin/AdminLayout";
-import { useAdminAuth } from "@/contexts/AdminAuthContext";
+import { useAdminAuth } from "@/hooks/useAdminAuth";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { safeImageUrl, safeLinkUrl } from "@/lib/safe-url";
@@ -111,13 +111,29 @@ function AdminCampaignsContent() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    void loadData();
+    let cancelled = false;
+    const loadInitial = async () => {
+      const [bannerResult, popupResult] = await Promise.all([
+        supabase.from("flash_banners").select("*").order("created_at", { ascending: false }),
+        supabase.from("popups").select("*").order("created_at", { ascending: false }),
+      ]);
+      if (cancelled) return;
+      if (bannerResult.error) toast.error("Chargement des bandeaux impossible : " + bannerResult.error.message);
+      else setBanners((bannerResult.data ?? []) as FlashBanner[]);
+      if (popupResult.error) toast.error("Chargement des popups impossible : " + popupResult.error.message);
+      else setPopups((popupResult.data ?? []) as Popup[]);
+      setLoading(false);
+    };
+    void loadInitial();
     const channel = supabase
       .channel("admin-campaigns-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "flash_banners" }, () => void loadData())
       .on("postgres_changes", { event: "*", schema: "public", table: "popups" }, () => void loadData())
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => {
+      cancelled = true;
+      void supabase.removeChannel(channel);
+    };
   }, [loadData]);
 
   const activeBannerCount = useMemo(

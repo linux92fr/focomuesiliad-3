@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, ChevronRight, Clock, Smartphone } from "lucide-react";
 import {
@@ -10,13 +10,8 @@ import {
 } from "@/lib/play-store";
 
 export default function AppPlayStoreCard() {
-  const [isAndroidDevice, setIsAndroidDevice] = useState(false);
-  const [isAppleDevice, setIsAppleDevice] = useState(false);
-
-  useEffect(() => {
-    setIsAndroidDevice(detectAndroidDevice());
-    setIsAppleDevice(detectAppleDevice());
-  }, []);
+  const [isAndroidDevice] = useState(() => detectAndroidDevice());
+  const [isAppleDevice] = useState(() => detectAppleDevice());
 
   return (
     <section className="relative mb-6 overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-sm sm:rounded-3xl">

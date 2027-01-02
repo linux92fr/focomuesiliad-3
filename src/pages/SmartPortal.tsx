@@ -1,6 +1,15 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  formatPasskeyError,
+  isPasskeyCancellation,
+  isWebAuthnSupported,
+  listNativePasskeys,
+  registerNativePasskey,
+  signInWithNativePasskey,
+  deleteNativePasskey,
+} from "@/lib/passkeys";
 import AssistantIAPage from "@/components/admin/AssistantIAPage";
 import { Bot, Loader2, LogIn, LogOut, ShieldCheck, Fingerprint, KeyRound, Trash2, Mail } from "lucide-react";
 
@@ -91,39 +100,59 @@ export default function SmartPortal() {
     return () => { active = false; window.clearTimeout(failSafe); subscription.unsubscribe(); };
   }, []);
 
+  const webAuthnSupported = isWebAuthnSupported();
+
   const signInWithPasskey = async () => {
+    if (!webAuthnSupported) {
+      setError("Ce navigateur ne prend pas en charge les clés d’accès (WebAuthn).");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const { data, error: passkeyError } = await supabase.auth.signInWithPasskey();
-      if (passkeyError || !data.user) throw passkeyError ?? new Error("Connexion par clé d’accès impossible.");
+      const data = await signInWithNativePasskey();
       await verifyAccess(data.user.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Connexion par clé d’accès impossible. Vérifiez que votre appareil prend en charge les passkeys.");
+      if (!isPasskeyCancellation(e)) {
+        setError(
+          formatPasskeyError(
+            e,
+            "Connexion par clé d’accès impossible. Vérifiez que votre appareil prend en charge les passkeys.",
+          ),
+        );
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const loadPasskeys = async () => {
-    const { data, error: listError } = await supabase.auth.passkey.list();
-    if (listError) {
+    try {
+      const list = await listNativePasskeys();
+      setPasskeys(list);
+    } catch {
       setPasskeyMessage("Impossible de charger les clés d’accès.");
-      return;
     }
-    setPasskeys((data ?? []) as Passkey[]);
   };
 
   const registerPasskey = async () => {
+    if (!webAuthnSupported) {
+      setPasskeyMessage("Ce navigateur ne prend pas en charge les clés d’accès (WebAuthn).");
+      return;
+    }
     setPasskeyBusy(true);
     setPasskeyMessage("");
     try {
-      const { data, error: registerError } = await supabase.auth.registerPasskey();
-      if (registerError) throw registerError;
-      setPasskeyMessage("Clé d’accès enregistrée sur cet appareil ou dans votre gestionnaire de mots de passe.");
+      const result = await registerNativePasskey();
+      setPasskeyMessage(
+        result.renameWarning ??
+          "Clé d’accès enregistrée sur cet appareil ou dans votre gestionnaire de mots de passe.",
+      );
       await loadPasskeys();
     } catch (e) {
-      setPasskeyMessage(e instanceof Error ? e.message : "Impossible d’enregistrer la clé d’accès.");
+      if (!isPasskeyCancellation(e)) {
+        setPasskeyMessage(formatPasskeyError(e, "Impossible d’enregistrer la clé d’accès."));
+      }
     } finally {
       setPasskeyBusy(false);
     }
@@ -133,12 +162,11 @@ export default function SmartPortal() {
     setPasskeyBusy(true);
     setPasskeyMessage("");
     try {
-      const { error: deleteError } = await supabase.auth.passkey.delete({ passkeyId });
-      if (deleteError) throw deleteError;
+      await deleteNativePasskey(passkeyId);
       setPasskeyMessage("Clé d’accès supprimée.");
       await loadPasskeys();
     } catch (e) {
-      setPasskeyMessage(e instanceof Error ? e.message : "Impossible de supprimer cette clé d’accès.");
+      setPasskeyMessage(formatPasskeyError(e, "Impossible de supprimer cette clé d’accès."));
     } finally {
       setPasskeyBusy(false);
     }
@@ -202,6 +230,7 @@ export default function SmartPortal() {
       <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10"><Bot className="h-5 w-5 text-primary" /></div><div><p className="font-semibold">FO COM UES ILIAD</p><p className="text-xs text-muted-foreground">Espace IA sécurisé</p></div></div>
       <button onClick={logout} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted"><LogOut className="h-4 w-4" />Déconnexion</button>
     </div>
+    {webAuthnSupported && (
     <div className="mx-auto max-w-5xl px-4 py-5">
       <section className="mb-6 rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -212,6 +241,7 @@ export default function SmartPortal() {
         {passkeys.length > 0 && <ul className="mt-3 divide-y divide-border">{passkeys.map((passkey) => <li key={passkey.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-sm font-medium">{passkey.friendly_name || "Clé d’accès"}</p><p className="text-xs text-muted-foreground">Ajoutée le {new Date(passkey.created_at).toLocaleDateString("fr-FR")}</p></div><button type="button" aria-label="Supprimer cette clé d’accès" title="Supprimer cette clé d’accès" disabled={passkeyBusy} onClick={() => void deletePasskey(passkey.id)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10 disabled:opacity-50"><Trash2 className="h-4 w-4" /></button></li>)}</ul>}
       </section>
     </div>
+    )}
     <AssistantIAPage />
   </div>;
 
@@ -221,7 +251,7 @@ export default function SmartPortal() {
       <form onSubmit={login} className="space-y-4">
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm font-medium">
           <button type="button" onClick={() => setMethod("password")} aria-pressed={method === "password"} className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 transition-colors ${method === "password" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}><KeyRound className="h-4 w-4" />Mot de passe</button>
-          <button type="button" onClick={() => setMethod("passkey")} aria-pressed={method === "passkey"} className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 transition-colors ${method === "passkey" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}><Fingerprint className="h-4 w-4" />Clé d’accès</button>
+          <button type="button" disabled={!webAuthnSupported} title={webAuthnSupported ? "Se connecter avec une clé d’accès" : "Clés d’accès non prises en charge par ce navigateur"} onClick={() => setMethod("passkey")} aria-pressed={method === "passkey"} className={`flex items-center justify-center gap-2 rounded-md px-3 py-2 transition-colors disabled:opacity-50 ${method === "passkey" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}><Fingerprint className="h-4 w-4" />Clé d’accès</button>
         </div>
         <label className="block space-y-1.5 text-sm font-medium">Adresse e-mail<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-2.5 font-normal" placeholder="vous@exemple.fr" /></label>
         {method === "password" && (<label className="block space-y-1.5 text-sm font-medium">Mot de passe<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg border border-input bg-background px-3 py-2.5 font-normal" /></label>)}
